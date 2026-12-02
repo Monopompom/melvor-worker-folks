@@ -177,7 +177,7 @@ export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
         {
           id: 'pay',
           label: label('MOD_WF_MOMENT_Bonus_YES'),
-          hint: (folk) => templateLangString('MOD_WF_MOMENT_HINT_BONUS', { cost: numberWithCommas(costOf(folk)) }),
+          hint: (folk) => templateLangString('MOD_WF_MOMENT_HINT_BONUS', { cost: numberWithCommas(costOf(folk)), trait: trait('Resentful') }),
           why: needsGp,
           tone: 'go',
           apply: (folk) => { if (pay(folk)) traits()?.clearGrudge(folk, 'Resentful'); },

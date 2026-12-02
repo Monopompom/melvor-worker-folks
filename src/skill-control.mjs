@@ -166,7 +166,7 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
     const options = hiring.workerOptions(skill);
     options.forEach((opt) => tile({
       media: (() => { const f = hiring.crew.byId(opt.id); return f === undefined ? hiring.portrait(opt.tier) : hiring.portraitOf(f); })(),
-      title: `${opt.name} (${hiring.roleName(opt.tier)})`,
+      title: templateLangString('MOD_WF_NAME_PAREN', { name: opt.name, detail: hiring.roleName(opt.tier) }),
       lines: opt.lines,
       gear: (() => { const f = hiring.crew.byId(opt.id); return f === undefined ? undefined : hiring.loadout?.summary(f); })(),
       active: shown !== undefined && opt.id === shown.id,
@@ -238,7 +238,7 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
     if (icon.getAttribute('src') !== hiring.media) icon.src = hiring.media;
 
     const button = q('folk-button');
-    const who = shown === undefined ? getLangString('MOD_WF_CTRL_YOU') : `${shown.name} (${hiring.roleName(shown.tier)})`;
+    const who = shown === undefined ? getLangString('MOD_WF_CTRL_YOU') : templateLangString('MOD_WF_NAME_PAREN', { name: shown.name, detail: hiring.roleName(shown.tier) });
     const shownPortrait = shown === undefined ? '' : hiring.portraitOf(shown);
     const buttonKey = `${who}|${shownPortrait}`;
     if (button.dataset.wfKey !== buttonKey) {

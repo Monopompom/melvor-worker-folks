@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { PATH_IDS, PATHS } from '../src/paths-model.mjs';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
-const LANGS = ['en', 'de', 'fr', 'zh-CN', 'zh-TW'];
+const LANGS = ['en', 'de', 'fr', 'zh-CN', 'zh-TW', 'ja'];
 const lang = Object.fromEntries(LANGS.map((l) => [l, JSON.parse(read(`languages/${l}.json`))]));
 const vars = (s) => [...String(s).matchAll(/\$\{(\w+)\}/g)].map((m) => m[1]).sort();
 
@@ -17,7 +17,7 @@ const keys = () => {
   return [...new Set([...literal, ...built, 'MOD_WF_TIP_13_HEAD', 'MOD_WF_TIP_13'])];
 };
 
-test('every path text is in all five languages, with the same placeholders as English', () => {
+test('every path text is in every language, with the same placeholders as English', () => {
   const all = keys();
   assert.ok(all.length > 30, `found ${all.length} keys`);
   for (const key of all) {

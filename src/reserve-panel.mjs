@@ -162,7 +162,7 @@ export function renderReservePanel(model) {
     }
     if (r.amount) put(r.amount, amt(c.amount));
     if (r.capacity) put(r.capacity, ` / ${amt(c.capacity)}`);
-    if (r.amounts) exact(r.amounts, `${n(c.amount)}${r.capacity ? ` / ${n(c.capacity)}` : ''} ${c.name}`, c.amount, r.capacity ? c.capacity : 0);
+    if (r.amounts) exact(r.amounts, templateLangString('MOD_WF_AMOUNT', { amount: `${n(c.amount)}${r.capacity ? ` / ${n(c.capacity)}` : ''}`, currency: c.name }), c.amount, r.capacity ? c.capacity : 0);
     if (r.fill) {
       const width = `${Math.max(0, Math.min(100, (c.amount / c.capacity) * 100))}%`;
       if (r.fill.style.width !== width) r.fill.style.width = width;
@@ -185,12 +185,12 @@ export function renderReservePanel(model) {
       put(r.why, why === 'nocrew' ? getLangString('MOD_WF_RESERVE_NO_CREW')
         : why === 'full' ? templateLangString('MOD_WF_RESERVE_FULL', { capacity: amt(c.capacity ?? 0), currency: c.name })
           : templateLangString('MOD_WF_RESERVE_NOTHING', { currency: c.name }), why === 'nocrew' ? 'wf-subtle wf-pay-why' : 'text-warning wf-pay-why');
-      exact(r.why, `${n(c.capacity ?? 0)} ${c.name}`, why === 'full' ? c.capacity ?? 0 : 0);
+      exact(r.why, templateLangString('MOD_WF_AMOUNT', { amount: n(c.capacity ?? 0), currency: c.name }), why === 'full' ? c.capacity ?? 0 : 0);
     }
   }
   renderMini(model, shown, hoursText);
   if (state.owed !== null) {
-    const owedLine = (f) => model.owed.map((o) => templateLangString('MOD_WF_DASH_OWED', { amount: `${f(o.amount)} ${o.name}` })).join(' · ');
+    const owedLine = (f) => model.owed.map((o) => templateLangString('MOD_WF_DASH_OWED', { amount: templateLangString('MOD_WF_AMOUNT', { amount: f(o.amount), currency: o.name }) })).join(' · ');
     put(state.owed, owedLine(amt));
     exact(state.owed, owedLine(n), ...model.owed.map((o) => o.amount));
   }
@@ -239,7 +239,7 @@ export function renderReservePanel(model) {
     input.min = '0';
     input.inputMode = 'numeric';
     input.placeholder = getLangString('MOD_WF_RESERVE_AMOUNT');
-    input.setAttribute('aria-label', `${getLangString('MOD_WF_RESERVE_AMOUNT')} (${c.name})`);
+    input.setAttribute('aria-label', templateLangString('MOD_WF_NAME_PAREN', { name: getLangString('MOD_WF_RESERVE_AMOUNT'), detail: c.name }));
     const presets = el('div', 'wf-reserve-presets');
     // Presets fill the field (the bank's All / All but 1 do the same); Deposit commits. They read the latest numbers.
     const now = () => state.latest.get(c.id) ?? c;

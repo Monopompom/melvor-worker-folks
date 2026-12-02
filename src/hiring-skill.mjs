@@ -450,7 +450,11 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         // "⛏ Woodcutting (🌳 Oak Tree)": skill icon + name, then the current action in brackets.
         const segments = [{ icon: this.game.skills.getObjectByID(folk.skillId)?.media, text: this.skillName(folk.skillId) }];
         const action = this.currentAction(skill);
-        if (action !== null) segments.push({ text: ' (' }, { icon: action.media, text: action.name }, { text: ')' });
+        if (action !== null) {
+          // The brackets as the language writes them: " (…)" or full-width "（…）".
+          const [open, close] = templateLangString('MOD_WF_NAME_PAREN', { name: '\u0001', detail: '\u0002' }).split('\u0001')[1].split('\u0002');
+          segments.push({ text: open }, { icon: action.media, text: action.name }, { text: close });
+        }
         lines.push({ segments, cls });
       }
       return lines;
@@ -798,7 +802,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
                 : d.loyal ? getLangString('MOD_WF_DEBT_NOTE_LOYAL') : templateLangString('MOD_WF_DEBT_NOTE_WORKING', { minutes: d.minutes }),
             };
           }
-          const fmtWith = (show) => (parts) => Object.entries(parts).map(([id, amount]) => `${show(amount)} ${this.game.currencies.getObjectByID(id)?.name ?? id}`).join(' + ');
+          const fmtWith = (show) => (parts) => Object.entries(parts).map(([id, amount]) => templateLangString('MOD_WF_AMOUNT', { amount: show(amount), currency: this.game.currencies.getObjectByID(id)?.name ?? id })).join(' + ');
           const fmt = fmtWith(numberWithCommas);
           const fmtShort = fmtWith((amount) => numbers.shortNumber(amount));
           const plain = payroll.settlementOf(folk);
@@ -836,7 +840,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
             settleTip: [fmt(plain.parts), ...settleWhy],
             apologyLabel: getLangString('MOD_WF_BUTTON_APOLOGY'),
             apologyAmount: this.levels !== undefined && !this.levels.apologyUnlocked()
-              ? `${fmtShort(apology.parts)} (${this.levels.lockText(this.levels.apologyLevel)})`
+              ? templateLangString('MOD_WF_NAME_PAREN', { name: fmtShort(apology.parts), detail: this.levels.lockText(this.levels.apologyLevel) })
               : fmtShort(apology.parts),
             // What it buys sits in its tooltip, not on the button (the user, build .155), above what is missing.
             apologyTip: [fmt(apology.parts), getLangString('MOD_WF_APOLOGY_NO_COOLDOWN'), ...apologyWhy],
@@ -857,7 +861,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         },
         detailsText: () => getLangString('MOD_WF_BUTTON_DETAILS'),
         promoteText: () => (this.levels !== undefined && !this.levels.promotionsUnlocked()
-          ? `${getLangString('MOD_WF_BUTTON_PROMOTE')} (${this.levels.lockText(this.levels.promotionLevel)})`
+          ? templateLangString('MOD_WF_NAME_PAREN', { name: getLangString('MOD_WF_BUTTON_PROMOTE'), detail: this.levels.lockText(this.levels.promotionLevel) })
           : getLangString('MOD_WF_BUTTON_PROMOTE')),
         fireText: () => getLangString('MOD_WF_BUTTON_FIRE'),
         canPromote: (folk) => promotion.NEXT_TIER[folk.tier] !== null,
@@ -894,7 +898,11 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
           if (s === undefined) return { text: getLangString('MOD_WF_BUTTON_GEAR'), tip: [], out: false };
           // One line per worn item, its icon before its name (src/tips.mjs, build .91); a run-out line names each item
           // with its icon too.
-          const line = (t) => ({ media: t.media, text: `${t.name}${t.qty > 0 ? ` ×${numberWithCommas(t.qty)}` : ''}${t.charges !== undefined ? ` (${templateLangString('MOD_WF_GEAR_TIP_CHARGES', { count: numberWithCommas(t.charges) })})` : ''}` });
+          const line = (t) => {
+            const base = `${t.name}${t.qty > 0 ? ` ×${numberWithCommas(t.qty)}` : ''}`;
+            const text = t.charges === undefined ? base : templateLangString('MOD_WF_NAME_PAREN', { name: base, detail: templateLangString('MOD_WF_GEAR_TIP_CHARGES', { count: numberWithCommas(t.charges) }) });
+            return { media: t.media, text };
+          };
           const tip = s.filled === 0 ? [getLangString('MOD_WF_GEAR_TIP_EMPTY')] : s.worn.map(line);
           if (s.out.length > 0) {
             const [before, after = ''] = templateLangString('MOD_WF_GEAR_TIP_OUT', { items: '\u0000' }).split('\u0000');
@@ -1213,7 +1221,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       const currency = this.game.currencies.getObjectByID(folk.debtCurrency ?? 'melvorD:GP');
       const minutes = Math.ceil(payroll.graceLeftMs(folk) / 60000);
       // Loyal never strikes: its lines say the wages wait instead of a countdown.
-      return { amount: `${numberWithCommas(folk.debt)} ${currency?.name ?? ''}`.trim(), minutes: `${minutes}`, loyal: this.traits?.neverStrikes(folk) === true };
+      return { amount: templateLangString('MOD_WF_AMOUNT', { amount: numberWithCommas(folk.debt), currency: currency?.name ?? '' }).trim(), minutes: `${minutes}`, loyal: this.traits?.neverStrikes(folk) === true };
     }
 
     cooldownFactor(folk) {
@@ -1654,7 +1662,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
 
     getSlotName(action) {
       const folk = this.crew.bySlot(action.index);
-      if (folk !== undefined) return `${folk.name} (${this.roleName(folk.tier)})`;
+      if (folk !== undefined) return templateLangString('MOD_WF_NAME_PAREN', { name: folk.name, detail: this.roleName(folk.tier) });
       return templateLangString('MOD_WF_FOLK_SLOT', { index: `${action.index + 1}` });
     }
 

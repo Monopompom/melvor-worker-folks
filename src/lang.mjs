@@ -5,7 +5,7 @@
 // (b) wrap fetchLanguageJSON so the object *returned* for any later language
 // change already carries our keys.
 
-const SUPPORTED = ['en', 'de', 'fr', 'zh-CN', 'zh-TW'];
+const SUPPORTED = ['en', 'de', 'fr', 'zh-CN', 'zh-TW', 'ja'];
 
 export async function install(ctx, { mergeLang }) {
   const pick = (lang) => (SUPPORTED.includes(lang) ? lang : 'en');
@@ -24,10 +24,24 @@ export async function install(ctx, { mergeLang }) {
     return code === 'en' ? en : { ...en, ...(await read(code)) };
   };
 
+  // Japanese line breaks: the game keeps <html lang="en"> in every language, so the browser breaks Japanese inside
+  // words. Marked "ja", the page breaks at phrases (word-break: auto-phrase in the stylesheet). Only while the game is
+  // in Japanese; the page's own value comes back after. Another mod may already have marked it "ja" on load.
+  const own = document.documentElement.getAttribute('lang');
+  const pageLang = own && own !== 'ja' ? own : 'en';
+  const markLang = (lang) => {
+    try {
+      const html = document.documentElement;
+      if (lang === 'ja') html.setAttribute('lang', 'ja');
+      else if (html.getAttribute('lang') === 'ja') html.setAttribute('lang', pageLang);
+    } catch {}
+  };
+
   const original = globalThis.fetchLanguageJSON;
   if (typeof original === 'function') {
     globalThis.fetchLanguageJSON = async (lang) => {
       const json = await original(lang);
+      markLang(lang);
       return mergeLang(json, await load(lang));
     };
   }
@@ -36,6 +50,7 @@ export async function install(ctx, { mergeLang }) {
   if (typeof loadedLangJson !== 'undefined' && loadedLangJson) {
     // eslint-disable-next-line no-undef
     const current = typeof setLang === 'string' ? setLang : 'en';
+    markLang(current);
     // eslint-disable-next-line no-undef
     mergeLang(loadedLangJson, await load(current));
   }

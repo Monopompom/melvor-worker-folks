@@ -1,3 +1,6 @@
+/* Japanese breaks at phrases, not inside words: the page is marked lang="ja" while the game is in Japanese, and
+   auto-phrase only acts there (other languages and older browsers keep the normal breaks). */
+html:lang(ja) body { word-break: auto-phrase; }
 /* Theme tokens (build .103, the user 18 Oct 2026; design canvas "Worker Folks Light Mode"): every tint follows the
    game's theme. Light values are the default (the game's default theme has white blocks); body.darkMode swaps in the
    dark set, which is the look the mod had before. On :root so popups and tooltips appended to <body> get them too.
@@ -88,6 +91,7 @@ body:not(.darkMode) .wf-ui .badge-warning { color: #fff; background-color: var(-
 .wf-ui .btn-sm.wf-help { font-size: 1.1rem; } /* the "?" stays 1.1rem: .btn-sm above outranked .wf-help (scan A-01, build .112) */
 .wf-ui .badge { font-size: 0.9rem; }
 .wf-ui .swal2-html-container { font-size: 1rem; word-break: normal; overflow-wrap: break-word; } /* only a word wider than a whole line can break: a typed name with no space */
+html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 /* A long popup scrolls inside its body, the title, the ✕ and the buttons stay on screen; at its end the wheel goes on
    to the modal (as Voyage's; scan B-06, B-32, C-06, C-25, build .112). A popup with a
    picture on top (wf-pic) leaves room for it. */

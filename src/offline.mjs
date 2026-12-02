@@ -98,7 +98,7 @@ export function install(ctx, { getHiring, time, log }) {
     // A job's work (the Quartermaster): what each Folk refilled, one line a Folk, and what ran out in your bank, red.
     tracker.refills.forEach(({ folk, items }) => {
       const job = hiring.jobs?.of(folk);
-      const list = [...items.values()].map(({ item, qty }) => `${numberWithCommas(qty)} ${item.name}`).join(getLangString('MOD_WF_LIST_SEP'));
+      const list = [...items.values()].map(({ item, qty }) => templateLangString('MOD_WF_QTY_ITEM', { qty: numberWithCommas(qty), item: item.name })).join(getLangString('MOD_WF_LIST_SEP'));
       lines.push({ media: job?.media, html: fill('MOD_WF_OFFLINE_REFILLED', { name: folk.name, skill: job?.name ?? '', items: list }, { items: 'text-success' }, job?.media) });
     });
     tracker.refillOut.forEach(({ folk, item }) => {
@@ -108,7 +108,7 @@ export function install(ctx, { getHiring, time, log }) {
     // Supply lines: what each supplier sent down its line, one line a supplier and receiver.
     tracker.supplied.forEach(({ folk, receiver, items }) => {
       const skill = hiring.skillOf(folk);
-      const list = [...items.values()].map(({ item, qty }) => `${numberWithCommas(qty)} ${item.name}`).join(getLangString('MOD_WF_LIST_SEP'));
+      const list = [...items.values()].map(({ item, qty }) => templateLangString('MOD_WF_QTY_ITEM', { qty: numberWithCommas(qty), item: item.name })).join(getLangString('MOD_WF_LIST_SEP'));
       lines.push({ media: skill?.media, html: fill('MOD_WF_OFFLINE_SUPPLIED', { name: folk.name, skill: skill === undefined ? '' : hiring.skillName(skill), items: list, receiver: receiver.name }, { items: 'text-success' }, skill?.media) });
     });
     // Work Orders: a delivered one green with what it paid, one gone undelivered red; the order's size icon first.
@@ -170,7 +170,7 @@ export function install(ctx, { getHiring, time, log }) {
         // Strike demands: what it still wants goes in the advice line.
         const wants = hiring.payroll?.demandsPending(folk) ? hiring.demands.missingText(folk) : '';
         const fix = wants === '' ? getLangString('MOD_WF_OFFLINE_STRUCK_FIX') : templateLangString('MOD_WF_OFFLINE_STRUCK_FIX_DEMANDS', { list: wants });
-        lines.push({ media, html: fill('MOD_WF_OFFLINE_STRUCK', { name: folk.name, skill, amount: `${numberWithCommas(folk.debt)} ${currency?.name ?? ''}`.trim() }, { amount: 'text-danger' }, media), fix });
+        lines.push({ media, html: fill('MOD_WF_OFFLINE_STRUCK', { name: folk.name, skill, amount: templateLangString('MOD_WF_AMOUNT', { amount: numberWithCommas(folk.debt), currency: currency?.name ?? '' }).trim() }, { amount: 'text-danger' }, media), fix });
       } else {
         const taken = hiring.payroll?.autoTakenText?.(folk) ?? '';
         lines.push({ media, html: fill(taken === '' ? 'MOD_WF_OFFLINE_STRUCK_SETTLED' : 'MOD_WF_OFFLINE_STRUCK_SETTLED_ITEMS', { name: folk.name, skill, items: taken }, {}, media) });

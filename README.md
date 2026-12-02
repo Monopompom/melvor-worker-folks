@@ -551,7 +551,7 @@ outside the limits is refused with the limits.
 ## Languages
 
 Every text of the mod comes from its language files. It ships in English, German, French,
-Simplified Chinese and Traditional Chinese. The game's language setting picks the file, and
+Simplified Chinese, Traditional Chinese and Japanese. The game's language setting picks the file, and
 any other language reads in English. Mod Settings follow a language change at once, without a reload.
 
 ## Game modes

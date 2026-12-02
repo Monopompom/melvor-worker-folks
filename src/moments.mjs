@@ -269,15 +269,26 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
       h.textContent = getLangString(key);
       return h;
     };
+    // A moment's text names the Folk already ("Hald asks for an afternoon off"): the name is bolded where it stands,
+    // and only a text without it gets the name as its own head line.
     const row = (name, text) => {
       const r = document.createElement('div');
       r.className = 'wf-alert-row';
-      const who = document.createElement('div');
-      who.className = 'font-w600';
-      who.textContent = name;
       const q = document.createElement('div');
-      q.textContent = text;
-      r.append(who, q);
+      const at = name ? text.indexOf(name) : -1;
+      if (at >= 0) {
+        const b = document.createElement('span');
+        b.className = 'font-w600';
+        b.textContent = name;
+        q.append(text.slice(0, at), b, text.slice(at + name.length));
+        r.append(q);
+      } else {
+        const who = document.createElement('div');
+        who.className = 'font-w600';
+        who.textContent = name;
+        q.textContent = text;
+        r.append(who, q);
+      }
       return r;
     };
     if (lines.length > 0) {
@@ -287,7 +298,7 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
         const r = row(l.name, l.text);
         const took = document.createElement('small');
         took.className = 'd-block text-warning';
-        took.textContent = templateLangString('MOD_WF_MOMENT_TOOK', { answer: l.hint === '' ? l.label : `${l.label} (${l.hint})` });
+        took.textContent = templateLangString('MOD_WF_MOMENT_TOOK', { answer: l.hint === '' ? l.label : templateLangString('MOD_WF_NAME_PAREN', { name: l.label, detail: l.hint }) });
         r.append(took);
         list.append(r);
       });

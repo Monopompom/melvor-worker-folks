@@ -342,7 +342,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
         button.type = 'button';
         button.className = 'btn btn-sm btn-outline-danger';
         const label = templateLangString('MOD_WF_BUTTON_FORGET_COST', { amount: numberWithCommas(cost) });
-        button.textContent = forgetUnlocked() ? label : `${label} (${hiring.levels.lockText(hiring.levels.forgetLevel)})`;
+        button.textContent = forgetUnlocked() ? label : templateLangString('MOD_WF_NAME_PAREN', { name: label, detail: hiring.levels.lockText(hiring.levels.forgetLevel) });
         button.disabled = !forgetUnlocked() || !canPay;
         button.onclick = () => confirmForget(folk, index);
         r.append(img, body, button);
