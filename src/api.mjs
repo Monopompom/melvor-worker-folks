@@ -3,7 +3,7 @@
 // Pure: the Hiring skill and the Folk model are injected (mod modules cannot import their siblings).
 
 /** Bumped when something here changes in a way a caller must know about. Voyage refuses an older one. */
-export const API_VERSION = 14;
+export const API_VERSION = 15;
 /** The least of the hire price an outside hire pays (v7): a bargain, never a free Folk. */
 export const HIRE_SHARE_MIN = 0.25;
 /** canAssign's answer when nothing stands in the way. */
@@ -352,7 +352,9 @@ export function createApi({ getHiring, model, pricing, rules, getBackup, version
      * wait (without it, the Quartermaster's general line); `shared: true` lets several Folks hold it; `roomScale` (a number
      * from 1 up) makes the Folk's room that many times its size while on the job and the Folk a carrier, whose stock
      * stays aboard when it is collected and who moves goods with the carry calls. Register it before the first game
-     * tick of a load: a Folk whose job is not registered then sends its stock home. Returns the function that removes it.
+     * tick of a load: a Folk whose job is not registered then sends its stock home. Since v15: `learnsOnlyWorking: true`
+     * pays a look that waits but gives it no Hiring XP and no Folk mastery (a ship's duty learns at sea, not in port).
+     * Returns the function that removes it.
      */
     registerJob: (def) => {
       if (def === null || typeof def !== 'object' || typeof def.id !== 'string' || !/^[A-Za-z0-9_]+:[A-Za-z0-9_]+$/.test(def.id)) throw new Error('job id must be namespace:Name');
@@ -512,11 +514,12 @@ export function createApi({ getHiring, model, pricing, rules, getBackup, version
     /**
      * Whether a Folk may work a skill now (v10): { ok, needs }, `needs` the level of yours its tier asks for (Alt.
      * Magic: Magic), standard levels only; with the Qualification setting off, ok is always true. undefined for an
-     * unknown Folk or skill.
+     * unknown Folk or skill. Since v15 any skill of the game with a level, combat ones too (Voyage's Gunner asks for
+     * Ranged), by the same tier rule; a Folk still works only the skills it can hold.
      */
     qualifies: (id, skillId) => {
       const folk = record(id);
-      const skill = skillById(skillId);
+      const skill = skillById(skillId) ?? hiring().anySkill?.(skillId);
       const q = folk === undefined || skill === undefined ? undefined : hiring().qualification?.check(folk, skill);
       return q === undefined ? undefined : Object.freeze({ ok: q.ok, needs: q.needs });
     },

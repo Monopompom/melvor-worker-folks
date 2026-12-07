@@ -39,8 +39,9 @@ export function install(ctx, { getHiring, log }) {
      * when the job works wherever the Folk is (along with the player too; another mod's 'work' guard says where it
      * waits), else the Folk stays put for it, shared: true when several Folks may hold it at once, roomScale: a number
      * from 1 up, the Folk's room that many times its size while on the job. A job with a roomScale is a carrier: its
-     * room is a load, so its stock stays aboard when it is collected }. A second registration of an id replaces the
-     * first.
+     * room is a load, so its stock stays aboard when it is collected, learnsOnlyWorking: true when a look that waits
+     * (work answered a reason) earns no Folk mastery and no Hiring XP, the wage running all the same (v15: a ship's
+     * duty learns only at sea, not in port) }. A second registration of an id replaces the first.
      */
     register(def) {
       if (def === null || typeof def !== 'object' || typeof def.id !== 'string' || def.id === '') throw new Error('registerJob: an id is required');
@@ -180,9 +181,11 @@ export function install(ctx, { getHiring, log }) {
       try { wait = String(kind.def.work(folk, ms, { offline }) ?? ''); } catch (err) { console.error(`[Worker Folks] job ${kind.id} failed`, err); }
       if (wait !== (waiting.get(folk.id) ?? '')) hiring.markCard(folk);
       waiting.set(folk.id, wait);
-      // Time worked, waiting included (a wait keeps the wage running, as a skill's Folk standing by for its stock).
-      hiring.addFolkMastery(folk, ms);
-      hiring.events.emit('folkJobWorked', { folk, jobId: kind.id, ms, offline });
+      // Time worked, waiting included (a wait keeps the wage running, as a skill's Folk standing by for its stock),
+      // unless the job learns only while it works: then a wait is paid but teaches nothing (v15).
+      const learns = wait === '' || kind.def.learnsOnlyWorking !== true;
+      if (learns) hiring.addFolkMastery(folk, ms);
+      hiring.events.emit('folkJobWorked', { folk, jobId: kind.id, ms, offline, learns });
       hiring.payroll?.chargeJob?.(folk, kind, ms);
     }
   });

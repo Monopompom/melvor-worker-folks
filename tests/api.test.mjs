@@ -502,6 +502,13 @@ test('api v10: mastery in the view, qualifies, and the haul calls go to the room
   assert.deepEqual(api.qualifies(newbie.id, 'melvorD:Mining'), { ok: false, needs: 30 });
   assert.equal(api.qualifies('nobody', 'melvorD:Mining'), undefined);
   assert.equal(api.qualifies(junior.id, 'melvorD:Nope'), undefined);
+  // v15: a combat skill with a level (Voyage's Gunner asks for Ranged), by the same rule; still nothing for an unknown id.
+  const ranged = { id: 'melvorD:Ranged', level: 40 };
+  hiring.anySkill = (id) => (id === ranged.id ? ranged : undefined);
+  hiring.qualification = { check: (folk, s) => ({ ok: s === ranged && folk.tier !== 'Newbie', needs: 30 }) };
+  assert.deepEqual(api.qualifies(junior.id, 'melvorD:Ranged'), { ok: true, needs: 30 });
+  assert.deepEqual(api.qualifies(newbie.id, 'melvorD:Ranged'), { ok: false, needs: 30 });
+  assert.equal(api.qualifies(junior.id, 'melvorD:Nope'), undefined);
 
   // Registered before the room module is there (either load order): the hook waits on the skill.
   const seen = [];
@@ -533,10 +540,10 @@ test('api v10: mastery in the view, qualifies, and the haul calls go to the room
   assert.deepEqual(calls.at(-1), ['refresh', undefined], 'removing the hook asks every Folk again');
 });
 
-test('api v14: version is still a plain property, now 14', () => {
+test('api v15: version is still a plain property, now 15', () => {
   const { hiring } = makeHiring();
   const api = createApi({ getHiring: () => hiring, model });
-  assert.equal(API_VERSION, 14);
+  assert.equal(API_VERSION, 15);
   assert.equal(typeof api.version, 'number');
   assert.ok(api.version >= 12, 'what released Voyage reads');
 });

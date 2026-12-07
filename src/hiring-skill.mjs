@@ -460,6 +460,12 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       return lines;
     }
 
+    /** Any skill of the game that has a level, combat ones included (API v15 qualifies: Voyage's Gunner asks for Ranged). */
+    anySkill(skillId) {
+      const skill = typeof skillId === 'string' ? this.game.skills.getObjectByID(skillId) : undefined;
+      return skill !== undefined && skill !== null && Number.isFinite(skill.level) ? skill : undefined;
+    }
+
     /**
      * A skill's name as the mod prints it (a skill or its id). Magic is one skill shared by combat and Alt. Magic, and
      * the game names it "Magic"; a Folk only ever does Alt. Magic, so it is named after its page (build .83).
