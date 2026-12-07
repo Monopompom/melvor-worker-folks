@@ -53,10 +53,18 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
         isConsumable: slotId === CONSUMABLE,
       });
     },
-    /** Skill ids (null = every skill) of every non-combat modifier the item can bring. */
+    /**
+     * Skill ids (null = every skill) of every non-combat modifier the item can bring. A modifier the game leaves
+     * unscoped but that only one skill reads (a Fishing Net's extra fish) counts for that skill alone.
+     */
     skillScopes(item) {
       const scopes = [];
-      const take = (mvs) => (mvs ?? []).forEach((mv) => { if (!mv.modifier.isCombat) scopes.push(mv.skill?.id ?? null); });
+      const take = (mvs) => (mvs ?? []).forEach((mv) => {
+        if (mv.modifier.isCombat) return;
+        const skills = rules.modifierSkills(mv.modifier.id, mv.skill?.id);
+        if (skills === null) scopes.push(null);
+        else scopes.push(...skills);
+      });
       take(item.modifiers);
       (item.conditionalModifiers ?? []).forEach((cm) => take(cm.modifiers));
       (game.itemSynergies.get(item) ?? []).forEach((synergy) => take(synergy.playerModifiers));
@@ -96,6 +104,11 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
       if (!game.checkRequirements(item.equipRequirements, true)) return false;
       const qty = rules.equipQuantity(requested, { allowQuantity: slot.allowQuantity, available: game.bank.getQty(item) });
       if (qty === 0) return false;
+      // A two-handed weapon and a shield never sit together: the other one goes back to the bank first, as for the player.
+      const worn = Object.keys(folk.loadout)
+        .map((id) => ({ slot: id, occupies: (api.entry(folk, id)?.item.occupiesSlots ?? []).map((s) => s.id) }));
+      const toFree = rules.slotsToFree(slotId, (item.occupiesSlots ?? []).map((s) => s.id), worn);
+      for (const id of toFree) if (!api.unequip(folk, id)) return false;
       const previous = api.entry(folk, slotId);
       if (previous !== undefined && previous.item === item && slot.allowQuantity) {
         game.bank.removeItemQuantity(item, qty, false); // false: leaving the bank must keep the item's charges
@@ -218,7 +231,8 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
       api.modifierSources(folk, skill).forEach(({ modifiers }) => {
         modifiers.forEach((mv) => {
           if (mv.modifier.isCombat) return;
-          if (mv.skill !== undefined && skill !== undefined && mv.skill !== skill) return;
+          // A line for another skill does nothing for this Folk: scoped ones and the skill-bound unscoped ones alike.
+          if (!rules.modifierTouches(rules.modifierSkills(mv.modifier.id, mv.skill?.id), skill?.id)) return;
           const { text, isNegative } = mv.print();
           lines.push({ text, isNegative });
         });
@@ -229,10 +243,20 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
     summary(folk) {
       return rules.gearSummary(api.slotTiles(folk));
     },
-    /** Slot tiles for the gear modal: { id, name, media, qty, charges, empty }. */
+    /** The worn item that also takes this slot (a two-handed weapon for the Shield slot), or undefined. */
+    occupant(folk, slotId) {
+      for (const id of Object.keys(folk.loadout)) {
+        if (id === slotId) continue;
+        const item = api.entry(folk, id)?.item;
+        if (item !== undefined && (item.occupiesSlots ?? []).some((s) => s.id === slotId)) return item;
+      }
+      return undefined;
+    },
+    /** Slot tiles for the gear modal: { id, name, media, qty, charges, empty, occupied }. */
     slotTiles(folk) {
       return api.slotsFor(folk).map((slot) => {
         const e = api.entry(folk, slot.id);
+        const by = e === undefined ? api.occupant(folk, slot.id) : undefined;
         return {
           id: slot.id,
           name: e === undefined ? slot.emptyName : e.item.name,
@@ -240,6 +264,8 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
           qty: e !== undefined && slot.allowQuantity ? e.qty : 0,
           charges: e === undefined ? undefined : hiring.consumption?.chargesOf(e.item),
           empty: e === undefined,
+          occupied: by !== undefined,
+          occupiedBy: by,
         };
       });
     },
@@ -322,6 +348,17 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
             continue;
           }
           const slot = tiles.get(l.id);
+          if (slot.occupied) {
+            // The Shield slot under a two-handed weapon: the weapon drawn faded, as on the player's own equipment.
+            // Pressing it still opens the Shield picker; equipping a shield sends the weapon back to the bank.
+            b.className = 'btn btn-sm wf-slot btn-outline-info wf-slot-occupied';
+            img.src = slot.occupiedBy.media;
+            b.setAttribute('aria-label', slot.occupiedBy.name);
+            itemTip(b, slot.occupiedBy, () => []);
+            b.onclick = () => showPicker(slot.id);
+            grid.append(b);
+            continue;
+          }
           b.className = `btn btn-sm wf-slot${slot.empty ? ' btn-outline-info' : ' btn-info'}`;
           img.src = slot.media;
           b.setAttribute('aria-label', slot.empty ? templateLangString('MOD_WF_SLOT_EMPTY', { slot: slot.name }) : `${slot.name}${slot.qty > 0 ? ` ×${numberWithCommas(slot.qty)}` : ''}`); // "Consumable: empty" (C-34)
@@ -426,7 +463,7 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
         hint.className = 'wf-block text-center mb-2'; // not d-block: it outranks the d-none that hides this line (build .63)
         if (current !== undefined) {
           const cur = document.createElement('div');
-          cur.className = 'mb-2 d-flex align-items-center justify-content-center';
+          cur.className = 'mb-2 d-flex align-items-center justify-content-center wf-picker-cur';
           // The name in its own span: as a bare flex text run it lost its spaces around a skill-name chip, and an
           // item name is not a skill mention ("Meteorite Woodcutting Amulet", build .67).
           cur.innerHTML = `<img class="skill-icon-xs mr-1" src="${current.item.media}" alt=""><span data-no-skill-names>${esc(current.item.name)}${slot.allowQuantity ? ` ×${numberWithCommas(current.qty)}` : ''}</span>`;

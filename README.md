@@ -76,7 +76,8 @@ on by default) turns the rule off.
 
 Press **Gear** on a Folk card to open its gear window (**Details** holds the mastery perks;
 the Overtime and Own stock switches sit under the Folk's work). Trainees carry a Cape and Gloves;
-Apprentices add armour; Journeymen add Amulet, Ring and a Consumable; Masters add two
+Apprentices add armour; Journeymen add Amulet, Ring, Weapon, Shield and a Consumable (a two-handed
+weapon takes the Shield slot too, as it does for you); Masters add two
 Summon slots; Foremen add the Gem (Atlas of Discovery) and Enhancement slots (Into the
 Abyss). Click a slot to pick an item from your bank. For a Folk that already has a skill the
 list shows only items that help that skill; a Folk without one sees every skilling item; tick

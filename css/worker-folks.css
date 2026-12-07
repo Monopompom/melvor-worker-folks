@@ -589,9 +589,17 @@ label[for="worker_folks:hiringXPShare"] > small { margin-top: 0.35rem; margin-bo
 /* Gear popup title while picking: "Jel's gear – [icon] Feet" (build .64). */
 .wf-title-slot { white-space: nowrap; }
 .wf-title-slot img { width: 1em; height: 1em; margin-right: .3em; vertical-align: -0.12em; }
+/* The empty-slot picture is dark line art: on Super Dark's black popup it vanished from the title and left a gap. It
+   gets the same #242424 fill as the slots in the grid (build .345). */
+body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-radius: 3px; padding: 1px; }
+/* Current item over the picker: a long name and the Unequip button squeezed the icon to a sliver at 375 px; the icon
+   keeps its size and the name wraps instead (build .345). */
+.wf-picker-cur img { flex: none; }
+.wf-picker-cur > span { min-width: 0; text-align: center; }
 /* A slot this tier hasn't opened: grey, as disabled, its reason on tap and in the tooltip. */
 .wf-slot.wf-slot-locked { border: 2px solid var(--wf-locked-line); background: var(--wf-tile); cursor: not-allowed; }
 .wf-slot.wf-slot-locked img { opacity: var(--wf-dim); filter: grayscale(1); }
+.wf-slot.wf-slot-occupied img { opacity: var(--wf-dim); } /* Shield slot under a two-handed weapon: faded, in colour, still pressable */
 .wf-slot-locked-line { text-align: center; margin-top: 8px; }
 /* Gear bonuses folded at the bottom: a caret toggle like the game's, the list on a grey band when open. */
 .wf-stats-toggle { display: block; min-height: 32px; margin: 12px auto 0; padding: 4px 8px; background: none; border: 0; color: var(--wf-head); font-weight: 600; }

@@ -1,15 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { slotsForTier, isSkillingItem, helpsSkill, normalizeLoadout, reconcileLoadout, equipQuantity, isFolkGear, gearSummary } from '../src/loadout-model.mjs';
+import { slotsForTier, isSkillingItem, helpsSkill, normalizeLoadout, reconcileLoadout, equipQuantity, isFolkGear, gearSummary, slotsToFree } from '../src/loadout-model.mjs';
 
 test('slots open cumulatively by tier; expansion slots need the expansion', () => {
   assert.deepEqual(slotsForTier('Newbie'), ['melvorD:Cape', 'melvorD:Gloves']);
   assert.equal(slotsForTier('Junior').length, 6);
-  assert.equal(slotsForTier('Middle').length, 9);
-  assert.equal(slotsForTier('Senior').length, 11);
-  assert.equal(slotsForTier('Expert').length, 11);
-  assert.equal(slotsForTier('Expert', { hasAoD: true }).length, 12);
-  assert.equal(slotsForTier('Expert', { hasAoD: true, hasItA: true }).length, 15);
+  assert.equal(slotsForTier('Middle').length, 11);
+  assert.equal(slotsForTier('Senior').length, 13);
+  assert.equal(slotsForTier('Expert').length, 13);
+  assert.equal(slotsForTier('Expert', { hasAoD: true }).length, 14);
+  assert.equal(slotsForTier('Expert', { hasAoD: true, hasItA: true }).length, 17);
   assert.equal(slotsForTier('Expert', { hasAoD: true })[0], 'melvorD:Cape');
   assert.throws(() => slotsForTier('Boss'));
 });
@@ -75,6 +75,43 @@ test('gearSummary counts filled of open slots and flags charge items at zero', (
   assert.deepEqual(gearSummary(undefined), { filled: 0, open: 0, worn: [], out: [] });
 });
 
+test('Weapon and Shield open with the Journeyman, never Quiver or Passive', () => {
+  assert.equal(slotsForTier('Junior').includes('melvorD:Weapon'), false);
+  assert.equal(slotsForTier('Junior').includes('melvorD:Shield'), false);
+  assert.equal(slotsForTier('Middle').includes('melvorD:Weapon'), true);
+  assert.equal(slotsForTier('Middle').includes('melvorD:Shield'), true);
+  const all = slotsForTier('Expert', { hasAoD: true, hasItA: true });
+  assert.equal(all.includes('melvorD:Quiver'), false);
+  assert.equal(all.includes('melvorD:Passive'), false);
+});
+
+test('gearSummary: a Shield slot under a two-handed weapon is filled but lists nothing', () => {
+  const tiles = [
+    { name: 'Fishing Net', empty: false, qty: 0 },
+    { name: 'Shield', empty: true, occupied: true },
+    { name: 'Ring', empty: true },
+  ];
+  const s = gearSummary(tiles);
+  assert.equal(s.filled, 2);
+  assert.equal(s.open, 3);
+  assert.deepEqual(s.worn.map((t) => t.name), ['Fishing Net']);
+});
+
+test('slotsToFree: a two-handed weapon and a shield never sit together', () => {
+  const W = 'melvorD:Weapon';
+  const SH = 'melvorD:Shield';
+  // A two-handed weapon sends the worn shield back; the Weapon slot itself is the caller's swap.
+  assert.deepEqual(slotsToFree(W, [SH], [{ slot: W, occupies: [] }, { slot: SH, occupies: [] }]), [SH]);
+  // A shield sends a worn two-handed weapon back.
+  assert.deepEqual(slotsToFree(SH, [], [{ slot: W, occupies: [SH] }]), [W]);
+  // A one-handed weapon and a shield stay together.
+  assert.deepEqual(slotsToFree(W, [], [{ slot: SH, occupies: [] }]), []);
+  assert.deepEqual(slotsToFree(SH, [], [{ slot: W, occupies: [] }]), []);
+  // Other slots are never touched.
+  assert.deepEqual(slotsToFree(W, [SH], [{ slot: 'melvorD:Ring', occupies: [] }]), []);
+  assert.deepEqual(slotsToFree(W, undefined, undefined), []);
+});
+
 test('slotLayout: every slot with the tier that opens it; expansion slots only when present', async () => {
   const { slotLayout } = await import('../src/loadout-model.mjs');
   const junior = slotLayout('Junior');
@@ -83,8 +120,9 @@ test('slotLayout: every slot with the tier that opens it; expansion slots only w
   assert.equal(junior.find((s) => s.id === 'melvorD:Ring').open, false);
   assert.equal(junior.some((s) => s.id === 'melvorD:Gem'), false);
   const all = slotLayout('Expert', { hasAoD: true, hasItA: true });
-  assert.equal(all.length, 15);
+  assert.equal(all.length, 17);
   assert.ok(all.every((s) => s.open));
+  assert.equal(junior.find((s) => s.id === 'melvorD:Weapon').opensAt, 'Middle');
 });
 
 test('equipAmount: empty means all, a whole number is that amount, anything else is refused', async () => {
@@ -96,4 +134,37 @@ test('equipAmount: empty means all, a whole number is that amount, anything else
   for (const bad of ['0', '-5', '0.5', '1.5', '5-', '1e', '1e9', '1,000', '-', 'abc', '99999999999999999999']) {
     assert.deepEqual(equipAmount(bad), { kind: 'bad' }, bad);
   }
+});
+
+test('modifierSkills: unscoped modifiers that only one skill reads count for that skill alone', async () => {
+  const { modifierSkills, modifierTouches, helpsSkill } = await import('../src/loadout-model.mjs');
+  const arch = 'melvorAoD:Archaeology';
+  const fish = 'melvorD:Fishing';
+  // The game's scope wins.
+  assert.deepEqual(modifierSkills('melvorD:skillXP', arch), [arch]);
+  // Global modifiers stay global.
+  assert.equal(modifierSkills('melvorD:skillXP'), null);
+  assert.equal(modifierSkills('globalItemDoublingChance'), null);
+  // Skill-bound ones, with or without a namespace.
+  assert.deepEqual(modifierSkills('melvorD:additionalSameAreaFishChance'), [fish]);
+  assert.deepEqual(modifierSkills('successfulCookChance'), ['melvorD:Cooking']);
+  assert.deepEqual(modifierSkills('melvorD:cartographySurveyRange'), ['melvorAoD:Cartography']);
+  assert.deepEqual(modifierSkills('altMagicSkillXP'), ['melvorD:Magic']);
+  assert.deepEqual(modifierSkills('summoningSynergy_4_5'), ['melvorD:Mining', fish]);
+  // Combat-only effects help no Folk.
+  assert.deepEqual(modifierSkills('autoBurying'), []);
+  // A prototype name is not a table entry.
+  assert.equal(modifierSkills('toString'), null);
+
+  assert.equal(modifierTouches([fish], arch), false);
+  assert.equal(modifierTouches([fish], fish), true);
+  assert.equal(modifierTouches(null, arch), true);
+  assert.equal(modifierTouches([fish], undefined), true); // a Folk with no skill sees every line
+
+  // The Fishing Net no longer helps an Archaeology Folk; the whip still does.
+  assert.equal(helpsSkill({ scopes: modifierSkills('additionalSameAreaFishChance'), skillId: arch }), false);
+  assert.equal(helpsSkill({ scopes: modifierSkills('additionalSameAreaFishChance'), skillId: fish }), true);
+  assert.equal(helpsSkill({ scopes: [arch, arch], skillId: arch }), true);
+  // An item whose only effect helps no Folk is offered to none.
+  assert.equal(helpsSkill({ scopes: modifierSkills('autoLooting'), skillId: arch }), false);
 });

@@ -3,13 +3,16 @@
 const S = (local) => `melvorD:${local}`;
 export const SLOT_ORDER = [
   S('Cape'), S('Gloves'), S('Helmet'), S('Platebody'), S('Platelegs'), S('Boots'),
-  S('Amulet'), S('Ring'), S('Consumable'), S('Summon1'), S('Summon2'),
+  S('Amulet'), S('Ring'), S('Weapon'), S('Shield'), S('Consumable'), S('Summon1'), S('Summon2'),
   S('Gem'), S('Enhancement1'), S('Enhancement2'), S('Enhancement3'),
 ];
+// Weapon and Shield open with the Journeyman (the user, 7 Dec 2026): the slots hold skilling tools (Chef's Spoon,
+// Golden Trowel, Mortar and Pestle, Archaeologist's Whip…), some of them strong, so not at the start. Quiver and
+// Passive stay closed: Quiver is for combat, and the skilling items that fit Passive fit Shield as well.
 export const SLOTS_BY_TIER = {
   Newbie: [S('Cape'), S('Gloves')],
   Junior: [S('Helmet'), S('Platebody'), S('Platelegs'), S('Boots')],
-  Middle: [S('Amulet'), S('Ring'), S('Consumable')],
+  Middle: [S('Amulet'), S('Ring'), S('Weapon'), S('Shield'), S('Consumable')],
   Senior: [S('Summon1'), S('Summon2')],
   Expert: [S('Gem'), S('Enhancement1'), S('Enhancement2'), S('Enhancement3')],
 };
@@ -60,6 +63,63 @@ export function isFolkGear(itemId, ownNamespace = OWN_NAMESPACE) {
 /** Picker default: hide items whose only effects are combat effects. */
 export function isSkillingItem({ hasNonCombatModifier = false, providesRunes = false, hasSynergy = false, isSummon = false, isConsumable = false }) {
   return hasNonCombatModifier || providesRunes || hasSynergy || isSummon || isConsumable;
+}
+
+/**
+ * Modifiers that carry no skill in the game's data but only ever act inside one skill's code (or none a Folk does):
+ * the extra fish of a Fishing Net, a Chef's Spoon's cook success, a Spyglass's survey range. Without this table the
+ * picker and the bonus list took them as "every skill" (an Archaeology Folk was offered the Fishing Net, 7 Dec 2026).
+ * Keyed by the modifier's local id; an empty list means it helps no Folk (bones, souls, combat loot).
+ * Read from the 1.3.1 data packages (every unscoped modifier on an item that fits a slot, base game and expansions).
+ */
+const D = (local) => `melvorD:${local}`;
+const AOD = (local) => `melvorAoD:${local}`;
+export const SKILL_BOUND_MODIFIERS = Object.freeze({
+  successfulCookChance: [D('Cooking')], perfectCookChance: [D('Cooking')], cookingSuccessCap: [D('Cooking')],
+  flatCoalGainedOnCookingFailure: [D('Cooking')], additionalPerfectItemChance: [D('Cooking')],
+  miningGemChance: [D('Mining')], bonusCoalMining: [D('Mining')], gemVeinChance: [D('Mining')],
+  abyssalGemChance: [D('Mining')], miningNodeRespawnInterval: [D('Mining')], noMiningNodeDamageChance: [D('Mining')],
+  smithingCoalCost: [D('Smithing')],
+  compostPreservationChance: [D('Farming')], flatFarmingSeedCost: [D('Farming')],
+  thievingStealth: [D('Thieving')], flatThievingCurrencyGain: [D('Thieving')], minThievingCurrencyGain: [D('Thieving')],
+  thievingAreaUniqueChance: [D('Thieving')], thievingStunAvoidanceChance: [D('Thieving')],
+  thievingStunInterval: [D('Thieving')], ignoreThievingDamageChance: [D('Thieving')],
+  agilityObstacleCost: [D('Agility')], agilityPillarCost: [D('Agility')], agilityObstacleItemCost: [D('Agility')],
+  townshipBuildingCost: [D('Township')],
+  fishingSpecialChance: [D('Fishing')], additionalSameAreaFishChance: [D('Fishing')], fishingCookedChance: [D('Fishing')],
+  woodcuttingXPAddedAsFiremakingXP: [D('Woodcutting')], woodcuttingAXPAddedAsFiremakingAXP: [D('Woodcutting')],
+  meteoriteLocationChance: [D('Astrology')],
+  crafting30CurrencyGainChance: [D('Crafting')], craftingEnchantedUrnChance: [D('Crafting')],
+  randomHerblorePotionChance: [D('Herblore')],
+  altMagicSkillXP: [D('Magic')], altMagicRunePreservationChance: [D('Magic')], gpFromItemAlchemy: [D('Magic')],
+  flatAdditionalHolyDustFromBlessedOffering: [D('Magic')],
+  summoningSynergy_4_5: [D('Mining'), D('Fishing')],
+  mapRefinementCost: [AOD('Cartography')], cartographySurveyRange: [AOD('Cartography')],
+  cartographyTravelCost: [AOD('Cartography')], travelEventChance: [AOD('Cartography')],
+  cartographySurveyInterval: [AOD('Cartography')], cartographyMapUpgradeInterval: [AOD('Cartography')],
+  cartographySightRange: [AOD('Cartography')],
+  mapChargePreservationChance: [AOD('Archaeology')], sieveToolLevel: [AOD('Archaeology')],
+  trowelToolLevel: [AOD('Archaeology')], brushToolLevel: [AOD('Archaeology')], shovelToolLevel: [AOD('Archaeology')],
+  flatHarvestingIntensity: ['melvorItA:Harvesting'],
+  autoLooting: [], autoBurying: [], freeProtectItem: [], convertBoneDropsIntoCake: [], doubleBoneDrops: [],
+  flatSoulPointsWhenHit: [], soulPointPreservationChance: [], flatSoulPointCost: [], doubleSoulDropChance: [],
+  useNoSummoningChargesAbyssalOctopus: [],
+});
+
+/**
+ * The skills a printed modifier touches: [its scoped skill] when the game scopes it, the table's skills for a
+ * skill-bound one, null when it acts in every skill. `modifierId` may carry its namespace ("melvorD:skillXP").
+ */
+export function modifierSkills(modifierId, scopedSkillId) {
+  if (typeof scopedSkillId === 'string') return [scopedSkillId];
+  const local = String(modifierId ?? '').split(':').pop();
+  return Object.prototype.hasOwnProperty.call(SKILL_BOUND_MODIFIERS, local) ? SKILL_BOUND_MODIFIERS[local] : null;
+}
+
+/** Does a modifier with these skills (from modifierSkills) touch the skill? A Folk with no skill sees every line. */
+export function modifierTouches(skills, skillId) {
+  if (skills === null || typeof skillId !== 'string') return true;
+  return skills.includes(skillId);
 }
 
 /**
@@ -118,6 +178,19 @@ export function equipAmount(raw) {
   return Number.isSafeInteger(qty) && qty >= 1 ? { kind: 'qty', qty } : { kind: 'bad' };
 }
 
+/**
+ * Slots to empty before an item goes into `slotId`, as the game does for the player: a two-handed weapon also takes
+ * the Shield slot, so equipping one sends the worn shield back, and equipping a shield sends a worn two-handed weapon
+ * back. `occupies` are the extra slot ids the new item takes; `worn` is [{ slot, occupies }] for the Folk's worn items.
+ * The slot itself is left out: the caller swaps its own item.
+ */
+export function slotsToFree(slotId, occupies, worn) {
+  const needed = new Set([slotId, ...(occupies ?? [])]);
+  return (worn ?? [])
+    .filter((w) => w.slot !== slotId && (needed.has(w.slot) || (w.occupies ?? []).some((o) => needed.has(o))))
+    .map((w) => w.slot);
+}
+
 /** Quantity actually equipped: 1 unless the slot allows a stack. */
 export function equipQuantity(requested, { allowQuantity, available }) {
   if (!allowQuantity) return available > 0 ? 1 : 0;
@@ -128,10 +201,13 @@ export function equipQuantity(requested, { allowQuantity, available }) {
 
 /**
  * What a Folk wears, for the card's Gear button and the Worker popup (build .54): `tiles` are the gear modal's slot
- * tiles ({ name, media, qty, charges, empty }). Filled of open slots, the worn ones, and the worn ones that ran out
- * (charge items at 0 charges; a used-up stack leaves its slot empty instead).
+ * tiles ({ name, media, qty, charges, empty, occupied }). Filled of open slots, the worn ones, and the worn ones that
+ * ran out (charge items at 0 charges; a used-up stack leaves its slot empty instead). A Shield slot taken by a
+ * two-handed weapon counts as filled but lists nothing: the weapon is listed once, from its own slot.
  */
 export function gearSummary(tiles) {
-  const worn = (tiles ?? []).filter((t) => !t.empty);
-  return { filled: worn.length, open: (tiles ?? []).length, worn, out: worn.filter((t) => t.charges === 0) };
+  const all = tiles ?? [];
+  const worn = all.filter((t) => !t.empty);
+  const filled = all.filter((t) => !t.empty || t.occupied === true).length;
+  return { filled, open: all.length, worn, out: worn.filter((t) => t.charges === 0) };
 }
