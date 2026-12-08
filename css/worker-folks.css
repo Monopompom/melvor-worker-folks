@@ -912,6 +912,9 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 /* The bands follow the Overview's own width, not the window's (scan A-10, build .112): two columns from 600px of
    block, At work's at least 17.5rem so its buttons keep their labels whole; under 600px one column, Payroll first. */
 #worker-folks-overview { container-type: inline-size; container-name: wf-overview; }
+/* Hidden on a wide Overview; the query below shows it. It must come before the query: a container query adds no
+   specificity, so a later rule of the same weight would hide the fold on a phone too. */
+.wf-dash-fold-row { display: none; align-items: center; gap: 6px; width: 100%; min-height: 32px; margin-top: 4px; padding: 0 4px; color: var(--wf-head); font-weight: 600; text-align: left; background: transparent; border: 0; }
 @container wf-overview (max-width: 599.98px) {
   .wf-dash-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto; }
   .wf-dash-work { grid-row: auto; }
@@ -924,7 +927,6 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
   .wf-dash-fold-row { display: flex; }
   .wf-dash-resize { display: none; }
 }
-.wf-dash-fold-row { display: none; align-items: center; gap: 6px; width: 100%; min-height: 32px; margin-top: 4px; padding: 0 4px; color: var(--wf-head); font-weight: 600; text-align: left; background: transparent; border: 0; }
 @media (hover: hover) { .wf-dash-fold-row:hover { color: var(--wf-hover); } }
 .wf-dash-fold-row:focus-visible { color: var(--wf-hover); box-shadow: 0 0 0 2px var(--wf-line); }
 @media (pointer: coarse) { .wf-dash-fold-row { min-height: 40px; } }

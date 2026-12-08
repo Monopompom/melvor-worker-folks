@@ -97,9 +97,11 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
     why: a.why === undefined ? '' : safeText(a.why, folk),
     tone: model.toneOf(a, i),
   }));
-  const notify = (kind, text, folk) => {
+  // The game folds notices that share an id into one, showing only the newest text: a moment that ran out keeps its own
+  // id, or a question opening in the same look would hide it (seen in game, build .359).
+  const notify = (kind, text, folk, id = 'worker_folks:moment') => {
     try {
-      game.notifications[kind]('worker_folks:moment', text, hiring.portraitOf(folk));
+      game.notifications[kind](id, text, hiring.portraitOf(folk));
     } catch (e) {
       log(`moment notice failed: ${e?.message ?? e}`);
     }
@@ -183,7 +185,7 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
     const line = { name: folk.name, text: safeText(def.text, folk), label: safeText(a.label, folk), price: a.price === undefined ? '' : safeText(a.price, folk), hint: safeText(a.hint, folk) };
     if (!answer(folk, def.defaultAnswer, { expired: true })) return;
     if (!game._isInOnlineLoop) awayLog.push(line);
-    else notify('createInfoNotification', templateLangString('MOD_WF_MOMENT_RAN_OUT', { name: line.name, answer: line.label }), folk);
+    else notify('createInfoNotification', templateLangString('MOD_WF_MOMENT_RAN_OUT', { name: line.name, answer: line.label }), folk, 'worker_folks:momentRanOut');
   };
 
   /** Each CHECK_MS of game time: open moments age and run out; a used-up gap looks for a Folk. */

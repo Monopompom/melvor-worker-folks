@@ -118,6 +118,22 @@ test('a moment that runs out takes its default: a notice online, the away list o
   assert.deepEqual(w.api.awayIds, ['worker_folks:moments']);
 });
 
+test('a moment that runs out and a new question in the same look keep two notices', () => {
+  const ids = [];
+  game.notifications.createInfoNotification = (id, text) => ids.push([id, text]);
+  const folk = w.crew.hire('Junior');
+  w.api.register(def('worker_folks:Ask', { expiresMs: model.CHECK_MS }));
+  w.api.force(folk, 'worker_folks:Ask');
+  ids.length = 0;
+  w.crew.moments = { gapMs: 0, warned: false };
+  w.api.check();
+  // The game folds notices with one id into the newest: the two must differ.
+  assert.deepEqual(ids, [
+    ['worker_folks:momentRanOut', 'MOD_WF_MOMENT_RAN_OUT:Folk1|No'],
+    ['worker_folks:moment', 'MOD_WF_MOMENT_NOTICE:Folk1'],
+  ]);
+});
+
 test('a moment whose mod is gone waits unseen, then closes silently when it runs out', () => {
   const folk = w.crew.hire('Junior');
   folk.moment = { id: 'voyage:Ford', leftMs: model.CHECK_MS };
