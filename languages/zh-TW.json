@@ -446,7 +446,7 @@
   "MOD_WF_OFFLINE_STRUCK_FIX": "請到​招募​頁面和解。",
   "MOD_WF_FOLK_UNAVAILABLE_strike": "${name}罷工中：請到​招募​頁面和解。",
   "MOD_WF_FOLK_UNAVAILABLE_cooldown": "${name}冷卻中：${time}後回來上工。",
-  "MOD_WF_HELP_LABEL_tips": "​招募​怎麼玩",
+  "MOD_WF_HELP_LABEL_tips": "招募怎麼玩",
   "MOD_WF_HELP_LABEL_reserve": "工資儲備怎麼運作",
   "MOD_WF_HELP_LABEL_frozen": "這個欄位為何凍結",
   "MOD_WF_HELP_LABEL_showall": "「顯示全部」的作用",

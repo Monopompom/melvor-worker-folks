@@ -29,6 +29,16 @@ for (const code of SUPPORTED.filter((c) => c !== 'en')) {
   });
 }
 
+// A "?" button's help label is only ever an aria-label: no skill chip is drawn there, and a screen reader would get
+// the U+200B marks the popups use to find a skill name in Chinese and Japanese.
+test('no help label carries a skill mark (U+200B)', () => {
+  for (const code of SUPPORTED) {
+    const tr = JSON.parse(read(`languages/${code}.json`));
+    const marked = Object.keys(tr).filter((k) => k.startsWith('MOD_WF_HELP_LABEL_') && tr[k].includes('​'));
+    assert.deepEqual(marked, [], code);
+  }
+});
+
 test('Japanese lists with 、 and keeps a bare HP glued to its words', () => {
   const ja = JSON.parse(read('languages/ja.json'));
   assert.equal(ja.MOD_WF_LIST_SEP, '、');
