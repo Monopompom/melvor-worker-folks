@@ -850,7 +850,9 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
       const short = free < Math.floor(shown.resources);
       const roomTip = free > 0 ? templateLangString('MOD_WF_COMM_REWARD_ROOM', { free: full(free) }) : getLangString('MOD_WF_COMM_REWARD_ROOM_NONE');
       const tip = short ? roomTip : exactResource(shown.resources);
-      rewardRow(list, resource?.media, resourceText(c.resourceId, shown.resources), tip, short ? 'text-warning' : '');
+      // The reason in the line itself, not only its colour and tooltip (the UI review, 7 Dec 2026).
+      const room = !short ? '' : free > 0 ? templateLangString('MOD_WF_COMM_STORAGE_ROOM', { free: n(free) }) : getLangString('MOD_WF_COMM_STORAGE_FULL');
+      rewardRow(list, resource?.media, room === '' ? resourceText(c.resourceId, shown.resources) : `${resourceText(c.resourceId, shown.resources)} · ${room}`, tip, short ? 'text-warning' : '');
     } else {
       // What went in, and apart from it what a full storage turned away; no row at all when nothing was paid
       // (a withdrawn commission nothing came for), never a "0 Food" line.
@@ -897,8 +899,9 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
       } else {
         const holder = hiring.crew.bySkill(c.skillId);
         const busy = holder === undefined ? undefined : model.commissionOf(state, holder.id);
-        // Decline at the left of every card (the user, 19 Nov 2026), then Send at the right, or the line that says why
-        // no Folk can go.
+        // Two rows on every card (the UI review, 7 Dec 2026): first who would go, its name right above Send, or why no
+        // Folk can, in amber at the left, wrapping and still; then Decline at the left (the user, 19 Nov 2026) and Send
+        // at the right. The foot sits at the card's bottom, so Decline lines up across a row.
         const no = el('button', 'btn btn-sm btn-outline-danger flex-shrink-0 wf-comm-decline', getLangString('MOD_WF_COMM_DECLINE'));
         no.type = 'button';
         no.addEventListener('click', () => openDecline(c));
@@ -906,9 +909,9 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
         const pair = el('div', 'd-flex align-items-center wf-comm-pair');
         pair.append(no);
         if (holder === undefined) {
-          pair.append(marquee('small', 'wf-subtle wf-min0 flex-fill', templateLangString('MOD_WF_COMM_NO_FOLK', { skill: hiring.skillName(c.skillId) })));
+          foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_COMM_NO_FOLK', { skill: hiring.skillName(c.skillId) })));
         } else if (busy !== undefined) {
-          pair.append(marquee('small', 'wf-subtle wf-min0 flex-fill', templateLangString('MOD_WF_COMM_BUSY', { name: holder.name, figure: figureName(busy.figure) })));
+          foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_COMM_BUSY', { name: holder.name, figure: figureName(busy.figure) })));
         } else {
           // The button keeps its whole verb in every language; the Folk's name goes on the line above it and wraps.
           foot.append(el('small', 'wf-subtle wf-comm-who', holder.name));

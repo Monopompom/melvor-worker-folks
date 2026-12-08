@@ -153,3 +153,18 @@ test('the drawing takes the tier as the art names it', () => {
   assert.equal(d.color, -1);
   assert.ok(art.render(d).includes('</svg>'));
 });
+
+test('an Elder wears the retirement dress: no hat, no work gear, the sash; its own key, and every Foreman as before', () => {
+  const look = { skin: 3, hair: 4, hairColor: 2, beard: 1, extra: 0, color: 2, colorAt: 'band' };
+  const base = { tier: 'Expert', look, gear: ['hardhat', 'whistle'], marks: ['service'], stripes: 5 };
+  assert.notEqual(model.lookKey({ ...base, elder: true }), model.lookKey(base));
+  assert.equal(model.lookKey({ ...base, elder: false }), model.lookKey(base), 'a Foreman keeps its old key');
+  assert.equal(model.drawing(base).elder, undefined);
+  const foreman = art.render(model.drawing(base));
+  const elder = art.render(model.drawing({ ...base, elder: true }));
+  assert.notEqual(elder, foreman);
+  assert.ok(foreman.includes('#FFDC5A'), 'the Foreman\'s hard hat is yellow');
+  assert.ok(!elder.includes('#FFDC5A') && !elder.includes('#F2C94C"/><rect x="64" y="102"'), 'no hard hat, no whistle');
+  assert.ok(elder.includes('url(#sleeve)'), 'the sash, cut to the uniform');
+  assert.equal(art.render({ ...model.drawing(base), elder: true, rank: 'senior' }), art.render({ ...model.drawing(base), rank: 'senior' }), 'only a Foreman retires');
+});

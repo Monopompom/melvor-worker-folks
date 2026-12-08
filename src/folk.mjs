@@ -1,7 +1,7 @@
 // Folk record model, validation and save-root migrations. Pure: no game globals.
 
 export const TIERS = ['Newbie', 'Junior', 'Middle', 'Senior', 'Expert'];
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 /** A Master's or Foreman's path (v12, round 6): the same list as src/paths-model.mjs PATH_IDS. */
 export const PATH_IDS = ['Hustler', 'Steady', 'Scholar'];
 /** The most steps a Folk's recipe queue holds (v11, round 5). */
@@ -160,6 +160,12 @@ export function createFolk({ id, slot, tier, name, hiredAt = 0, paid = null }) {
     pick: null,
     /** Its path (v12): one of PATH_IDS at Master or Foreman, null below Master or while a Master has not picked one. */
     path: null,
+    /**
+     * Work on one skill since it last moved to another (v13, Guild Elders): `onSkillId` the skill, `onSkillMs` the time
+     * worked there. A Foreman retires only after 24 h of it; a stop and a start on the same skill keep the count.
+     */
+    onSkillId: null,
+    onSkillMs: 0,
   };
 }
 
@@ -268,6 +274,8 @@ export function normalizeFolk(raw) {
   folk.pick = savedPick(raw.pick);
   // Only a Master or Foreman holds a path; an unknown id is dropped, so the Folk picks again for free.
   folk.path = (folk.tier === 'Senior' || folk.tier === 'Expert') && PATH_IDS.includes(raw.path) ? raw.path : null;
+  folk.onSkillId = typeof raw.onSkillId === 'string' && raw.onSkillId !== '' ? raw.onSkillId : null;
+  folk.onSkillMs = folk.onSkillId === null ? 0 : nonNegNumber(raw.onSkillMs);
   return folk;
 }
 
@@ -394,7 +402,7 @@ export function normalizePlans(raw) {
 export function createEmptyRoot() {
   return {
     v: SAVE_VERSION, folks: [], reserve: createEmptyReserve(), frozen: {}, board: null, lost: {}, commissions: null, depots: {},
-    moments: normalizeMomentClock(null), plans: [], cairns: {},
+    moments: normalizeMomentClock(null), plans: [], cairns: {}, elders: [], elderSkills: {},
   };
 }
 
@@ -491,6 +499,14 @@ export const MIGRATIONS = {
     v: 12,
     folks: (Array.isArray(root.folks) ? root.folks : []).map((f) => ({ ...f, path: null })),
   }),
+  // v13: Guild Elders (joint order round 7): none yet; each Folk's time on its skill counts from its current one.
+  12: (root) => ({
+    ...root,
+    v: 13,
+    folks: (Array.isArray(root.folks) ? root.folks : []).map((f) => ({ ...f, onSkillId: typeof f?.skillId === 'string' ? f.skillId : null, onSkillMs: 0 })),
+    elders: [],
+    elderSkills: {},
+  }),
 };
 
 /**
@@ -563,9 +579,13 @@ export function parseRoot(input) {
   const moments = normalizeMomentClock(migrated.root.moments);
   const plans = normalizePlans(migrated.root.plans);
   const cairns = normalizeCairns(migrated.root.cairns, frozen);
-  return { root: { v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns }, applied: migrated.applied, dropped, corrupt: false };
+  // Guild Elders (save v13), kept as saved: src/elders-model.mjs checks them against the crew when it loads.
+  const elders = Array.isArray(migrated.root.elders) ? migrated.root.elders : [];
+  const seats = migrated.root.elderSkills;
+  const elderSkills = seats !== null && typeof seats === 'object' && !Array.isArray(seats) ? seats : {};
+  return { root: { v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills }, applied: migrated.applied, dropped, corrupt: false };
 }
 
-export function serializeRoot(folks, reserve = {}, frozen = {}, board = null, lost = {}, commissions = null, depots = {}, moments = normalizeMomentClock(null), plans = [], cairns = {}) {
-  return JSON.stringify({ v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns });
+export function serializeRoot(folks, reserve = {}, frozen = {}, board = null, lost = {}, commissions = null, depots = {}, moments = normalizeMomentClock(null), plans = [], cairns = {}, elders = [], elderSkills = {}) {
+  return JSON.stringify({ v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills });
 }

@@ -140,8 +140,8 @@ test('the card view: question, time left with the default, one entry per answer 
   assert.equal(v.text, 'Folk1 asks');
   assert.equal(v.left, 'MOD_WF_MOMENT_LEFT:48h|No');
   assert.deepEqual(JSON.parse(v.key)[2], [
-    { id: 'yes', label: 'Yes', hint: 'good', why: '', tone: 'go' },
-    { id: 'no', label: 'No', hint: '', why: '', tone: 'risk' },
+    { id: 'yes', label: 'Yes', price: '', priceTip: '', hint: 'good', why: '', tone: 'go' },
+    { id: 'no', label: 'No', price: '', priceTip: '', hint: '', why: '', tone: 'risk' },
   ]);
 });
 

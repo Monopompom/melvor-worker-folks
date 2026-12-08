@@ -88,7 +88,10 @@ test('better tools cost a day\'s wage in GP for 2 h of mastery XP; greyed with i
   assert.equal(w.defs.get('worker_folks:BetterTools').fits(w.folk('trainee', { tier: 'Newbie' })), false);
   const buy = w.pick('BetterTools', a, 'buy');
   assert.equal(buy.why(a), '');
-  assert.equal(buy.hint(a), 'MOD_WF_MOMENT_HINT_MASTERY:240|2');
+  assert.equal(buy.hint(a), 'MOD_WF_MOMENT_HINT_MASTERY_XP:2');
+  // The price goes on the button, apart from what the answer does.
+  assert.match(buy.price(a), /240/);
+  assert.match(buy.priceTip(a), /240/);
   buy.apply(a);
   assert.equal(w.gp(), 760);
   assert.deepEqual(w.calls, [['mastery', 'a', 2 * H]]);

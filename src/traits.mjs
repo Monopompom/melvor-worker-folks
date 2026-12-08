@@ -9,7 +9,7 @@ const FLUSH_TICKS = 20;
 /** A hit that leaves a Folk at or under this share of its max HP teaches Sickly. */
 const LOW_HP_SHARE = 0.25;
 
-export function install(ctx, { swalClass, getHiring, model, popupDidRender, titleName = (s) => s, log }) {
+export function install(ctx, { swalClass, getHiring, model, popupDidRender, titleName = (s) => s, numbers, log }) {
   let hiring;
   let ticks = 0;
 
@@ -143,6 +143,17 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     const materials = usesMaterials(skill);
     if (materials) model.addProgress(s, 'materialAction', 1);
     if (outcome === 'bonus') model.addProgress(s, 'bonus', 1);
+    // Guild Elders (round 7): time on this skill toward retiring, and the skill's lesson, by the work done on it.
+    if (folk.onSkillId === skill.id) folk.onSkillMs = (folk.onSkillMs ?? 0) + intervalMs;
+    const lesson = hiring.elders?.lessonFor(skill.id);
+    if (lesson !== null && lesson !== undefined) {
+      const given = model.addLessonWork(s, lesson.trait, { skillId: skill.id, ms: intervalMs });
+      if (given > 0) {
+        hiring.events.emit('elderLesson', {
+          folk, elder: lesson.teacher, skillId: skill.id, trait: lesson.trait, lessons: model.lessonsOf(s, lesson.trait, skill.id), offline,
+        });
+      }
+    }
     // A caught pickpocket is the NPC's doing, not clumsiness: only the Produce Rate's failures count.
     if (outcome === 'fail' && skill.id !== THIEVING_ID) {
       model.addProgress(s, 'fail', 1);
@@ -316,6 +327,25 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       };
       const cost = forgetPrice(folk);
       const canPay = gp()?.canAfford(cost) === true;
+      // The price once, under the title (the UI review, 7 Dec 2026): the GP icon, the short amount in amber, red with
+      // what you have when you can't pay. The buttons read only "Forget".
+      if (forgetUnlocked() && s.traits.length > 0) {
+        const short = (n) => numbers?.shortNumber(n) ?? numberWithCommas(n);
+        const line = text('div', 'wf-trait-price', '');
+        const mark = '\u0001';
+        const sentence = canPay ? templateLangString('MOD_WF_FORGET_NEED', { amount: mark })
+          : templateLangString('MOD_WF_FORGET_SHORT', { amount: mark, have: short(Math.floor(gp()?.amount ?? 0)) });
+        const [before, after = ''] = sentence.split(mark);
+        const price = document.createElement('span');
+        price.className = 'text-nowrap';
+        const coin = document.createElement('img');
+        coin.className = 'skill-icon-xs mr-1';
+        coin.src = gp()?.media ?? '';
+        coin.alt = '';
+        price.append(coin, text('span', `font-w600 ${canPay ? 'text-warning' : 'text-danger'}`, short(cost)));
+        line.append(before, price, after);
+        root.append(line);
+      }
       const local = hiring.commissions?.localView(folk) ?? null;
       if (local !== null) {
         // Above the slots and outside them, with no Forget.
@@ -341,7 +371,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn btn-sm btn-outline-danger';
-        const label = templateLangString('MOD_WF_BUTTON_FORGET_COST', { amount: numberWithCommas(cost) });
+        const label = getLangString('MOD_WF_BUTTON_FORGET');
         button.textContent = forgetUnlocked() ? label : templateLangString('MOD_WF_NAME_PAREN', { name: label, detail: hiring.levels.lockText(hiring.levels.forgetLevel) });
         button.disabled = !forgetUnlocked() || !canPay;
         button.onclick = () => confirmForget(folk, index);
@@ -357,8 +387,14 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       if (s.waiting.length > 0) {
         root.append(text('div', 'wf-trait-waiting', templateLangString('MOD_WF_TRAITS_WAITING', { traits: s.waiting.map(nameOf).join(getLangString('MOD_WF_LIST_SEP')) })));
       }
-      if (forgetUnlocked() && s.traits.length > 0 && !canPay) {
-        root.append(text('div', 'wf-trait-waiting text-warning', templateLangString('MOD_WF_FORGET_NEED', { amount: numberWithCommas(cost) })));
+      // A Guild Elder's lesson on the skill it works (round 7), while there is one to give or one was given.
+      const lesson = folk.skillId === null ? null : hiring.elders?.lessonFor(folk.skillId) ?? null;
+      if (lesson !== null && !model.hasTrait(s, lesson.trait)) {
+        const had = model.lessonsOf(s, lesson.trait, folk.skillId);
+        const trait = nameOf({ id: lesson.trait, skillId: folk.skillId });
+        root.append(text('div', 'wf-trait-waiting', templateLangString('MOD_WF_TRAITS_LESSON', {
+          elder: lesson.teacher.name, trait, n: `${had}`, max: `${model.LESSONS_MAX}`,
+        })));
       }
       // The rules as help bands (build .136; a 300-character paragraph before), one idea a band.
       const note = document.createElement('div');

@@ -3,7 +3,7 @@
 // Pure: the Hiring skill and the Folk model are injected (mod modules cannot import their siblings).
 
 /** Bumped when something here changes in a way a caller must know about. Voyage refuses an older one. */
-export const API_VERSION = 15;
+export const API_VERSION = 16;
 /** The least of the hire price an outside hire pays (v7): a bargain, never a free Folk. */
 export const HIRE_SHARE_MIN = 0.25;
 /** canAssign's answer when nothing stands in the way. */
@@ -115,12 +115,21 @@ export function lazyFolkView(folk, find) {
 }
 
 /** Event payloads with every Folk record swapped for its view. */
-function viewPayload(payload, view) {
+function viewPayload(payload, view, elderView) {
   if (payload === null || typeof payload !== 'object') return payload;
   const out = { ...payload };
   if (payload.folk !== null && typeof payload.folk === 'object' && typeof payload.folk.id === 'string') out.folk = view(payload.folk);
   if (Array.isArray(payload.folks)) out.folks = payload.folks.map(view);
+  if (elderView !== undefined && payload.elder !== null && typeof payload.elder === 'object') out.elder = elderView(payload.elder);
   return Object.freeze(out);
+}
+
+/**
+ * A read-only view of a Guild Elder (v16): { id, name, skillId, path, chair (true while it holds its skill's chair),
+ * portrait }. Elders are not crew: they work nothing and never appear in folks().
+ */
+export function elderView(elder, { chair = false, portrait } = {}) {
+  return Object.freeze({ id: elder.id, name: elder.name, skillId: elder.skillId, path: elder.path, chair, portrait });
 }
 
 /**
@@ -150,6 +159,10 @@ export function createApi({ getHiring, model, pricing, rules, getBackup, version
     return folk === undefined || room === undefined ? undefined : fn(room, folk);
   };
   const skillById = (skillId) => hiring().delegableSkills.find((s) => s.id === skillId);
+  const elderOf = (elder) => elderView(elder, {
+    chair: hiring().crew.elderSkills?.[elder.skillId]?.chair === elder.id,
+    portrait: hiring().elderPortrait?.(elder) ?? hiring().portrait?.('Expert'),
+  });
   const record = (id) => hiring().crew.byId(id);
   /** `hire`'s checks, in its order; the price a share of the Shop's, never under HIRE_SHARE_MIN of it. */
   const canHire = (tier, share) => {
@@ -190,6 +203,12 @@ export function createApi({ getHiring, model, pricing, rules, getBackup, version
       ...levelRules(rules?.levels),
     }),
     folks: () => hiring().crew.all.map(view),
+    /**
+     * The Guild Elders (v16), in the order they retired: retired Foremen, each in its old skill's chair or gallery. The
+     * events `elderRetired` { elder, folk, seat: 'chair' | 'gallery' } and `elderLesson` { folk, elder, skillId, trait,
+     * lessons, offline } carry the same view as `elder`.
+     */
+    elders: () => (hiring().crew.elders ?? []).map(elderOf),
     folkById: (id) => {
       const folk = record(id);
       return folk === undefined ? undefined : view(folk);
@@ -330,7 +349,7 @@ export function createApi({ getHiring, model, pricing, rules, getBackup, version
     /** Subscribes to a Worker Folks event; payloads carry Folk views. Returns the function that unsubscribes. */
     on: (name, fn) => {
       if (typeof fn !== 'function') throw new Error('listener must be a function');
-      return hiring().events.on(name, (payload) => fn(viewPayload(payload, eventView)));
+      return hiring().events.on(name, (payload) => fn(viewPayload(payload, eventView, elderOf)));
     },
     /** kind 'staff' | 'work' | 'gear'; fn(request) returns undefined or { reason }. Requests carry Folk views. */
     registerGuard: (kind, fn) => {

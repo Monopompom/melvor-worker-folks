@@ -247,7 +247,7 @@ export function renderReservePanel(model) {
     const addPreset = (label, value) => {
       const b = el('button', 'btn btn-sm btn-outline-info', label);
       b.type = 'button';
-      b.onclick = () => { input.value = `${value()}`; };
+      b.onclick = () => { input.value = `${value()}`; check(); };
       presets.append(b);
     };
     if (c.perHour > 0) {
@@ -258,8 +258,27 @@ export function renderReservePanel(model) {
     controls.append(input, presets);
     const deposit = el('button', 'btn btn-success d-block wf-reserve-deposit', getLangString('MOD_WF_BUTTON_DEPOSIT')); // the block's main action: a normal button (A-05)
     deposit.type = 'button';
-    deposit.onclick = () => { if (model.onDeposit(c.id, input.value)) input.value = ''; };
-    block.append(controls, deposit);
+    // A refused input has one form (shared UI rules, 24 Nov 2026; the UI review, 7 Dec 2026): Deposit is off while the
+    // field holds no whole number of 1 or more, and one amber line says what to type once something was typed. At rest
+    // (empty, nothing typed yet) the reason is the button's tooltip.
+    const bad = el('div', 'text-warning wf-pay-why d-none', getLangString('MOD_WF_PICKER_QTY_BAD'));
+    const usable = () => /^\d+$/.test(input.value.trim()) && Number(input.value) >= 1;
+    const check = () => {
+      const ok = usable();
+      deposit.classList.toggle('disabled', !ok);
+      deposit.setAttribute('aria-disabled', `${!ok}`);
+      model.tip?.(deposit, ok ? '' : getLangString('MOD_WF_PICKER_QTY_BAD'));
+      bad.classList.toggle('d-none', ok || (input.value === '' && !input.validity.badInput && input.dataset.wfTyped !== '1'));
+    };
+    input.addEventListener('input', () => { input.dataset.wfTyped = '1'; check(); });
+    deposit.onclick = () => {
+      if (!usable()) return;
+      if (model.onDeposit(c.id, input.value)) { input.value = ''; input.dataset.wfTyped = ''; }
+      check();
+    };
+    check();
+    // After Deposit: beside the field on a wide band, the line takes the row under both.
+    block.append(controls, deposit, bad);
     state.refs.set(c.id, refs);
     return block;
   }

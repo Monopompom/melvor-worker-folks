@@ -5,7 +5,7 @@
 
 const defaultId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
-export function createCrew({ bus, model, pickName, maxSlots, now = () => Date.now(), makeId = defaultId, rng = Math.random }) {
+export function createCrew({ bus, model, elderModel, teachable = [], pickName, maxSlots, now = () => Date.now(), makeId = defaultId, rng = Math.random }) {
   const { createFolk, serializeRoot, parseRoot, normalizeReserve, normalizeFrozen, normalizeLost, normalizeMomentClock, normalizePlans, normalizeCairns } = model;
   let reserve = {};
   let frozen = {};
@@ -24,6 +24,13 @@ export function createCrew({ bus, model, pickName, maxSlots, now = () => Date.no
   let plans = [];
   /** Frozen slots whose Folk died on the road and left a cairn with another mod (v11): { slot: folkId }. */
   let cairns = {};
+  /** Guild Elders (v13, elders-model.mjs owns their shape): the retired Foremen, and each skill's chair and teacher. */
+  let elders = [];
+  let elderSkills = {};
+  /** Each skill's chair bonus, rebuilt when an Elder retires, a chair changes hands and at load (elders-model chairTable). */
+  let chairs = new Map();
+  const rebuildChairs = () => { chairs = elderModel === undefined ? new Map() : elderModel.chairTable(elders, elderSkills); };
+  const cleanElders = (raw, folkIds) => (elderModel === undefined ? [] : elderModel.normalizeElders(raw, { folkIds, look: model.normalizeLook, marks: model.normalizeMarks }));
 
   const emitChange = () => bus.emit('crewChanged', { folks: crew.all });
   /** A path this Folk may hold at its tier (a Master or Foreman, a known id). */
@@ -260,6 +267,11 @@ export function createCrew({ bus, model, pickName, maxSlots, now = () => Date.no
       const previous = folk.skillId;
       if (previous === skillId) return true;
       folk.skillId = skillId;
+      // Time on one skill (Guild Elders) restarts only on another skill: a stop and a start on the same one keep it.
+      if (skillId !== null && folk.onSkillId !== skillId) {
+        folk.onSkillId = skillId;
+        folk.onSkillMs = 0;
+      }
       bus.emit('folkAssigned', { folk, previous, skillId });
       emitChange();
       return true;
@@ -338,11 +350,68 @@ export function createCrew({ bus, model, pickName, maxSlots, now = () => Date.no
     set plans(value) {
       plans = normalizePlans(value);
     },
-    serialize() {
-      return serializeRoot(folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns);
+    /** The Guild Elders, in the order they retired. */
+    get elders() {
+      return elders.slice();
     },
-    /** Replaces the crew from a serialised root. Returns the parse report. */
-    load(input) {
+    elderById(id) {
+      return elders.find((e) => e.id === id);
+    },
+    /** Each skill's chair, chairAt, teacher and lesson (elders-model normalizeElderSkills); read only. */
+    get elderSkills() {
+      return elderSkills;
+    },
+    /** What the Elder in a skill's chair gives the Folk working it: { elderId, path, interval, wageRelief, masteryXP }, or undefined. */
+    chairOf(skillId) {
+      return chairs.get(skillId);
+    },
+    /**
+     * Retires a Folk as a Guild Elder, in one go: the Elder is made and seated (its skill's chair when empty, else the
+     * gallery), then the Folk leaves as a firing does (`reason` 'retired', so every slice cleans up after it), then
+     * `elderRetired` { elder, folk, seat }. The rules (who may) and the gear and room are the caller's. Returns
+     * { elder, seat } or null for an unknown Folk or one with no skill.
+     */
+    retire(id, { lost = [] } = {}) {
+      const folk = this.byId(id);
+      if (folk === undefined || elderModel === undefined || typeof folk.skillId !== 'string') return null;
+      const elder = elderModel.makeElder(folk, { now: now() });
+      elders.push(elder);
+      const seat = elderModel.seat(elderSkills, elder, { teachable });
+      rebuildChairs();
+      this.fire(id, { reason: 'retired', lost });
+      bus.emit('elderRetired', { elder, folk, seat });
+      return { elder, seat };
+    },
+    /** Gives a skill's chair to another of its Elders (elders-model takeChair): { ok, why, leftMs }. */
+    takeChair(skillId, elderId) {
+      const r = elderModel?.takeChair(elderSkills, elders, skillId, elderId, now()) ?? { ok: false, why: 'unknown', leftMs: 0 };
+      if (r.ok) {
+        rebuildChairs();
+        bus.emit('elderChanged', { skillId, what: 'chair' });
+        emitChange();
+      }
+      return r;
+    },
+    /** Picks a skill's teacher among its Elders. False when it can't. */
+    setTeacher(skillId, elderId) {
+      if (elderModel?.setTeacher(elderSkills, elders, skillId, elderId, { teachable }) !== true) return false;
+      bus.emit('elderChanged', { skillId, what: 'teacher' });
+      return true;
+    },
+    /** Picks the lesson a skill's teacher gives (null: none). False when it can't. */
+    setLesson(skillId, lesson) {
+      if (elderModel?.setLesson(elderSkills, elders, skillId, lesson, { teachable }) !== true) return false;
+      bus.emit('elderChanged', { skillId, what: 'lesson' });
+      return true;
+    },
+    serialize() {
+      return serializeRoot(folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills);
+    },
+    /**
+     * Replaces the crew from a serialised root. Returns the parse report. `restored` (a backup's Restore): every
+     * chair's 24 h clock starts again now, so an old backup brings no chair change early.
+     */
+    load(input, { restored = false } = {}) {
       const report = parseRoot(input);
       folks = report.root.folks.filter((f) => f.slot < this.maxSlots);
       // A supply line to a Folk not in the crew (left past the slot cap, or not in a restored backup) ends.
@@ -356,6 +425,9 @@ export function createCrew({ bus, model, pickName, maxSlots, now = () => Date.no
       moments = normalizeMomentClock(report.root.moments);
       plans = normalizePlans(report.root.plans);
       cairns = normalizeCairns(report.root.cairns, frozen);
+      elders = cleanElders(report.root.elders, folks.map((f) => f.id));
+      elderSkills = elderModel === undefined ? {} : elderModel.normalizeElderSkills(report.root.elderSkills, elders, { teachable, resetAt: restored ? now() : null });
+      rebuildChairs();
       report.dropped += report.root.folks.length - folks.length;
       emitChange();
       return report;
@@ -371,6 +443,9 @@ export function createCrew({ bus, model, pickName, maxSlots, now = () => Date.no
       moments = normalizeMomentClock(null);
       plans = [];
       cairns = {};
+      elders = [];
+      elderSkills = {};
+      chairs = new Map();
       emitChange();
     },
     /** Announces an in-place change to Folk fields (debt, cooldown...). */

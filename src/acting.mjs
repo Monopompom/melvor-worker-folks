@@ -98,8 +98,10 @@ export function install(ctx, { getHiring, rate, createTablePool, isDisabled = ()
     const stewardXP = hiring.playerModifier?.('folkSkillXP') ?? 0;
     // Its path (round 6): Steady's slower actions, Scholar's XP.
     const path = hiring.pathEffects?.(folk) ?? { interval: 0, xp: 0 };
+    // The Guild Elder in this skill's chair (round 7): a Hustler's quicker actions.
+    const chair = hiring.chairEffects?.(folk, skill.id) ?? { interval: 0 };
     const bonusXP = tier.skillXP + rate.crewBonus(workingExperts(folk), hiring.levels?.crewBonusMax()) + perk.skillXP + trait.xp + stewardXP + path.xp;
-    const interval = tier.skillInterval + perk.intervalPercent + trait.interval + path.interval;
+    const interval = tier.skillInterval + perk.intervalPercent + trait.interval + path.interval + chair.interval;
     const preservation = tier.skillPreservationChance + trait.preservation;
     const data = {};
     if (interval !== 0) data.skillInterval = [{ skillID: skill.id, value: interval }];
@@ -318,7 +320,7 @@ export function install(ctx, { getHiring, rate, createTablePool, isDisabled = ()
 
   ctx.onCharacterLoaded(() => {
     // Crew bonus depends on who is working; tier effects on promotions.
-    ['folkStarted', 'folkReleased', 'folkPromoted', 'crewChanged'].forEach((name) => hiring.events.on(name, invalidateAll));
+    ['folkStarted', 'folkReleased', 'folkPromoted', 'crewChanged', 'elderChanged'].forEach((name) => hiring.events.on(name, invalidateAll));
     log('acting-Folk modifier tables ready');
   });
 }

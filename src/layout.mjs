@@ -217,6 +217,10 @@ export function install(ctx, { log, tips, model }) {
     const commissions = document.getElementById('worker-folks-commissions');
     const commissionsHead = commissions?.querySelector('.wf-dash-content > .wf-dash-title');
     if (commissions && commissionsHead) dress('commissions', commissions, commissionsHead);
+    // The Guild Elders block (elders.mjs), hidden until the first Elder.
+    const elders = document.getElementById('worker-folks-elders');
+    const eldersHead = elders?.querySelector('.wf-dash-content > .wf-dash-title');
+    if (elders && eldersHead) dress('elders', elders, eldersHead);
     // The cards' grid: a place in the column the Overview moves around, with no title row to drag or fold it by.
     list.classList.add('wf-layout-block');
     list.dataset.wfBlock = 'crew';

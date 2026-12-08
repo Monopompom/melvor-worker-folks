@@ -90,6 +90,9 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
   const answersOf = (folk, def) => def.answers.map((a, i) => ({
     id: a.id,
     label: safeText(a.label, folk),
+    // A price in short form on the button, its exact figure first in the tooltip (the UI review, 7 Dec 2026).
+    price: a.price === undefined ? '' : safeText(a.price, folk),
+    priceTip: a.priceTip === undefined ? '' : safeText(a.priceTip, folk),
     hint: safeText(a.hint, folk),
     why: a.why === undefined ? '' : safeText(a.why, folk),
     tone: model.toneOf(a, i),
@@ -177,7 +180,7 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
     }
     const { def } = found;
     const a = def.answers.find((x) => x.id === def.defaultAnswer);
-    const line = { name: folk.name, text: safeText(def.text, folk), label: safeText(a.label, folk), hint: safeText(a.hint, folk) };
+    const line = { name: folk.name, text: safeText(def.text, folk), label: safeText(a.label, folk), price: a.price === undefined ? '' : safeText(a.price, folk), hint: safeText(a.hint, folk) };
     if (!answer(folk, def.defaultAnswer, { expired: true })) return;
     if (!game._isInOnlineLoop) awayLog.push(line);
     else notify('createInfoNotification', templateLangString('MOD_WF_MOMENT_RAN_OUT', { name: line.name, answer: line.label }), folk);
@@ -216,7 +219,10 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
 
   // ---- What the card and the popup show -------------------------------------
 
-  /** One answer's button: its label, what it does under it, its colour; greyed with its reason as a tooltip and toast. */
+  /**
+   * One answer's button: the verb and, for a paid answer, its price under it (as Settle); greyed with its reason as a
+   * tooltip and toast. What the answer does is a quiet line under the button (`hintLine`), not inside it.
+   */
   const answerButton = (folk, a, after) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -224,20 +230,33 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
     const label = document.createElement('span');
     label.textContent = a.label;
     b.append(label);
-    if (a.hint !== '') {
-      const hint = document.createElement('small');
-      hint.textContent = a.hint;
-      b.append(hint);
+    if (a.price !== '') {
+      const price = document.createElement('small');
+      price.textContent = a.price;
+      b.append(price);
     }
     const off = a.why !== '';
     b.classList.toggle('disabled', off);
     b.setAttribute('aria-disabled', `${off}`);
-    tips?.set(b, a.why);
+    tips?.set(b, [a.priceTip, a.why].filter((l) => l !== ''));
     b.onclick = () => {
       if (off) { notify('createErrorNotification', a.why, folk); return; }
       if (answer(folk, a.id)) after?.();
     };
     return b;
+  };
+  /** What an answer does, under its button; an empty line keeps the grid's columns when one answer has none. */
+  const hintLine = (a) => {
+    const s = document.createElement('small');
+    s.className = 'wf-pay-hint wf-subtle';
+    s.textContent = a.hint;
+    return s;
+  };
+  /** The buttons on the grid's first row, what each does on the second, so the buttons share one height. */
+  const fillAnswers = (box, folk, answers, after) => {
+    const lines = answers.some((a) => a.hint !== '') ? answers.map(hintLine) : [];
+    box.replaceChildren(...answers.map((a) => answerButton(folk, a, after)), ...lines);
+    box.classList.toggle('wf-pay-row-3', answers.length === 3);
   };
 
   /** The card's alert row: { text, left, answers, key, fill(box) }, or null. */
@@ -248,14 +267,12 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
     const answers = answersOf(folk, def);
     const fallback = answers.find((a) => a.id === def.defaultAnswer);
     return {
-      text: safeText(def.text, folk),
+      // The card's head names the Folk already: its own text without the name, where the moment has one.
+      text: safeText(def.cardText ?? def.text, folk),
       left: templateLangString('MOD_WF_MOMENT_LEFT', { time: time.shortTime(moment.leftMs), answer: fallback?.label ?? '' }),
       // Buttons are rebuilt only when what they show changes.
       key: JSON.stringify([folk.id, moment.id, answers]),
-      fill: (box) => {
-        box.replaceChildren(...answers.map((a) => answerButton(folk, a)));
-        box.classList.toggle('wf-pay-row-3', answers.length === 3);
-      },
+      fill: (box) => fillAnswers(box, folk, answers),
     };
   };
 
@@ -298,7 +315,8 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
         const r = row(l.name, l.text);
         const took = document.createElement('small');
         took.className = 'd-block text-warning';
-        took.textContent = templateLangString('MOD_WF_MOMENT_TOOK', { answer: l.hint === '' ? l.label : templateLangString('MOD_WF_NAME_PAREN', { name: l.label, detail: l.hint }) });
+        const detail = [l.price, l.hint].filter((x) => x !== '' && x !== undefined).join(getLangString('MOD_WF_LIST_SEP'));
+        took.textContent = templateLangString('MOD_WF_MOMENT_TOOK', { answer: detail === '' ? l.label : templateLangString('MOD_WF_NAME_PAREN', { name: l.label, detail }) });
         r.append(took);
         list.append(r);
       });
@@ -313,8 +331,8 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
         const r = row(folk.name, safeText(def.text, folk));
         const answers = answersOf(folk, def);
         const buttons = document.createElement('div');
-        buttons.className = `wf-pay-row mt-2${answers.length === 3 ? ' wf-pay-row-3' : ''}`;
-        buttons.append(...answers.map((a) => answerButton(folk, a, rerender)));
+        buttons.className = 'wf-pay-row mt-2';
+        fillAnswers(buttons, folk, answers, rerender);
         r.append(buttons);
         list.append(r);
       });
@@ -375,8 +393,9 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
         ...def,
         fits: call(def.fits),
         text: call(def.text),
+        cardText: call(def.cardText),
         partner: call(def.partner),
-        answers: def.answers.map((a) => ({ ...a, label: call(a.label), hint: call(a.hint), why: call(a.why), apply: call(a.apply) })),
+        answers: def.answers.map((a) => ({ ...a, label: call(a.label), price: call(a.price), priceTip: call(a.priceTip), hint: call(a.hint), why: call(a.why), apply: call(a.apply) })),
       });
       defs.set(def.id, clean);
       log(`moment ${def.id} registered`);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   TRAITS, traitDef, openSlots, nextSlotLevel, forgetCost, emptyTraitState, addProgress, resetProgress, settle,
   forget, effectsOf, followsCombat, completeLearning, earn, drop, cleanOutsideEffects,
+  addLessonWork, lessonsOf, lessonWorkOf, lessonKey, TEACHABLE, grudgeOf, clearLearning,
 } from '../src/traits-model.mjs';
 import { normalizeTraitState } from '../src/folk.mjs';
 
@@ -305,4 +306,68 @@ test('clearGrudge, clearLearning and hasTrait', async () => {
   m.settle(s, { level: 99, tier: 'Newbie' });
   assert.equal(m.hasTrait(s, 'QuickLearner'), true);
   assert.equal(m.clearLearning(s, 'QuickLearner'), false);
+});
+
+test('a lesson every 8 h on the skill, a sixth of the trait each, three at most, the rest learned its own way', () => {
+  const s = emptyTraitState();
+  const H = 3_600_000;
+  const FISH = 'melvorD:Fishing';
+  assert.equal(addLessonWork(s, 'Frugal', { skillId: FISH, ms: 7 * H }), 0);
+  assert.equal(lessonWorkOf(s, FISH), 7 * H);
+  assert.equal(addLessonWork(s, 'Frugal', { skillId: FISH, ms: 2 * H }), 1);
+  assert.equal(lessonsOf(s, 'Frugal'), 1);
+  assert.equal(lessonWorkOf(s, FISH), H, 'the hour over counts toward the next');
+  // Offline catch-up hands in a long stretch at once: never more than three.
+  assert.equal(addLessonWork(s, 'Frugal', { skillId: FISH, ms: 100 * H }), 2);
+  assert.equal(lessonsOf(s, 'Frugal'), 3);
+  assert.equal(addLessonWork(s, 'Frugal', { skillId: FISH, ms: 100 * H }), 0, 'no lesson owed past three');
+  assert.equal(lessonWorkOf(s, FISH), 0);
+  // Half of Frugal's 7 days: the Folk's own paid work does the other half.
+  assert.deepEqual(settle(s, { level: 1, tier: 'Newbie' }), []);
+  addProgress(s, 'workPaid', 3.5 * 24 * H);
+  assert.deepEqual(settle(s, { level: 1, tier: 'Newbie' }).map((c) => c.trait.id), ['Frugal']);
+  assert.equal(s.counts['Frugal.lesson'], undefined, 'learning it clears the lessons');
+});
+
+test('lessons stay apart from the trait\'s own reset and from a grudge; Forget clears them', () => {
+  const s = emptyTraitState();
+  const H = 3_600_000;
+  addLessonWork(s, 'Frugal', { skillId: 'melvorD:Mining', ms: 8 * H });
+  resetProgress(s, 'debt');
+  assert.equal(lessonsOf(s, 'Frugal'), 1, 'a debt resets Frugal\'s own count, not its lessons');
+  addLessonWork(s, 'Workaholic', { skillId: 'melvorD:Mining', ms: 8 * H });
+  assert.equal(lessonsOf(s, 'Workaholic'), 1);
+  assert.equal(grudgeOf(s, 'Workaholic'), 0);
+  clearLearning(s, 'Frugal');
+  assert.equal(lessonsOf(s, 'Frugal'), 0);
+});
+
+test('nothing is taught toward a trait the Folk holds or waits on, nor one that is not teachable', () => {
+  const s = emptyTraitState();
+  const H = 3_600_000;
+  s.traits.push({ id: 'Lucky' });
+  s.waiting.push({ id: 'Frugal' });
+  assert.equal(addLessonWork(s, 'Lucky', { skillId: 'x', ms: 50 * H }), 0);
+  assert.equal(addLessonWork(s, 'Frugal', { skillId: 'x', ms: 50 * H }), 0);
+  assert.equal(lessonWorkOf(s, 'x'), 0, 'no work stored for later either');
+  for (const id of ['Loyal', 'Veteran', 'QuickLearner', 'Ambitious', 'Greedy', 'Lazy']) {
+    assert.equal(addLessonWork(s, id, { skillId: 'x', ms: 50 * H }), 0, id);
+  }
+  assert.deepEqual([...TEACHABLE], ['Specialist', 'EarlyBird', 'NightOwl', 'Frugal', 'Meticulous', 'Workaholic', 'Lucky']);
+});
+
+test('Specialist lessons belong to the skill taught and add to that skill\'s own count', () => {
+  const s = emptyTraitState();
+  const H = 3_600_000;
+  const FISH = 'melvorD:Fishing';
+  assert.equal(addLessonWork(s, 'Specialist', { skillId: FISH, ms: 24 * H }), 3);
+  assert.equal(lessonsOf(s, 'Specialist', FISH), 3);
+  assert.equal(s.counts[lessonKey('Specialist', FISH)], 12 * H);
+  addProgress(s, 'work', 11 * H, { skillId: FISH });
+  addProgress(s, 'work', 23 * H, { skillId: 'melvorD:Mining' });
+  assert.deepEqual(settle(s, { level: 1, tier: 'Newbie' }), [], 'a lesson key is never a skill count of its own');
+  addProgress(s, 'work', H, { skillId: FISH });
+  const [change] = settle(s, { level: 1, tier: 'Newbie' });
+  assert.deepEqual(change.trait, { id: 'Specialist', skillId: FISH });
+  assert.equal(Object.keys(s.counts).some((k) => k.startsWith('Specialist:')), false, 'every Specialist count and lesson cleared');
 });

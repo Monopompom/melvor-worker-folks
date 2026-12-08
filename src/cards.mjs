@@ -777,17 +777,31 @@ function fillCard(col, folk, view) {
     iconAndWords(el, 'fa-star', traits.buttonText);
     el.onclick = () => view.onTraits(folk);
   });
+  // A Foreman at mastery 99 has Retire in the Promote row (Guild Elders, round 7): a Foreman never promotes.
+  const retire = view.canPromote(folk) ? null : view.retire?.(folk) ?? null;
   set('promote', (el) => {
-    const possible = view.canPromote(folk);
-    setText(el, view.promoteText());
-    // Ready: the upgrade blue. Not yet: the grey outline of a button that does nothing for now (a blue outline is
-    // the cancel colour; build .136). It stays clickable: the click opens the requirements, the only place that
-    // says what is still missing.
-    const className = `btn btn-sm btn-block ${view.promoteReady(folk) ? 'btn-primary' : 'btn-outline-secondary'}`;
+    const possible = view.canPromote(folk) || retire !== null;
+    // Retire carries its icon (a hard hat hung on its peg) before the word; Promote is the word alone.
+    if (retire === null || retire.icon === undefined) {
+      if (el.firstElementChild !== null) el.replaceChildren();
+      setText(el, retire === null ? view.promoteText() : retire.text);
+    } else if (el.dataset.wfIconText !== `${retire.icon}|${retire.text}`) {
+      el.dataset.wfIconText = `${retire.icon}|${retire.text}`;
+      const pic = document.createElement('img');
+      pic.className = 'skill-icon-xs mr-1';
+      pic.src = retire.icon;
+      pic.alt = '';
+      el.replaceChildren(pic, document.createTextNode(retire.text));
+    }
+    // Ready: the upgrade blue (Retire: amber, a step with a known cost). Not yet: the grey outline of a button that does
+    // nothing for now (a blue outline is the cancel colour; build .136). It stays clickable: the click opens the
+    // requirements, the only place that says what is still missing.
+    const ready = retire === null ? view.promoteReady(folk) : retire.ready;
+    const className = `btn btn-sm btn-block ${ready ? (retire === null ? 'btn-primary' : 'btn-outline-warning') : 'btn-outline-secondary'}`;
     el.closest('[data-wf="promote-row"]')?.classList.toggle('d-none', !possible);
     if (el.className !== className) el.className = className;
     el.disabled = refusals.promote !== '';
-    el.onclick = () => view.onPromote(folk);
+    el.onclick = () => (retire === null ? view.onPromote(folk) : view.onRetire(folk));
   });
   set('fire', (el) => {
     setText(el, view.fireText());
@@ -795,7 +809,7 @@ function fillCard(col, folk, view) {
     el.onclick = () => view.onFire(folk);
   });
   set('staff-why', (el) => {
-    const promotable = view.canPromote(folk);
+    const promotable = view.canPromote(folk) || retire !== null;
     const text = [...new Set([promotable ? refusals.promote : '', refusals.gear, refusals.fire].filter((r) => r !== '' && r !== strikeReason))].join(' ');
     setMarquee(el, text);
     el.classList.toggle('d-none', text === '');
@@ -836,6 +850,7 @@ function fillCard(col, folk, view) {
       setText(owed, info.owedText);
       const cls = `d-block font-w600 ${debtOnly ? 'text-warning' : 'text-danger'}`;
       if (owed.className !== cls) owed.className = cls;
+      view.tip(owed, info.owedTip ?? '');
     }
     // The second line: the severance on a strike, what happens next on a debt (amber like the debt).
     const sev = el.querySelector('[data-wf="strike-severance"]');
@@ -843,6 +858,7 @@ function fillCard(col, folk, view) {
       const text = (debtOnly ? info.noteText : info.severanceText) ?? '';
       setText(sev, text);
       sev.classList.toggle('d-none', text === '');
+      view.tip(sev, debtOnly ? '' : info.severanceTip ?? '');
       sev.classList.toggle('text-danger', !debtOnly);
       sev.classList.toggle('text-warning', debtOnly);
     }
@@ -931,7 +947,11 @@ function fillCard(col, folk, view) {
       status.classList.toggle('text-warning', !room.full);
     }
     const why = el.querySelector('[data-wf="room-why"]');
-    if (why !== null) { setText(why, room.why ?? ''); view.tip(why, room.tip); }
+    if (why !== null) {
+      setText(why, room.why ?? '');
+      why.classList.toggle('d-none', (room.why ?? '') === '');
+      view.tip(why, (room.why ?? '') === '' ? [] : room.tip);
+    }
   });
   // A strike stops everything and comes first; a debt is paid by work, so it follows the room's row.
   // The daydream's picture and line; equalizeCards decides whether there is room to show it.

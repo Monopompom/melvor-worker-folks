@@ -82,18 +82,34 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
         if (why !== '') tips?.set(b, why);
       }
       if (active) b.setAttribute('aria-current', 'true');
+      // The portrait beside the name only; every other line takes the tile's whole width (the UI review, 7 Dec 2026).
+      const top = document.createElement('div');
+      top.className = 'wf-worker-top';
       const img = document.createElement('img');
       img.className = 'wf-worker-portrait';
       img.src = media;
       img.alt = '';
-      b.append(img);
+      const head = document.createElement('div');
+      head.className = 'font-w700 wf-worker-name';
+      head.textContent = title;
+      top.append(img, head);
+      b.append(top);
+      // The tier's effects are the same on every Folk of a tier and written on its card: the name's tooltip holds them.
+      const effects = lines.find((l) => l?.kind === 'effects');
+      if (effects !== undefined) tips?.set(head, effects.effects.map((e) => `${e.before}${e.value}${e.after}`));
+      // A tile that can't be picked shrinks to its name and one line, its status and where it is.
+      let shownLines = lines.filter((l) => l?.kind !== 'effects');
+      if (disabled) {
+        const status = lines.find((l) => l?.kind === 'status');
+        const where = lines.find((l) => l?.kind === 'where');
+        shownLines = status === undefined ? [] : [{
+          cls: status.cls,
+          segments: [{ icon: status.icon, text: status.text }, ...(where === undefined ? [] : [{ text: ` · ${where.text}`, cls: 'wf-subtle font-w400' }])],
+        }];
+      }
       const text = document.createElement('div');
       text.className = 'wf-worker-text';
-      const head = document.createElement('div');
-      head.className = 'font-w700';
-      head.textContent = title;
-      text.append(head);
-      for (const line of lines) {
+      for (const line of shownLines) {
         const entry = typeof line === 'string' ? { text: line } : line;
         if (Array.isArray(entry.badges)) {
           const row = document.createElement('div');
@@ -126,14 +142,19 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
             icon.alt = '';
             s.append(icon);
           }
-          if (seg.text) s.append(document.createTextNode(seg.text));
+          if (seg.text && seg.cls) {
+            const span = document.createElement('span');
+            span.className = seg.cls;
+            span.textContent = seg.text;
+            s.append(span);
+          } else if (seg.text) s.append(document.createTextNode(seg.text));
         }
         if (entry.tip !== undefined) tips?.set(s, entry.tip);
         text.append(s);
       }
       // What the Folk wears, as one short line like the card's Gear button: "Gear 13/15", then "1 ran out" in amber
       // (build .74; the row of 20px item icons was too small to read). Nothing when the Folk wears nothing.
-      if (gear !== undefined && gear.filled > 0) {
+      if (!disabled && gear !== undefined && gear.filled > 0) {
         const s = document.createElement('small');
         s.className = 'd-block wf-worker-line wf-subtle';
         s.textContent = templateLangString('MOD_WF_BUTTON_GEAR_COUNT', { filled: `${gear.filled}`, open: `${gear.open}` });
@@ -145,7 +166,7 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
         }
         text.append(s);
       }
-      b.append(text);
+      if (text.childElementCount > 0) b.append(text);
       b.onclick = () => {
         if (disabled) {
           if (why !== '') game.notifications.createErrorNotification('wf-worker-pick', why);
@@ -281,6 +302,8 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       status = templateLangString('MOD_WF_CTRL_PENDING', { name: pending.name, skill: from });
       tone = 'text-warning font-w600';
     } else if (holder === undefined) status = '';
+    // Steady states leave the name out: the Worker button beside the line shows it (the UI review, 7 Dec 2026).
+    // The handovers above keep theirs, as they name another Folk.
     else if (!working && hiring.struck(holder)) {
       // A striking or resting Folk isn't ready to work (build .81: the box said "ready" through the whole strike).
       status = templateLangString('MOD_WF_CTRL_STRIKE', { name: holder.name });
@@ -306,7 +329,7 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
     }
     else if (hiring.debtText(holder) !== null) {
       const d = hiring.debtText(holder);
-      status = templateLangString(d.loyal ? 'MOD_WF_CTRL_DEBT_LOYAL' : 'MOD_WF_CTRL_DEBT', { name: holder.name, amount: d.amount, minutes: d.minutes });
+      status = templateLangString(d.loyal ? 'MOD_WF_CTRL_DEBT_LOYAL' : 'MOD_WF_CTRL_DEBT', { name: holder.name, amount: d.short, minutes: d.minutes });
       tone = 'text-warning font-w600';
     } else {
       const action = hiring.currentActionName(skill);

@@ -75,6 +75,25 @@ const fadeKey = (id) => `${id}.fade`;
 const grudgeKey = (id) => `${id}.grudge`;
 const specialistPrefix = 'Specialist:';
 
+/**
+ * Guild Elders' lessons (round 7): the traits an Elder can teach, a lesson for every LESSON_MS its pupil works the
+ * Elder's skill, each worth LESSON_SHARE of the trait's learning target, at most LESSONS_MAX of them (half the target):
+ * the Folk learns the other half its own way. Loyal and Veteran (milestones of service), the promotion and strike traits
+ * and every bad trait are never taught.
+ */
+export const TEACHABLE = Object.freeze(['Specialist', 'EarlyBird', 'NightOwl', 'Frugal', 'Meticulous', 'Workaholic', 'Lucky']);
+export const LESSON_MS = 8 * HOUR;
+export const LESSON_SHARE = 1 / 6;
+export const LESSONS_MAX = 3;
+/**
+ * A trait's lesson credit, kept apart from its learning count (which its own resets clear) and from a grudge (which
+ * Folk moments read): `<id>.lesson`, and `Specialist:<skill>.lesson` for the skill it was taught in.
+ */
+export const lessonKey = (id, skillId = null) => (id === 'Specialist' ? `${specialistPrefix}${skillId}.lesson` : `${id}.lesson`);
+/** Work toward the next lesson on a skill, in ms. */
+const lessonWorkKey = (skillId) => `lessonWork:${skillId}`;
+const isLessonKey = (k) => k.endsWith('.lesson');
+
 /** Sends a trait's learning count back to zero (Forget, fading). */
 function restartLearning(state, id) {
   if (id === 'Specialist') {
@@ -84,6 +103,7 @@ function restartLearning(state, id) {
   }
   delete state.counts[fadeKey(id)];
   delete state.counts[grudgeKey(id)];
+  delete state.counts[lessonKey(id)];
 }
 
 /**
@@ -116,6 +136,41 @@ export function clearLearning(state, id) {
   if (BY_ID.get(id) === undefined || has(state, id)) return false;
   restartLearning(state, id);
   return true;
+}
+
+/** Lessons a Folk has had toward a trait (0 to LESSONS_MAX); `skillId` the skill for Specialist. */
+export function lessonsOf(state, id, skillId = null) {
+  const def = BY_ID.get(id);
+  if (def === undefined) return 0;
+  return Math.round((state.counts[lessonKey(id, skillId)] ?? 0) / (def.learn.target * LESSON_SHARE));
+}
+
+/**
+ * Counts `ms` of work on `skillId` toward lessons in trait `id` (the skill's teacher's lesson) and gives every lesson
+ * now due. Nothing counts toward a trait the Folk holds or waits on, one that isn't teachable, or one it had every
+ * lesson in. Returns the lessons given (0 mostly).
+ */
+export function addLessonWork(state, id, { skillId, ms, lessonMs = LESSON_MS } = {}) {
+  const def = BY_ID.get(id);
+  const n = Number(ms);
+  if (def === undefined || !TEACHABLE.includes(id) || typeof skillId !== 'string' || !(n > 0) || has(state, id)) return 0;
+  const key = lessonKey(id, skillId);
+  const per = def.learn.target * LESSON_SHARE;
+  const had = lessonsOf(state, id, skillId);
+  if (had >= LESSONS_MAX) return 0;
+  const workKey = lessonWorkKey(skillId);
+  const work = (state.counts[workKey] ?? 0) + n;
+  const due = Math.min(LESSONS_MAX - had, Math.floor(work / lessonMs));
+  const left = work - due * lessonMs;
+  if (due > 0) state.counts[key] = (had + due) * per;
+  if (had + due >= LESSONS_MAX || left <= 0) delete state.counts[workKey];
+  else state.counts[workKey] = left;
+  return due;
+}
+
+/** Work counted toward the next lesson on a skill, in ms. */
+export function lessonWorkOf(state, skillId) {
+  return state.counts[lessonWorkKey(skillId)] ?? 0;
 }
 
 /** True when the Folk holds the trait or waits on a slot for it. */
@@ -192,13 +247,17 @@ export function settle(state, { level, tier }) {
   for (const t of TRAITS) {
     if (has(state, t.id)) continue;
     if (t.learn.perSkill) {
-      const done = Object.entries(state.counts).find(([k, v]) => k.startsWith(specialistPrefix) && v >= t.learn.target);
+      // Each skill's count with the lessons taught in it.
+      const skills = new Set(Object.keys(state.counts).filter((k) => k.startsWith(specialistPrefix))
+        .map((k) => (isLessonKey(k) ? k.slice(specialistPrefix.length, -'.lesson'.length) : k.slice(specialistPrefix.length))));
+      const done = [...skills].find((s) => (state.counts[`${specialistPrefix}${s}`] ?? 0) + (state.counts[lessonKey(t.id, s)] ?? 0) >= t.learn.target);
       if (done === undefined) continue;
       restartLearning(state, t.id);
-      place({ id: t.id, skillId: done[0].slice(specialistPrefix.length) });
-    } else if ((state.counts[t.id] ?? 0) + (state.counts[grudgeKey(t.id)] ?? 0) >= t.learn.target) {
+      place({ id: t.id, skillId: done });
+    } else if ((state.counts[t.id] ?? 0) + (state.counts[grudgeKey(t.id)] ?? 0) + (state.counts[lessonKey(t.id)] ?? 0) >= t.learn.target) {
       delete state.counts[t.id];
       delete state.counts[grudgeKey(t.id)];
+      delete state.counts[lessonKey(t.id)];
       // A bad trait that would fade at once (Clumsy learned by a Journeyman) is never learned.
       if (t.fade?.tier !== undefined && tierRank(tier) >= tierRank(t.fade.tier)) continue;
       place({ id: t.id });

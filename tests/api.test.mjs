@@ -6,6 +6,7 @@ import { createEventBus } from '../src/events.mjs';
 import { createCrew } from '../src/crew.mjs';
 import * as model from '../src/folk.mjs';
 import * as traitsModel from '../src/traits-model.mjs';
+import * as elderModel from '../src/elders-model.mjs';
 import { install as installMoments } from '../src/moments.mjs';
 import * as momentsModel from '../src/moments-model.mjs';
 
@@ -33,7 +34,7 @@ test('guards: none means allowed; the first refusal wins; a throwing or odd guar
 function makeHiring() {
   let n = 0;
   const events = createEventBus();
-  const crew = createCrew({ bus: events, model, pickName: () => `Folk${n}`, maxSlots: 4, makeId: () => `id${(n += 1)}`, now: () => 0 });
+  const crew = createCrew({ bus: events, model, elderModel, teachable: traitsModel.TEACHABLE, pickName: () => `Folk${n}`, maxSlots: 4, makeId: () => `id${(n += 1)}`, now: () => 0 });
   const guards = createGuards();
   let refreshed = 0;
   const pending = new Map();
@@ -540,10 +541,10 @@ test('api v10: mastery in the view, qualifies, and the haul calls go to the room
   assert.deepEqual(calls.at(-1), ['refresh', undefined], 'removing the hook asks every Folk again');
 });
 
-test('api v15: version is still a plain property, now 15', () => {
+test('api v16: version is still a plain property, now 16', () => {
   const { hiring } = makeHiring();
   const api = createApi({ getHiring: () => hiring, model });
-  assert.equal(API_VERSION, 15);
+  assert.equal(API_VERSION, 16);
   assert.equal(typeof api.version, 'number');
   assert.ok(api.version >= 12, 'what released Voyage reads');
 });
@@ -644,4 +645,30 @@ test('api v14: canAssign says why assign would refuse, without assigning', () =>
   assert.equal(api.canAssign(folk.id, 'melvorD:Fishing').ok, true, 'the skill it already has is not asked again');
   assert.equal(asked.length, 2);
   assert.ok(Object.isFrozen(api.canAssign(folk.id, 'melvorD:Mining')));
+});
+
+test('api v16: elders() lists the Guild Elders as frozen views; elderRetired carries one', () => {
+  const { hiring } = makeHiring();
+  hiring.portrait = (tier) => `p-${tier}`;
+  const api = createApi({ getHiring: () => hiring, model });
+  const got = [];
+  api.on('elderRetired', (p) => got.push(p));
+  const a = hiring.crew.hire('Expert');
+  const b = hiring.crew.hire('Expert');
+  for (const f of [a, b]) {
+    hiring.crew.setPath(f.id, 'Scholar');
+    hiring.crew.assign(f.id, 'melvorD:Fishing');
+    hiring.crew.retire(f.id);
+  }
+  const list = api.elders();
+  assert.deepEqual(list.map((e) => [e.name, e.skillId, e.path, e.chair, e.portrait]), [
+    [a.name, 'melvorD:Fishing', 'Scholar', true, 'p-Expert'],
+    [b.name, 'melvorD:Fishing', 'Scholar', false, 'p-Expert'],
+  ]);
+  assert.ok(Object.isFrozen(list[0]));
+  assert.equal(api.folks().length, 0, 'Elders are not crew');
+  assert.equal(got.length, 2);
+  assert.equal(got[1].seat, 'gallery');
+  assert.ok(Object.isFrozen(got[1].elder));
+  assert.equal(got[1].folk.id, b.id);
 });

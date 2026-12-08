@@ -28,7 +28,7 @@ const BONUS_FROM_H = 6;
 const WARN_TICKS = 20;
 const STRIKE_TALK = 'worker_folks:StrikeTalk';
 
-export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
+export function install(ctx, { getHiring, bulk, numbers, rand = Math.random, log }) {
   let hiring;
   let ticks = 0;
 
@@ -56,6 +56,12 @@ export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
   const grudgeHint = (folk, h) => (has(folk, 'Resentful') ? '' : templateLangString('MOD_WF_MOMENT_HINT_GRUDGE', { hours: hours(h), trait: trait('Resentful') }));
   const breakHint = (h) => templateLangString(hiring.levels?.autoRestart() ? 'MOD_WF_MOMENT_HINT_BREAK_BACK' : 'MOD_WF_MOMENT_HINT_BREAK', { hours: hours(h) });
   const named = (key) => (folk) => templateLangString(key, { name: folk.name });
+  /** The card's own text: its head names the Folk already (the UI review, 7 Dec 2026). */
+  const card = (key) => () => getLangString(`${key}_CARD`);
+  const gpName = () => gp()?.name ?? 'GP';
+  /** A paid answer's price: short on the button, the exact figure first in its tooltip. */
+  const price = (folk) => templateLangString('MOD_WF_AMOUNT', { amount: numbers?.shortNumber(costOf(folk)) ?? numberWithCommas(costOf(folk)), currency: gpName() });
+  const priceTip = (folk) => templateLangString('MOD_WF_AMOUNT', { amount: numberWithCommas(costOf(folk)), currency: gpName() });
   const label = (key) => () => getLangString(key);
   const specialistMs = (folk) => Object.entries(folk.traitState?.counts ?? {})
     .filter(([k]) => k.startsWith('Specialist:'))
@@ -80,6 +86,7 @@ export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
       id: STRIKE_TALK,
       fits: () => false,
       text: named('MOD_WF_MOMENT_StrikeTalk'),
+      cardText: card('MOD_WF_MOMENT_StrikeTalk'),
       answers: [
         {
           id: 'settle',
@@ -97,6 +104,7 @@ export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
       id: 'worker_folks:DayOff',
       fits: atWork,
       text: named('MOD_WF_MOMENT_DayOff'),
+      cardText: card('MOD_WF_MOMENT_DayOff'),
       answers: [
         { id: 'give', label: label('MOD_WF_MOMENT_DayOff_YES'), hint: () => breakHint(DAY_OFF_H), tone: 'go', apply: (folk) => { hiring.payroll?.breakFor(folk, DAY_OFF_H * H); } },
         { id: 'refuse', label: label('MOD_WF_MOMENT_DayOff_NO'), hint: (folk) => grudgeHint(folk, GRUDGE_BIG_H), tone: 'no', apply: (folk) => { grudge(folk, GRUDGE_BIG_H); } },
@@ -107,11 +115,14 @@ export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
       id: 'worker_folks:BetterTools',
       fits: (folk) => atWork(folk) && folk.tier !== 'Newbie',
       text: named('MOD_WF_MOMENT_BetterTools'),
+      cardText: card('MOD_WF_MOMENT_BetterTools'),
       answers: [
         {
           id: 'buy',
           label: label('MOD_WF_MOMENT_BetterTools_YES'),
-          hint: (folk) => templateLangString('MOD_WF_MOMENT_HINT_MASTERY', { cost: numberWithCommas(costOf(folk)), hours: hours(MASTERY_H) }),
+          price,
+          priceTip,
+          hint: () => templateLangString('MOD_WF_MOMENT_HINT_MASTERY_XP', { hours: hours(MASTERY_H) }),
           why: needsGp,
           tone: 'go',
           apply: (folk) => { if (pay(folk)) hiring.addFolkMastery(folk, MASTERY_H * H); },
@@ -131,6 +142,11 @@ export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
         const other = folk.moment?.with === undefined ? undefined : hiring.crew.byId(folk.moment.with);
         return other === undefined ? templateLangString('MOD_WF_MOMENT_Quarrel_ALONE', { name: folk.name })
           : templateLangString('MOD_WF_MOMENT_Quarrel', { name: folk.name, other: other.name });
+      },
+      cardText: (folk) => {
+        const other = folk.moment?.with === undefined ? undefined : hiring.crew.byId(folk.moment.with);
+        return other === undefined ? getLangString('MOD_WF_MOMENT_Quarrel_ALONE_CARD')
+          : templateLangString('MOD_WF_MOMENT_Quarrel_CARD', { other: other.name });
       },
       answers: [
         { id: 'send', label: label('MOD_WF_MOMENT_Quarrel_YES'), hint: () => breakHint(QUARREL_BREAK_H), tone: 'go', apply: (folk) => { hiring.payroll?.breakFor(folk, QUARREL_BREAK_H * H); } },
@@ -152,6 +168,7 @@ export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
       id: 'worker_folks:TryOther',
       fits: (folk) => !has(folk, 'Specialist') && specialistMs(folk) >= TRY_FROM_H * H,
       text: named('MOD_WF_MOMENT_TryOther'),
+      cardText: card('MOD_WF_MOMENT_TryOther'),
       answers: [
         {
           id: 'let',
@@ -173,11 +190,14 @@ export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
       fits: (folk) => !has(folk, 'Resentful')
         && (traits()?.grudgeOf(folk, 'Resentful') ?? 0) >= (has(folk, 'Greedy') ? BONUS_FROM_H / 2 : BONUS_FROM_H) * H,
       text: named('MOD_WF_MOMENT_Bonus'),
+      cardText: card('MOD_WF_MOMENT_Bonus'),
       answers: [
         {
           id: 'pay',
           label: label('MOD_WF_MOMENT_Bonus_YES'),
-          hint: (folk) => templateLangString('MOD_WF_MOMENT_HINT_BONUS', { cost: numberWithCommas(costOf(folk)), trait: trait('Resentful') }),
+          price,
+          priceTip,
+          hint: () => templateLangString('MOD_WF_MOMENT_HINT_CLEARED', { trait: trait('Resentful') }),
           why: needsGp,
           tone: 'go',
           apply: (folk) => { if (pay(folk)) traits()?.clearGrudge(folk, 'Resentful'); },
@@ -190,6 +210,7 @@ export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
       id: 'worker_folks:Poorly',
       fits: (folk) => health() !== undefined && folk.travel !== 'walking' && (has(folk, 'Sickly') || hpShare(folk) < POORLY_SHARE),
       text: named('MOD_WF_MOMENT_Poorly'),
+      cardText: card('MOD_WF_MOMENT_Poorly'),
       answers: [
         {
           id: 'rest',
@@ -221,6 +242,7 @@ export function install(ctx, { getHiring, bulk, rand = Math.random, log }) {
       id: 'worker_folks:DoubleShift',
       fits: (folk) => atWork(folk) && (has(folk, 'Loyal') || has(folk, 'Workaholic')),
       text: named('MOD_WF_MOMENT_DoubleShift'),
+      cardText: card('MOD_WF_MOMENT_DoubleShift'),
       answers: [
         { id: 'accept', label: label('MOD_WF_MOMENT_DoubleShift_YES'), hint: () => templateLangString('MOD_WF_MOMENT_HINT_MASTERY_FREE', { hours: hours(MASTERY_H) }), tone: 'go', apply: (folk) => { hiring.addFolkMastery(folk, MASTERY_H * H); } },
         { id: 'decline', label: label('MOD_WF_MOMENT_DoubleShift_NO'), hint: () => getLangString('MOD_WF_MOMENT_HINT_NOTHING'), tone: 'no', apply: () => {} },

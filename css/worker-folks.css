@@ -136,6 +136,8 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-pay-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .wf-pay { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.25; white-space: normal; }
 .wf-pay small { font-weight: 400; font-size: 0.8rem; }
+/* A moment's answers: the buttons on the grid's first row (one height), what each does under its own button. */
+.wf-pay-hint { font-size: 0.9rem; text-align: center; line-height: 1.3; text-wrap: pretty; }
 /* The Folk's daydream (build .155): its line on top, then a thought bubble with a game icon, filling a card's spare
    height. The bubble keeps room under it for its two puffs. */
 .wf-dream { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; }
@@ -253,7 +255,9 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 /* No last line of one word in popups, on cards, in Welcome Back or on the Payroll lines. The Worker popup's tiles are one line each. */
 .wf-ui:not(.wf-tool) .swal2-html-container, .wf-card, .wf-order, .wf-offline-line, .wf-dash-next-text, .wf-pay-covers, .wf-pay-why { text-wrap: pretty; }
 /* A short note in a narrow card column: two even lines, where the rule above would still leave one word alone. */
-.wf-card [data-wf="room-status"], .wf-card [data-wf="own-stock-note"] { text-wrap: balance; }
+.wf-card [data-wf="room-status"] { text-wrap: balance; }
+/* The Own stock note runs to four lines at 375px: pretty keeps its last word company (the UI review, 7 Dec 2026). */
+.wf-card [data-wf="own-stock-note"] { text-wrap: pretty; }
 /* Numbers in a small table, not in a sentence (TIP_12, build .112). */
 .wf-help-table { width: 100%; margin: 8px 0 0; border-collapse: collapse; } /* fills its band; its cells keep their columns */
 .wf-help-table th, .wf-help-table td { padding: 3px 16px 3px 0; text-align: left; overflow-wrap: normal; } /* a cell grows to its longest word, it never splits one */
@@ -267,7 +271,9 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-help-rank + .wf-help-rank { border-top: 1px solid var(--wf-row-line); }
 /* Back up and Restore (the user, 5 Nov 2026), under everything; the code's box in their popups, as Voyage's. A band
    about what a restore loses has the amber edge. */
-.wf-backup-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 4px 0 12px; }
+/* Back up and Restore in one width, the wider label's (shared section 4: stacked or paired buttons share edges). */
+.wf-backup-foot { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; width: max-content; max-width: 100%; margin: 4px auto 12px; }
+.wf-backup-foot .btn { white-space: normal; text-wrap: balance; }
 .wf-backup-foot .btn { min-height: 36px; }
 .wf-band-warn { box-shadow: inset 3px 0 0 var(--wf-edge-debt); }
 .wf-backup-code { font-family: monospace; font-size: .9rem; line-height: 1.35; word-break: break-all; resize: vertical; margin-top: 8px; min-height: 40px; }
@@ -347,17 +353,20 @@ html.wf-popup-steady { scrollbar-gutter: stable; }
 /* Why the tiles show no net GP/h (nothing picked on the page, or it is locked): one line over the whole grid, wrapped
    to the columns' width so it never widens the popup. */
 .wf-worker-hint { grid-column: 1 / -1; margin: 0; font-size: .9rem; line-height: 1.3; text-align: center; color: var(--wf-subtle); }
-.wf-worker-tile { display: flex; align-items: flex-start; gap: 8px; padding: 8px; border: 1px solid var(--wf-line); border-radius: 6px; background: var(--wf-tile); color: inherit; text-align: left; font-size: 1rem; }
+.wf-worker-tile { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border: 1px solid var(--wf-line); border-radius: 6px; background: var(--wf-tile); color: inherit; text-align: left; font-size: 1rem; }
 @media (hover: hover) { .wf-worker-tile:hover:not([aria-disabled="true"]) { border-color: #329389; background: rgba(50,147,137,0.12); } }
 /* An unavailable Folk (strike, cooldown, away): focusable with aria-disabled so its reason is reachable; only the
    portrait, badges, effects and the net GP/h fade, its status and how-to-fix lines keep full ink (scan B-03, C-34,
    build .112; the net line since .229). */
 .wf-worker-tile[aria-disabled="true"] { cursor: not-allowed; }
-.wf-worker-tile[aria-disabled="true"] > .wf-worker-portrait, .wf-worker-tile[aria-disabled="true"] .wf-worker-badges,
+.wf-worker-tile[aria-disabled="true"] .wf-worker-portrait, .wf-worker-tile[aria-disabled="true"] .wf-worker-badges,
 .wf-worker-tile[aria-disabled="true"] .wf-effects, .wf-worker-tile[aria-disabled="true"] .wf-worker-net { opacity: var(--wf-dim); }
 .wf-worker-tile-active { border-color: #329389; box-shadow: inset 0 0 0 1px #329389; background: rgba(50,147,137,0.08); }
 .wf-worker-portrait { width: 48px; height: 48px; border-radius: 6px; object-fit: contain; flex: 0 0 auto; }
-.wf-worker-text { min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.wf-worker-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* Only the name may break anywhere (a name with no space); every other line wraps at words (shared section 2). */
+.wf-worker-name { min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.wf-worker-text { min-width: 0; line-height: 1.3; }
 .wf-worker-text small { font-size: 0.9rem !important; } /* no opacity: it pulled Light's inks under 4.5:1 (B-04) */
 .wf-worker-line { margin-top: 2px; }
 /* A tier's effects (build .73): each piece is a flex item, so a piece that doesn't fit moves to the next line whole,
@@ -391,6 +400,7 @@ html.wf-popup-steady { scrollbar-gutter: stable; }
 @media (pointer: coarse) { .wf-card-badges .wf-path-chip { position: relative; } .wf-card-badges .wf-path-chip::after { content: ''; position: absolute; inset: -9px -3px; } }
 .wf-trait-row.wf-trait-empty, .wf-trait-row.wf-trait-locked { display: block; background: transparent; border-style: dashed; color: var(--wf-subtle); }
 .wf-trait-waiting, .wf-trait-note { font-size: 0.9rem; }
+.wf-trait-price { text-align: center; text-wrap: balance; }
 .wf-trait-note { border-top: 1px solid var(--wf-line); padding-top: 8px; margin-top: 8px; }
 .wf-trait-note .wf-band { padding: 12px; }
 @media (max-width: 480px) { .wf-trait-row { grid-template-columns: 40px minmax(0, 1fr); } .wf-trait-row .btn { grid-column: 1 / -1; } }
@@ -699,6 +709,8 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-order-reward { margin-top: 4px; font-size: 0.9rem; }
 .wf-order-reward .skill-icon-xs, .wf-order .skill-icon-xs { flex: none; }
 .wf-order-done .wf-order-rewards, .wf-order-done .wf-order-bar + small { opacity: 0.7; }
+/* Who fills an open order, or why nothing counts: pinned to the card's foot, so the lines of a row line up. */
+.wf-order-foot { display: block; margin-top: auto; padding-top: 8px; font-size: 0.9rem; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .wf-order-empty { justify-content: center; text-align: center; min-height: 6rem; }
 /* A slot the board opens later (build .176): dashed and see-through, a lock over what opens it. */
 .wf-order-slot { background: transparent; border: 1px dashed var(--wf-line-soft); align-items: center; gap: 6px; }
@@ -743,6 +755,7 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 /* Decline and Send (build .248): the pair at the foot's right, the outline first; Send gives way on a narrow card. */
 .wf-comm-pair { gap: 6px; width: 100%; min-width: 0; }
 .wf-comm-who { flex: 0 0 100%; min-width: 0; margin-bottom: 4px; text-align: right; text-wrap: balance; overflow-wrap: anywhere; }
+.wf-comm-who.wf-comm-why { text-align: left; text-wrap: pretty; font-size: 0.9rem; }
 .wf-comm-pair .btn-info { flex: 0 1 auto; }
 .wf-comm-folk { gap: 8px; width: 100%; }
 .wf-comm-folk-name { font-size: 0.9rem; line-height: 1.2; }
@@ -769,7 +782,7 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 #worker-folks-overview.wf-folded .wf-dash-paymini { display: flex; }
 /* Two columns (the user, 22 Nov 2026): At work the whole height at the left; at the right Payroll at its own height and
    Made this session under it, taking all the height left, so dragging the grip never opens an empty band. */
-.wf-dash-grid { display: grid; grid-template-columns: minmax(17.5rem, 1fr) minmax(0, 2.4fr); grid-template-rows: minmax(0, auto) minmax(9rem, 1fr); gap: 12px; height: var(--wf-dash-h, 34.5rem); } /* 23rem holds five two-line At work rows; the grip sets 23 to 69rem (.250) */
+.wf-dash-grid { display: grid; grid-template-columns: minmax(17.5rem, 1fr) minmax(0, 1.4fr); grid-template-rows: minmax(0, auto) minmax(9rem, 1fr); gap: 12px; height: var(--wf-dash-h, 34.5rem); } /* 23rem holds five two-line At work rows; the grip sets 23 to 69rem (.250) */
 .wf-dash-work { grid-row: 1 / -1; }
 /* The grip under the bands (.250): a full-width strip with a short knob, dragged up or down; hidden on a phone,
    where the bands stack at their own height. */
@@ -783,8 +796,14 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-dash-head .wf-help { margin: -4px 0; }
 .wf-dash-work { overflow: visible; } /* the Sort menu opens over the list; the list scrolls in its own box */
 .wf-dash-work .wf-dash-head { flex-wrap: wrap; row-gap: 4px; }
-.wf-dash-strikes { font-size: 0.75rem; }
-.wf-dash-asking { cursor: pointer; }
+/* The strike and asking badges on a line of their own under the head's first line (the UI review, 7 Dec 2026). */
+.wf-dash-head-badges:not(.d-none) { display: flex; flex: 0 0 100%; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wf-dash-strikes, .wf-dash-asking { font-size: 0.9rem; }
+/* "1 asking" is a real target: it brings the card into view. */
+.wf-dash-asking { cursor: pointer; display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; position: relative; }
+@media (hover: hover) { .wf-dash-asking:hover { filter: brightness(1.12); box-shadow: 0 0 0 1px var(--wf-hover); } }
+.wf-dash-asking:focus-visible { box-shadow: 0 0 0 2px var(--wf-hover); }
+@media (pointer: coarse) { .wf-dash-asking::after { content: ''; position: absolute; inset: -4px 0; } }
 .wf-dash-sort-hint { display: block; width: 13rem; white-space: normal; }
 .wf-dash-roster-mine .wf-dash-row { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "grip icon name status" "grip icon skill skill"; cursor: grab; }
 .wf-dash-row-grip { grid-area: grip; align-self: center; margin-right: 8px; color: var(--wf-grip); }
@@ -812,7 +831,8 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 /* Stop / Restart / Restock / Settle all under the list (build .218): two to a row, never growing the band; a label
    too long for its half ends in an ellipsis, the tooltip names it whole. */
 .wf-dash-bulk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; flex: 0 0 auto; }
-.wf-dash-bulk-btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A label never cut (shared section 4): it wraps onto two balanced lines; the row's buttons share its height. */
+.wf-dash-bulk-btn { min-width: 0; white-space: normal; text-wrap: balance; line-height: 1.2; }
 .wf-dash-bulk .btn.wf-dash-bulk-btn { padding-left: 6px; padding-right: 6px; } /* over the game's small-button padding */
 .wf-dash-bulk-btn.disabled { cursor: default; } /* greyed by the shared .wf-ui .btn.disabled look */
 /* Open shop (.250, its look .251): last in the grid; when it starts a row (odd place) it takes the whole row, beside
@@ -824,7 +844,7 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-dash-shop:hover, .wf-dash-shop:focus-visible { color: var(--wf-shop); border-color: var(--wf-shop); background-color: var(--wf-shop-tint); box-shadow: inset 0 0 0 1px var(--wf-shop-line), 0 0 8px var(--wf-shop-tint); }
 .wf-dash-shop-icon { width: 18px; height: 18px; flex: none; object-fit: contain; transition: transform 0.15s; }
 .wf-dash-shop:hover .wf-dash-shop-icon { transform: translateY(-1px) rotate(-8deg); }
-.wf-dash-shop-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wf-dash-shop-text { min-width: 0; text-wrap: balance; }
 .wf-bulk .wf-bulk-line { margin: 4px 0; }
 .wf-bulk .wf-bulk-total { margin-top: 8px; }
 /* Settle all's bill: two columns meeting in the middle, names flush right, amounts flush left; a long name wraps in its
@@ -898,9 +918,17 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
   .wf-dash-pay { order: -1; overflow: visible; }
   .wf-dash-scroll { flex: 0 1 auto; }
   .wf-dash-items { max-height: 12rem; }
-  .wf-dash-roster { max-height: 14rem; }
+  /* No box of its own on a phone: one scroll area, the page's; past six Folks a fold row (the UI review, 7 Dec 2026). */
+  .wf-dash-roster { max-height: none; overflow: visible; }
+  .wf-dash-roster:not(.wf-dash-roster-open) .wf-dash-row-extra { display: none; }
+  .wf-dash-fold-row { display: flex; }
   .wf-dash-resize { display: none; }
 }
+.wf-dash-fold-row { display: none; align-items: center; gap: 6px; width: 100%; min-height: 32px; margin-top: 4px; padding: 0 4px; color: var(--wf-head); font-weight: 600; text-align: left; background: transparent; border: 0; }
+@media (hover: hover) { .wf-dash-fold-row:hover { color: var(--wf-hover); } }
+.wf-dash-fold-row:focus-visible { color: var(--wf-hover); box-shadow: 0 0 0 2px var(--wf-line); }
+@media (pointer: coarse) { .wf-dash-fold-row { min-height: 40px; } }
+.wf-dash-fold-caret { width: 1em; text-align: center; }
 /* A block's title row (Overview, Work Orders, Commissions) is one line only while the title, the right-hand group and
    the grip all fit; layout.mjs measures it with .wf-head-measure (one line, nothing shrinks) and sets .wf-head-stack
    when it does not. Stacked, the group takes a full-width row under the title and the grip stays at the end of the
@@ -1017,4 +1045,47 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
   .wf-ui.wf-look-popup .swal2-html-container { max-height: calc(100vh - 11rem); max-height: calc(100dvh - 11rem); margin-top: 8px; }
   .wf-look .wf-look-pic { padding: 6px; }
   .wf-look-big { width: 4rem; max-width: 4rem; }
+}
+
+/* Guild Elders (round 7): a block like Commissions, one card per skill with Elders, three columns at most (the UI
+   review, 7 Dec 2026). A card: the skill and its chair's bonus on two lines, the chair holder (portrait, name, path
+   and service),
+   Teacher and Lesson pickers in the card's Job row look, the pupil and its lesson on two lines, the gallery folded
+   under it. The Retire popup's teachable traits are chips: icon, then name. */
+#worker-folks-elders > .wf-dash-content { padding: 16px !important; }
+.wf-elders-grid { grid-template-columns: repeat(auto-fill, minmax(max(15rem, calc((100% - 24px) / 3)), 1fr)); }
+/* Two-line title (the user, 8 Dec 2026): a 40px skill icon beside the skill and the chair's bonus in green words; the
+   holder's 56px portrait beside its name, path and service. Icon and portrait share a 56px lead column, so the skill
+   and the name start on one line. */
+.wf-elder-head { gap: 12px; }
+.wf-elder-lead { flex: none; width: 56px; display: flex; justify-content: center; }
+.wf-elder-title-icon { width: 40px; height: 40px; }
+.wf-elder-portrait { display: block; width: 56px; height: 56px; border-radius: 50%; }
+.wf-elder-bonus { font-size: 0.875rem; text-wrap: balance; }
+/* Teacher and Lesson: the label at the left, the picker a fixed share of the row, so both line up and a long name
+   shows more before its ellipsis (the user, 8 Dec 2026). */
+.wf-elder .wf-job > span { flex: none; }
+.wf-elder .wf-job-pick { flex: 0 1 65%; }
+.wf-elder .wf-job-pick .dropdown-toggle { width: 100%; }
+.wf-elder-skill, .wf-elder-name { overflow-wrap: break-word; text-wrap: balance; min-width: 0; }
+.wf-elder-pupil { text-wrap: pretty; }
+.wf-elder-gallery { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.wf-elder-tile-text { flex: 1 1 auto; min-width: 0; }
+.wf-elder-tile { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 6px; background: var(--wf-tile); border: 1px solid var(--wf-line-soft); }
+.wf-elder-portrait-sm { width: 32px; height: 32px; flex: none; border-radius: 50%; }
+.wf-elder-take { flex: none; min-height: 32px; }
+.wf-elder-fold { min-height: 32px; }
+.wf-elder-teach { display: flex; flex-wrap: wrap; gap: 8px; }
+.wf-elder-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; background: var(--wf-tile); border: 1px solid var(--wf-line-soft); font-size: 0.9rem; }
+.wf-elder-chip img { width: 20px; height: 20px; flex: none; }
+@media (pointer: coarse) { .wf-elder-take, .wf-elder-fold { min-height: 40px; } }
+/* A card under 340px (one of three columns at 1280px) stacks a gallery tile's button under its text, full width, so a
+   long name keeps its words whole. */
+.wf-elder { container-type: inline-size; }
+@container (max-width: 340px) {
+  .wf-elder-tile { flex-wrap: wrap; }
+  /* The text shares the portrait's row, however long its path and bonus line; only the button drops below. */
+  /* Its own class, not Bootstrap's flex-fill, whose !important flex kept the text off the portrait's row (French, .358). */
+  .wf-elder-tile-text { flex: 1 1 0; }
+  .wf-elder-take { width: 100%; }
 }

@@ -234,7 +234,7 @@ export function install(ctx, { getHiring, model, rate, log }) {
     const wageCurrencyId = payroll !== undefined && payroll.enabled ? payroll.currencyIdFor(skill) : null;
     const wageCounted = wageCurrencyId === GP_ID;
     // A wage in another currency (AP, abyssal work) can't go into a GP sum: the tooltip names it apart (build .338).
-    const otherWage = wageCurrencyId !== null && !wageCounted ? { currencyId: wageCurrencyId, perHour: payroll.hourlyWageOf(folk) } : null;
+    const otherWage = wageCurrencyId !== null && !wageCounted ? { currencyId: wageCurrencyId, perHour: payroll.hourlyWageOf(folk, skill.id) } : null;
     const result = model.netPerHour({
       intervalMs: read.intervalMs,
       outputs: read.outputs,
@@ -243,7 +243,7 @@ export function install(ctx, { getHiring, model, rate, log }) {
       chance: success,
       batches,
       failExtraMs: read.failExtraMs ?? 0,
-      wagePerHour: wageCounted ? payroll.hourlyWageOf(folk) : 0,
+      wagePerHour: wageCounted ? payroll.hourlyWageOf(folk, skill.id) : 0,
       courierPerHour: courierCost(folk),
     });
     return result === null ? null : { ...result, wageCounted, otherWage };

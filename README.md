@@ -256,6 +256,27 @@ this update, or bought at that tier) shows **Choose a path** on its card: the fi
 on the card opens **Change path**, for the tier's diploma (Infernal Core for a Master, Elder Crown for a Foreman) and a
 quarter of the tier's next hire price; not while the Folk is on strike.
 
+### Retirement and Guild Elders
+
+A **Foreman at mastery 99** that has a path and has worked its current skill for 24 hours shows **Retire** on its card.
+Retiring is for good: the Folk leaves the crew and becomes a **Guild Elder** of that skill. Its gear and room go back
+as when you fire it, with no severance; the slot frees and its mastery starts again. It can't retire while on strike,
+owed wages, holding a job, away, carrying a load or on a town run.
+
+Each skill has one **chair**. The first Elder of a skill takes it, later ones sit in the gallery, and the chair can
+change hands once every 24 hours. The Elder in the chair gives every Folk working that skill a bonus set by its path:
+
+| Path | Chair bonus |
+| --- | --- |
+| Hustler | −4% action time |
+| Steady | +8% wage relief (inside the relief cap) |
+| Scholar | +15% Folk mastery XP |
+
+An Elder of the skill can also **teach** one of its traits (not Loyal or Veteran; Specialist only in its own skill).
+Every 8 hours a Folk works that skill is one lesson toward the trait, up to three. A Folk that already has the trait,
+or waits for a slot for it, takes none. The **Guild Elders** block on the Hiring page shows each skill's chair,
+teacher, lesson, pupil and gallery.
+
 ## A Folk's name and look
 
 Click a Folk's **portrait** to edit its look: skin, hair and hair colour, facial hair, an extra

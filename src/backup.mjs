@@ -223,7 +223,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     const boardNow = h.crew.board;
     const commissionsNow = h.crew.commissions;
     // The crew, as the save's own load does it (older records migrate); walking Folks stand still without Voyage.
-    const report = h.crew.load(b.record);
+    const report = h.crew.load(b.record, { restored: true });
     if (report.corrupt) throw new Error('backup record unreadable');
     if (live) {
       h.crew.board = boardNow;

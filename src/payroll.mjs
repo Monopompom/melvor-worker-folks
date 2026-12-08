@@ -102,8 +102,9 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
         apId: AP_ID,
       });
     },
-    hourlyWageOf(folk) {
-      return wages.hourlyWage(folk.tier, { multiplier: multiplier() * (hiring.wageFactor?.(folk) ?? 1), discount: hiring.wageDiscount?.(folk) ?? 0 });
+    /** `skillId`: the skill it would work (the Worker picker's preview; a Guild Elder's chair there is wage relief). */
+    hourlyWageOf(folk, skillId = folk.skillId) {
+      return wages.hourlyWage(folk.tier, { multiplier: multiplier() * (hiring.wageFactor?.(folk) ?? 1), discount: hiring.wageDiscount?.(folk, skillId) ?? 0 });
     },
     /** Hourly cost of the working crew, per currency id; `all` counts idle Folks too (in GP). */
     crewPerHour({ all = false } = {}) {

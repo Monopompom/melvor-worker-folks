@@ -61,12 +61,35 @@ const star = (cx, cy, R, r) => {
   return pts.join(' ');
 };
 
-const hairParts = (style, c) => {
+// Fill the crown normally covered by the hat, overlapping the existing fringe and side pieces.
+const elderHairTop = (style, c) => {
+  switch (HAIR_STYLES[style]) {
+    case 'Cropped':
+    case 'Ponytail':
+      return path('M41.7,46 A23,25 0 0 1 86.3,46 Z', c.hi, c.lo);
+    case 'Swept fringe':
+      return path('M41,46 C39,34 48,24 62,23 C75,22 86,31 87,43 Q83,51 72,50 Q63,50 56,45 Q48,52 41,46 Z', c.hi, c.lo);
+    case 'Bob':
+      return path('M39,47 C36,32 47,23 64,23 C81,23 92,32 89,47 L85,49 L43,49 Z', c.hi, c.lo);
+    case 'Long':
+      return pair('M64,24 C50,22 39,31 38,46 L42,53 Q47,46 55,42 Q63,37 64,25 Z', c.hi, c.lo);
+    case 'Curls':
+      return pairDots([[39, 39, 7], [43, 32, 7.5], [50, 27, 8], [59, 26, 8], [51, 36, 9], [59, 37, 9]], c.hi, c.lo)
+        + split('circle', 'cx="64" cy="31" r="10"', c.hi, c.lo);
+    case 'Braids':
+      return pair('M64,25 C50,23 39,34 39,49 L45,49 Q53,44 56,36 Q59,31 64,28 Z', c.hi, c.lo)
+        + pair('M60,27 Q47,30 43,43 Q52,32 60,29 Z', shade(c.hi, 0.81), shade(c.lo, 0.81));
+    default:
+      return '';
+  }
+};
+
+const hairParts = (style, c, elder) => {
   const cap = `<g clip-path="url(#h46)">${split('ellipse', 'cx="64" cy="52" rx="23" ry="25"', c.hi, c.lo)}</g>`;
   const none = { back: '', drape: '', side: '', front: '' };
   switch (HAIR_STYLES[style]) {
-    case 'Cropped': return { ...none, front: cap };
-    case 'Swept fringe': return { ...none, front: cap + path('M42,40 L86,40 Q86,47 77,47 Q67,52 54,48 Q47,52 42,47 Z', c.hi, c.lo) };
+    case 'Cropped': return { ...none, front: elder ? '' : cap };
+    case 'Swept fringe': return { ...none, front: elder ? '' : cap + path('M42,40 L86,40 Q86,47 77,47 Q67,52 54,48 Q47,52 42,47 Z', c.hi, c.lo) };
     case 'Bob': return {
       ...none,
       back: path('M40,42 Q35,62 41,75 L87,75 Q93,62 88,42 Z', c.lo, shade(c.lo, 0.88)),
@@ -77,7 +100,7 @@ const hairParts = (style, c) => {
       back: path('M39,40 Q30,70 33,104 Q41,110 50,104 Q50,92 53,84 L75,84 Q78,92 78,104 Q87,110 95,104 Q98,70 89,40 Z', c.hi, c.lo),
       drape: pair('M38,58 Q30,78 33,104 Q41,110 50,104 Q50,92 53,84 L52,58 Z', c.hi, c.lo),
       side: pair('M41,42 Q36,58 40,73 Q46,68 46,54 Q46,47 51,43 Z', c.hi, c.lo),
-      front: pair('M64,41 L42,41 L42,53 Q51,51 64,44 Z', c.hi, c.lo),
+      front: elder ? '' : pair('M64,41 L42,41 L42,53 Q51,51 64,44 Z', c.hi, c.lo),
     };
     case 'Curls': return {
       drape: '',
@@ -88,12 +111,12 @@ const hairParts = (style, c) => {
       const links = [[39, 62, 5], [37, 70, 5.2], [36, 78, 5.2], [36, 86, 5], [37, 94, 4.6]];
       const ties = `<rect x="33" y="98" width="8" height="3.4" rx="1.4" fill="#F2F4F6"/><rect x="87" y="98" width="8" height="3.4" rx="1.4" fill="#C9CDD4"/>`;
       const tufts = pair('M33,101.5 L41,101.5 L39,108 L35,108 Z', c.hi, c.lo);
-      return { drape: pairDots(links, c.hi, c.lo) + tufts + ties, side: pair('M42,42 Q37,50 39,60 L45,57 Q44,49 48,43 Z', c.hi, c.lo), front: cap };
+      return { drape: pairDots(links, c.hi, c.lo) + tufts + ties, side: pair('M42,42 Q37,50 39,60 L45,57 Q44,49 48,43 Z', c.hi, c.lo), front: elder ? '' : cap };
     }
     case 'Ponytail': return {
       drape: `<path fill="${c.lo}" d="M84,42 Q107,46 106,71 Q105,90 94,100 Q93,85 92,73 Q91,58 84,54 Z"/><path fill="${c.hi}" opacity="0.55" d="M92,50 Q101,58 101,72 Q101,82 97,90 Q97,74 95,64 Q94,56 90,51 Z"/>`,
       side: '',
-      front: cap,
+      front: elder ? '' : cap,
     };
     default: return none;
   }
@@ -142,15 +165,16 @@ const gearOnBody = (gear) => {
 // Held under the left arm, in front of the sleeve, the Ledger's counterpart on the other side.
 const charterHeld = (gear) => !gear.includes('charter') ? '' : '<g transform="rotate(-7 15 118)"><rect x="8.5" y="102" width="13" height="32" rx="6" fill="#F0E2BE"/><rect x="8.5" y="102" width="6.5" height="32" rx="3.2" fill="#FFF3D6"/><ellipse cx="15" cy="104.6" rx="4.4" ry="2.1" fill="#CDBB8F"/><rect x="7.5" y="114" width="15" height="4.6" fill="#C23B33"/><circle cx="15" cy="116.3" r="3.8" fill="#E0564C"/></g>';
 
-const marksOnBody = (marks, stripes, rank) => {
+const marksOnBody = (marks, stripes, rank, elder) => {
   let s = '';
   // A ribbon bar on the chest: clear of sleeves, radios, vest strips and epaulettes on every rank.
   if (marks.includes('service')) {
     const apprentice = rank === 'junior';
-    const x = apprentice ? (marks.includes('mastery') && marks.includes('anchor') ? 83.5 : 70.5) : 69.5;
+    const width = elder ? Math.max(11, stripes * 3.1 + 1) : 11;
+    const x = apprentice ? (marks.includes('mastery') && marks.includes('anchor') ? 83.5 : 70.5) : 69.5 - (width - 11) / 2;
     const y = apprentice ? 106.8 : 110.5;
-    s += `<rect x="${x}" y="${y}" width="11" height="6.6" rx="1.2" fill="#2A2F36"/>`;
-    for (let i = 0; i < stripes; i++) s += `<rect x="${x + 5.5 + (i - (stripes - 1) / 2) * 3.1 - 0.95}" y="${y + 1.2}" width="1.9" height="4.2" rx="0.4" fill="#F2C94C"/>`;
+    s += `<rect x="${x}" y="${y}" width="${width}" height="6.6" rx="1.2" fill="#2A2F36"/>`;
+    for (let i = 0; i < stripes; i++) s += `<rect x="${x + width / 2 + (i - (stripes - 1) / 2) * 3.1 - 0.95}" y="${y + 1.2}" width="1.9" height="4.2" rx="0.4" fill="#F2C94C"/>`;
   }
   // A band around the left arm, cut to the sleeve's outline, at the height each uniform leaves free.
   if (marks.includes('armband')) {
@@ -171,10 +195,12 @@ const marksOnBody = (marks, stripes, rank) => {
 /** The whole portrait as an SVG string. */
 function render(look) {
   const l = { rank: 'newbie', skin: 1, hair: 0, hairColor: 1, beard: 0, extra: 0, color: -1, colorAt: 'scarf', gear: [], marks: [], stripes: 2, ...look };
+  const elder = l.elder === true && l.rank === 'expert';
+  const gear = elder ? [] : l.gear;
   const rank = RANKS[l.rank];
   const skin = SKINS[l.skin];
   const c = HAIR_COLORS[l.hairColor];
-  const hair = hairParts(l.hair, c);
+  const hair = hairParts(l.hair, c, elder);
   const beard = beardPart(l.beard, c, skin);
   const colored = l.color >= 0 ? COLORS[l.color].c : null;
   const colorDark = colored ? shade(colored, 0.76) : null;
@@ -182,13 +208,18 @@ function render(look) {
 
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs>${rank.defs}<clipPath id="r"><rect x="64" y="-10" width="200" height="200"/></clipPath><clipPath id="sleeve"><path d="M18,128 L18,110 Q18,92 38,86 L56,80 L72,80 L90,86 Q110,92 110,110 L110,128 Z"/></clipPath><clipPath id="h46"><rect x="34" y="0" width="60" height="46"/></clipPath></defs>`;
   // Back to front: what is carried on the back, uniform, what is worn on it, hair behind the neck, neck and neckwear, then hair falling over them.
-  s += gearBehind(l.gear) + rank.body + gearOnBody(l.gear) + marksOnBody(l.marks, l.stripes, l.rank) + charterHeld(l.gear) + (hair.back ?? '');
+  s += gearBehind(gear) + rank.body + gearOnBody(gear);
+  if (elder) {
+    const guildColor = colored ?? '#C9A227';
+    s += `<g clip-path="url(#sleeve)">${path('M32,85 L51,80 Q78,102 112,114 L112,130 Q69,115 32,85 Z', guildColor, shade(guildColor, 0.76))}</g>`;
+  }
+  s += marksOnBody(l.marks, l.stripes, l.rank, elder) + charterHeld(gear) + (hair.back ?? '');
   s += path('M54,66 L74,66 L74,82 Q64,90 54,82 Z', skin.mid, skin.low);
-  if (colored && l.colorAt === 'scarf') {
+  if (!elder && colored && l.colorAt === 'scarf') {
     s += path('M58,91 L64,108 L70,91 Z', colored, colorDark);
     s += path('M49,78 Q64,90 79,78 L84,85 Q64,101 44,85 Z', colored, colorDark);
   }
-  if (l.gear.includes('whistle')) {
+  if (gear.includes('whistle')) {
     s += '<path d="M51,82 Q56,98 64,102 Q72,98 77,82" stroke="#E3E7EE" stroke-width="1.6" fill="none"/>';
     s += '<rect x="58" y="102" width="12" height="7" rx="3" fill="#F2C94C"/><rect x="64" y="102" width="6" height="7" rx="3" fill="#CF9A1E"/><circle cx="61" cy="105.5" r="1.5" fill="#6E5210"/>';
   }
@@ -207,9 +238,10 @@ function render(look) {
   if (EXTRAS[l.extra] === 'Glasses') s += `<circle cx="56" cy="53" r="7" fill="none" stroke="#35343B" stroke-width="1.8"/><circle cx="72" cy="53" r="7" fill="none" stroke="#35343B" stroke-width="1.8"/><path d="M63,53 L65,53 M49,52 L42,50 M79,52 L86,50" stroke="#35343B" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
   if (patch) s += '<path d="M42,44 L86,60" stroke="#1B1A1E" stroke-width="1.7"/><ellipse cx="72" cy="54" rx="6.6" ry="6" fill="#1B1A1E"/><ellipse cx="70" cy="52" rx="2" ry="1.4" fill="#4A4950"/>';
   if (EXTRAS[l.extra] === 'Earrings') s += '<circle cx="41" cy="61.5" r="2.3" fill="#F2C94C"/><circle cx="87" cy="61.5" r="2.3" fill="#CF9A1E"/>';
+  if (elder) return `${s}${elderHairTop(l.hair, c)}${hair.front}</svg>`;
   s += hair.front;
   let hat = rank.hat;
-  if (l.gear.includes('hardhat')) {
+  if (gear.includes('hardhat')) {
     let n = 0;
     hat = hat.replace(/fill="#[0-9A-Fa-f]{6}"((?: clip-path="url\(#[a-z0-9]+\)")? d="M38,38 A26,26)/g, (m, rest) => `fill="${n++ === 0 ? '#FFDC5A' : '#E2A516'}"${rest}`);
   }
@@ -218,7 +250,7 @@ function render(look) {
     s += split('rect', 'x="30.2" y="35.4" width="67.6" height="6.76" rx="3.38"', colored, colorDark);
     if (l.rank === 'expert') s += '<rect x="30.2" y="35.4" width="67.6" height="2.4" rx="1.2" fill="#F2C94C"/>';
   }
-  if (l.gear.includes('hardhat')) s += `<polygon points="${star(83, 17, 6, 1.5)}" fill="#FFF8D6"/><polygon points="${star(92, 25, 3, 0.8)}" fill="#FFF8D6"/>`;
+  if (gear.includes('hardhat')) s += `<polygon points="${star(83, 17, 6, 1.5)}" fill="#FFF8D6"/><polygon points="${star(92, 25, 3, 0.8)}" fill="#FFF8D6"/>`;
   return `${s}</svg>`;
 }
 

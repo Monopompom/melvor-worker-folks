@@ -789,7 +789,8 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
         out,
         text,
         status: full ? getLangString(haul ? 'MOD_WF_CARD_HAUL_FULL' : 'MOD_WF_CARD_ROOM_FULL') : out ? getLangString('MOD_WF_CARD_ROOM_DRY') : '',
-        why: full ? getLangString(haul ? 'MOD_WF_CARD_HAUL_FULL_WHY' : 'MOD_WF_CARD_ROOM_FULL_WHY') : out ? text : '',
+        // Out of inputs: the room line stays in the work band only (the UI review, 7 Dec 2026: it showed twice).
+        why: full ? getLangString(haul ? 'MOD_WF_CARD_HAUL_FULL_WHY' : 'MOD_WF_CARD_ROOM_FULL_WHY') : '',
         tip: lines,
         restock: stockOn && !carrier ? { text: getLangString('MOD_WF_BUTTON_RESTOCK'), tip: [getLangString('MOD_WF_RESTOCK_TIP')], attention: out } : undefined,
       };

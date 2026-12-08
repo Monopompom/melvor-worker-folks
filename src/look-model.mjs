@@ -106,12 +106,12 @@ export function sameLook(a, b) {
 }
 
 /** One string for everything the picture shows, so one drawing serves every Folk that looks the same. */
-export function lookKey({ tier, look, gear = [], marks = [], stripes = 0 }) {
+export function lookKey({ tier, look, gear = [], marks = [], stripes = 0, elder = false }) {
   const face = LOOK_KEYS.map((k) => look?.[k] ?? -1).join('.');
-  return `${tier}|${face}|${(look?.color ?? -1) >= 0 ? look?.colorAt ?? 'scarf' : ''}|${gear.join()}|${marks.join()}|${marks.includes('service') ? stripes : 0}`;
+  return `${tier}${elder ? '+elder' : ''}|${face}|${(look?.color ?? -1) >= 0 ? look?.colorAt ?? 'scarf' : ''}|${gear.join()}|${marks.join()}|${marks.includes('service') ? stripes : 0}`;
 }
 
-/** What the drawing takes: the face, the rank's uniform, what is worn and what is shown. */
-export function drawing({ tier, look, gear = [], marks = [], stripes = 0 }) {
-  return { color: -1, colorAt: 'scarf', ...look, rank: String(tier).toLowerCase(), gear, marks, stripes };
+/** What the drawing takes: the face, the rank's uniform, what is worn and what is shown; an Elder in its retirement dress. */
+export function drawing({ tier, look, gear = [], marks = [], stripes = 0, elder = false }) {
+  return { color: -1, colorAt: 'scarf', ...look, rank: String(tier).toLowerCase(), gear, marks, stripes, ...(elder ? { elder: true } : {}) };
 }

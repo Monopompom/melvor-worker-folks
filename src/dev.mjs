@@ -233,6 +233,33 @@ export function install({ hiring, log, tiers, masteryIndex }) {
       if (folk === undefined || hiring.traits === undefined) return false;
       return hiring.traits.devTeach(folk, traitId);
     },
+    /** workerFolksDev.onSkill(0, 24): counts that many hours of work on the Folk's current skill (Guild Elders' 24 h). */
+    onSkill(id, hours = 24) {
+      const folk = hiring.crew.byId(ref(id));
+      if (folk === undefined || folk.skillId === null) return false;
+      folk.onSkillId = folk.skillId;
+      folk.onSkillMs = hours * 3_600_000;
+      hiring.crew.touch();
+      return hiring.elders?.check(folk);
+    },
+    /** workerFolksDev.retire(0): retires the Folk as a Guild Elder now, every rule asked (no popup). */
+    retire(id) {
+      const folk = hiring.crew.byId(ref(id));
+      return folk === undefined ? 'no such Folk' : hiring.elders?.retire(folk);
+    },
+    /** The Guild Elders and each skill's chair, teacher and lesson. */
+    elders() {
+      return { elders: hiring.crew.elders, skills: hiring.crew.elderSkills };
+    },
+    /** workerFolksDev.chair('melvorD:Fishing', elderId): gives the skill's chair to another of its Elders (24 h rule). */
+    chair(skillId, elderId) {
+      return hiring.crew.takeChair(skillId, elderId);
+    },
+    /** workerFolksDev.lesson('melvorD:Fishing', 'Frugal', elderId?): sets the skill's teacher (optional) and lesson. */
+    lesson(skillId, traitId, elderId) {
+      if (elderId !== undefined && !hiring.crew.setTeacher(skillId, elderId)) return false;
+      return hiring.crew.setLesson(skillId, traitId);
+    },
     /** A Folk's traits: held, waiting for a slot, and the counts toward the others. */
     traits(id) {
       return hiring.crew.byId(ref(id))?.traitState;

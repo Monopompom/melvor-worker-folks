@@ -21,18 +21,22 @@ export function install(ctx, { swalClass, getHiring, model, art, popupDidRender,
   const faceOf = (folk) => folk.look ?? faceFromId(folk.id);
   const hasVoyage = () => { try { return game.registeredNamespaces.hasNamespace('voyage'); } catch { return false; } };
   const statesOf = (folk) => model.markStates({ mastery: hiring.masteryLevelOf(folk), strikes: folk.strikes, counts: folk.marks, voyage: hasVoyage() });
-  const picture = (folk, tier, look) => ({
+  const picture = (folk, tier, look, elder) => ({
     tier,
     look,
-    gear: model.shownGear(model.wornGear(folk.loadout, NS), look.hide),
+    elder,
+    gear: elder ? [] : model.shownGear(model.wornGear(folk.loadout, NS), look.hide),
     marks: model.shownMarks(statesOf(folk), look.hide),
     stripes: model.stripesFor(folk.marks?.ms),
   });
 
-  /** The Folk's portrait as a short URL, the same one while its picture stays the same; `tier` to show another rank. */
-  const urlOf = (folk, tier = folk.tier) => {
+  /**
+   * The Folk's portrait as a short URL, the same one while its picture stays the same; `tier` to show another rank,
+   * `elder` for a Foreman's retirement dress (no hat, no work gear, the guild sash).
+   */
+  const urlOf = (folk, tier = folk.tier, { elder = false } = {}) => {
     try {
-      const shown = picture(folk, tier, faceOf(folk));
+      const shown = picture(folk, tier, faceOf(folk), elder === true);
       const key = model.lookKey(shown);
       let url = drawn.get(key);
       if (url === undefined) {

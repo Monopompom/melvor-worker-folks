@@ -144,7 +144,7 @@ test('a shared job keeps every holder; a plain job still has one', () => {
 test('load migrates a pre-version root', () => {
   const { crew } = make(4);
   const report = crew.load({ folks: [{ id: 'old', slot: 1, tier: 'Junior', name: 'Old' }] });
-  assert.deepEqual(report.applied, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.deepEqual(report.applied, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   assert.equal(crew.bySlot(1).strikes, 0);
   assert.equal(crew.bySlot(1).paid, null);
 });
@@ -365,4 +365,59 @@ test('a path: picked with the promotion to Master, kept at Foreman, changed or c
   const master = crew.hire('Middle');
   crew.promote(master.id, 'Senior', { path: 'Steady' });
   assert.equal(master.path, 'Steady');
+});
+
+test('retiring makes the Elder, seats it, then fires the Folk with reason retired, then announces the Elder', async () => {
+  const elderModel = await import('../src/elders-model.mjs');
+  const { TEACHABLE } = await import('../src/traits-model.mjs');
+  const bus = createEventBus();
+  let n = 0;
+  let t = 1000;
+  const crew = createCrew({ bus, model, elderModel, teachable: TEACHABLE, pickName, maxSlots: 3, now: () => t, makeId: () => `id${(n += 1)}`, rng: () => 0 });
+  const order = [];
+  bus.on('folkFired', ({ folk, reason }) => order.push(`fired:${folk.id}:${reason}:${crew.elders.length}`));
+  bus.on('elderRetired', ({ elder, seat }) => order.push(`elder:${elder.id}:${seat}`));
+  const a = crew.hire('Expert');
+  const b = crew.hire('Expert');
+  crew.setPath(a.id, 'Steady');
+  crew.setPath(b.id, 'Hustler');
+  crew.assign(a.id, 'melvorD:Fishing');
+  a.traitState.traits.push({ id: 'Frugal' });
+  assert.equal(crew.retire(a.id).seat, 'chair');
+  assert.deepEqual(order, ['fired:id1:retired:1', 'elder:id1:chair'], 'the Elder exists before the Folk leaves');
+  assert.equal(crew.byId(a.id), undefined);
+  assert.equal(crew.countByTier('Expert'), 1, 'the next Foreman costs one step less');
+  assert.deepEqual(crew.chairOf('melvorD:Fishing'), { elderId: 'id1', path: 'Steady', interval: 0, wageRelief: 8, masteryXP: 0 });
+  assert.equal(crew.elderSkills['melvorD:Fishing'].lesson, 'Frugal');
+  crew.assign(b.id, 'melvorD:Fishing');
+  assert.equal(crew.retire(b.id).seat, 'gallery');
+  assert.equal(crew.retire('nobody'), null);
+  // A chair change, then a reload and a restore.
+  t = 5000;
+  assert.equal(crew.takeChair('melvorD:Fishing', 'id2').ok, true);
+  assert.equal(crew.chairOf('melvorD:Fishing').path, 'Hustler');
+  const saved = crew.serialize();
+  t = 6000;
+  crew.load(saved);
+  assert.equal(crew.elders.length, 2);
+  assert.equal(crew.elderSkills['melvorD:Fishing'].chairAt, 5000);
+  assert.equal(crew.chairOf('melvorD:Fishing').interval, -4);
+  crew.load(saved, { restored: true });
+  assert.equal(crew.elderSkills['melvorD:Fishing'].chairAt, 6000, 'a restore starts the chair clock again');
+  crew.clear();
+  assert.deepEqual(crew.elders, []);
+  assert.equal(crew.chairOf('melvorD:Fishing'), undefined);
+});
+
+test('time on a skill restarts only when the Folk moves to another skill', () => {
+  const { crew } = make();
+  const a = crew.hire('Expert');
+  crew.assign(a.id, 'melvorD:Fishing');
+  assert.deepEqual([a.onSkillId, a.onSkillMs], ['melvorD:Fishing', 0]);
+  a.onSkillMs = 5;
+  crew.assign(a.id, null);
+  crew.assign(a.id, 'melvorD:Fishing');
+  assert.equal(a.onSkillMs, 5, 'a stop and a start on the same skill keep the count');
+  crew.assign(a.id, 'melvorD:Mining');
+  assert.deepEqual([a.onSkillId, a.onSkillMs], ['melvorD:Mining', 0]);
 });

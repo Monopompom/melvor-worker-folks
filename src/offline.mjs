@@ -6,9 +6,9 @@
 export function install(ctx, { getHiring, time, log }) {
   let hiring;
   /** Per offline session: actions completed and skills released, by skill id; wages paid, by currency id. */
-  let tracker = { actions: new Map(), released: new Set(), died: [], debts: [], struck: [], walkouts: [], traits: [], wages: new Map(), wageMs: new Map(), orders: [], refills: new Map(), refillOut: [], supplied: new Map(), active: false };
+  let tracker = { actions: new Map(), released: new Set(), died: [], debts: [], struck: [], walkouts: [], traits: [], lessons: new Map(), wages: new Map(), wageMs: new Map(), orders: [], refills: new Map(), refillOut: [], supplied: new Map(), active: false };
   const reset = () => {
-    tracker = { actions: new Map(), released: new Set(), died: [], debts: [], struck: [], walkouts: [], traits: [], wages: new Map(), wageMs: new Map(), orders: [], refills: new Map(), refillOut: [], supplied: new Map(), active: true };
+    tracker = { actions: new Map(), released: new Set(), died: [], debts: [], struck: [], walkouts: [], traits: [], lessons: new Map(), wages: new Map(), wageMs: new Map(), orders: [], refills: new Map(), refillOut: [], supplied: new Map(), active: true };
   };
 
   ctx.onModsLoaded(() => {
@@ -50,7 +50,7 @@ export function install(ctx, { getHiring, time, log }) {
     const ticks = Math.floor(ms / TICK_INTERVAL);
     tracker.active = false;
     hiring.events.emit('offlineTicks', { ticks, ms });
-    if (info.offlineProgress === undefined || (tracker.actions.size === 0 && tracker.released.size === 0 && tracker.died.length === 0 && tracker.debts.length === 0 && tracker.struck.length === 0 && tracker.walkouts.length === 0 && tracker.traits.length === 0 && tracker.wages.size === 0 && tracker.orders.length === 0 && tracker.refills.size === 0 && tracker.refillOut.length === 0 && tracker.supplied.size === 0 && !hiring.crew.all.some((f) => (hiring.room?.heldList(f).length ?? 0) > 0))) return;
+    if (info.offlineProgress === undefined || (tracker.actions.size === 0 && tracker.released.size === 0 && tracker.died.length === 0 && tracker.debts.length === 0 && tracker.struck.length === 0 && tracker.walkouts.length === 0 && tracker.traits.length === 0 && tracker.lessons.size === 0 && tracker.wages.size === 0 && tracker.orders.length === 0 && tracker.refills.size === 0 && tracker.refillOut.length === 0 && tracker.supplied.size === 0 && !hiring.crew.all.some((f) => (hiring.room?.heldList(f).length ?? 0) > 0))) return;
     const container = info.offlineProgress.messageContainer;
     if (container === undefined) return;
     // Welcome Back lines in the game's own style (scan C-08, C-09, C-10, build .112):
@@ -93,7 +93,9 @@ export function install(ctx, { getHiring, time, log }) {
       const worked = (tracker.wageMs.get(currencyId) ?? 0) / 3600000;
       // A few minutes of work read "<0.1", never "0.0" (as the room's band).
       const hours = worked > 0 && worked < 0.1 ? '<0.1' : time.hoursText(worked);
-      lines.push({ media: currency?.media, html: templateLangString('MOD_WF_OFFLINE_WAGES', { amount: currency?.media ? icon(currency.media, paid) : esc(paid), currency: esc(currency?.name ?? currencyId), hours }) });
+      // What was paid is a loss, red as the game's own "You spent" line (the UI review, 7 Dec 2026); kept in full.
+      const spent = `<span class="text-nowrap">${currency?.media ? `<img class="skill-icon-xs" src="${currency.media}" alt=""> ` : ''}<span class="text-danger">${esc(paid)}</span></span>`;
+      lines.push({ media: currency?.media, html: templateLangString('MOD_WF_OFFLINE_WAGES', { amount: spent, currency: esc(currency?.name ?? currencyId), hours }) });
     });
     // A job's work (the Quartermaster): what each Folk refilled, one line a Folk, and what ran out in your bank, red.
     tracker.refills.forEach(({ folk, items }) => {
@@ -182,6 +184,13 @@ export function install(ctx, { getHiring, time, log }) {
     });
     // Traits: what a Folk learned or lost while you were away, the trait's own icon first; a good one green, a bad one
     // red, a fade green (a bad trait gone).
+    // Guild Elders' lessons (round 7): one line a pupil and trait, before the traits they may have taught.
+    tracker.lessons.forEach(({ folk, elder, trait, skillId, count }) => {
+      const t = hiring.traits;
+      if (t === undefined) return;
+      const text = fill('MOD_WF_OFFLINE_LESSONS', { name: folk.name, count: `${count}`, trait: t.nameOf({ id: trait, skillId }), elder: elder.name }, { count: 'text-success' });
+      lines.push({ html: `<span class="text-nowrap"><img class="skill-icon-xs" src="${t.mediaOf({ id: trait })}" alt=""></span> ${text}` });
+    });
     tracker.traits.forEach(({ folk, type, trait }) => {
       const t = hiring.traits;
       if (t === undefined) return;
@@ -255,6 +264,13 @@ export function install(ctx, { getHiring, time, log }) {
     hiring.events.on('generalStrike', ({ folks }) => {
       if (!tracker.active) return;
       tracker.walkouts.push(folks.map((f) => f.name).join(getLangString('MOD_WF_LIST_SEP')));
+    });
+    hiring.events.on('elderLesson', ({ folk, elder, skillId, trait }) => {
+      if (!tracker.active) return;
+      const key = `${folk.id}|${trait}`;
+      const had = tracker.lessons.get(key);
+      if (had === undefined) tracker.lessons.set(key, { folk, elder, trait, skillId, count: 1 });
+      else had.count += 1;
     });
     hiring.events.on('folkTrait', ({ folk, type, trait }) => {
       if (!tracker.active) return;

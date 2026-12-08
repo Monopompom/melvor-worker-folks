@@ -13,7 +13,7 @@ export const SHIFT_SLOT_PURCHASE = 'Shift_Slot';
 export const SAVE_MAGIC = 0x574f4c4b;
 
 
-export function createHiringClass({ swalClass, popupDidRender, titleName = (s) => s, time, numbers, selectDelegable, log, createCrew, createEventBus, createGuards, folkView, folkModel, pickName, renderFolkCards, refreshFolkCards, cardDraw, cardListId, renderReservePanel, produceRate, paths, rules, perks, promotion, pricing, tips, layout, dashboard, daydream }) {
+export function createHiringClass({ swalClass, popupDidRender, titleName = (s) => s, time, numbers, selectDelegable, log, createCrew, createEventBus, createGuards, folkView, folkModel, elderModel, teachable = [], pickName, renderFolkCards, refreshFolkCards, cardDraw, cardListId, renderReservePanel, produceRate, paths, rules, perks, promotion, pricing, tips, layout, dashboard, daydream }) {
   class FolkSlotAction extends MasteryAction {
     constructor(namespace, data, game, skill) {
       super(namespace, data, game);
@@ -50,6 +50,8 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       this.crew = createCrew({
         bus: this.events,
         model: folkModel,
+        elderModel,
+        teachable,
         pickName,
         maxSlots: MAX_FOLK_SLOTS,
       });
@@ -374,6 +376,11 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       if (paths.isPath(folk.path) && paths.holdsPath(folk.tier) && this.paths !== undefined) {
         tip.push(templateLangString('MOD_WF_CTRL_NET_PATH', { path: this.paths.nameOf(folk.path, folk.tier) }));
       }
+      // The Guild Elder in this skill's chair (round 7), likewise already in the sums.
+      const chair = folk.job === null ? this.crew.chairOf(skill.id) : undefined;
+      if (chair !== undefined) {
+        tip.push(templateLangString('MOD_WF_CTRL_NET_ELDER', { name: this.crew.elderById(chair.elderId)?.name ?? '', bonus: this.elders?.bonusText(chair.path) ?? '' }));
+      }
       tip.push({ text: templateLangString('MOD_WF_CTRL_NET', { amount: full(p.net), currency }), cls: 'font-w600' });
       tip.push({ text: getLangString('MOD_WF_CTRL_NET_LEFT_OUT'), cls: 'text-muted' });
       return {
@@ -426,23 +433,25 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
      * then the status in colour with its icon, skill and action ("Idle · Fishing · Raw Shrimp").
      */
     folkLines(folk, pageSkill) {
-      const lines = [{ badges: [{ cls: 'badge badge-info', text: templateLangString('MOD_WF_CARD_RATE', { rate: `${this.rateOf(folk)}` }) }] }];
+      // Rate and wage badges on one line (the UI review, 7 Dec 2026).
+      const badges = [{ cls: 'badge badge-info', text: templateLangString('MOD_WF_CARD_RATE', { rate: `${this.rateOf(folk)}` }) }];
       const wage = this.wageLine(folk, pageSkill);
-      if (wage !== null) lines.push({ badges: [{ cls: 'badge badge-warning', text: wage.text }] });
+      if (wage !== null) badges.push({ cls: 'badge badge-warning', text: wage.text });
+      const lines = [{ badges }];
       const net = this.netLine(folk, pageSkill);
       if (net !== null) lines.push(net);
       const effects = this.tierEffects(folk.tier);
-      if (effects.length > 0) lines.push({ effects });
+      if (effects.length > 0) lines.push({ effects, kind: 'effects' });
       const status = this.statusOf(folk);
       const skill = this.skillOf(folk);
       const cls = `wf-text-${status} font-w700`;
-      lines.push({ icon: this.getMediaURL(`assets/status_${status}.webp`), text: getLangString(`MOD_WF_STATUS_${status}`), cls });
+      lines.push({ icon: this.getMediaURL(`assets/status_${status}.webp`), text: getLangString(`MOD_WF_STATUS_${status}`), cls, kind: 'status' });
       // Idle for a reason (no free Shift Slot, stopped by the mod): one short amber line. A tile that can't be picked
       // gives its reason on hover and in a toast instead, never on the tile.
       const idle = this.pickRefusal(folk, pageSkill) === '' ? this.idleWhy(folk) : '';
       if (idle !== '') lines.push({ text: idle, cls: 'text-warning' });
       const where = this.whereText(folk);
-      if (where !== '') lines.push({ text: where, cls: 'wf-subtle' });
+      if (where !== '') lines.push({ text: where, cls: 'wf-subtle', kind: 'where' });
       // On a job: its icon and name, as a skill's line.
       const job = this.jobs?.of(folk);
       if (job !== undefined) lines.push({ segments: [{ icon: job.media, text: job.name }], cls });
@@ -707,6 +716,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         dashboard?.wire(); // before the layout: it finds the Overview block by id
         this.workOrders?.wire(); // the Work Orders block, likewise
         this.commissions?.wire(); // and the Township Commissions block
+        this.elders?.wire(); // and the Guild Elders block (hidden until the first Elder)
         layout?.wire({ rerender: () => { this.renderQueue.folks = true; } });
         this.renderReserve();
         layout?.refresh();
@@ -803,7 +813,9 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
             // The amount on one line, what happens next on its own line under it (the user, build .112).
             return {
               debtOnly: true,
-              owedText: templateLangString('MOD_WF_DEBT_OWED', { amount: d.amount }),
+              // Short on the card, the exact figure in its tooltip (the UI review, 7 Dec 2026).
+              owedText: templateLangString('MOD_WF_DEBT_OWED', { amount: d.short }),
+              owedTip: d.short === d.amount ? '' : d.amount,
               noteText: !working ? getLangString('MOD_WF_DEBT_NOTE_IDLE')
                 : d.loyal ? getLangString('MOD_WF_DEBT_NOTE_LOYAL') : templateLangString('MOD_WF_DEBT_NOTE_WORKING', { minutes: d.minutes }),
             };
@@ -833,9 +845,12 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
             reason: blocked,
             settleWhy,
             apologyWhy,
-            owedText: templateLangString('MOD_WF_STRIKE_OWED', { amount: fmt({ [plain.debtCurrency]: plain.debt }) }),
+            // Short on the card, the exact figures first in the line's tooltip (the UI review, 7 Dec 2026).
+            owedText: templateLangString('MOD_WF_STRIKE_OWED', { amount: fmtShort({ [plain.debtCurrency]: plain.debt }) }),
+            owedTip: plain.debt >= 10000 ? fmt({ [plain.debtCurrency]: plain.debt }) : '',
             // its own line (the user, build .108): a long amount never wraps the severance; none when it is free
-            severanceText: plain.severance > 0 ? templateLangString('MOD_WF_STRIKE_SEVERANCE', { severance: numberWithCommas(plain.severance) }) : '',
+            severanceText: plain.severance > 0 ? templateLangString('MOD_WF_STRIKE_SEVERANCE', { severance: numbers.shortNumber(plain.severance) }) : '',
+            severanceTip: plain.severance >= 10000 ? templateLangString('MOD_WF_STRIKE_SEVERANCE', { severance: numberWithCommas(plain.severance) }) : '',
             // What it wants besides the GP, one line each with how far it is (none with the option off).
             demandsHead: getLangString('MOD_WF_DEMANDS_HEAD'),
             demandLines: payroll.demandsOn ? this.demands.lines(folk) : [],
@@ -873,10 +888,18 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         canPromote: (folk) => promotion.NEXT_TIER[folk.tier] !== null,
         promoteReady: (folk) => this.promotionPlanFor(folk).ok,
         onPromote: (folk) => this.promote(folk),
+        /**
+         * Retire on a Foreman at mastery 99 (Guild Elders, round 7), in the Promote row a Foreman never uses: null when
+         * it doesn't show, else { text, ready, icon } (icon: the hard hat hung on its peg).
+         */
+        retire: (folk) => (this.elders?.shown(folk) === true
+          ? { text: getLangString('MOD_WF_BUTTON_RETIRE'), ready: this.elders.check(folk).ok, icon: this.getMediaURL('assets/elder_retire.webp') }
+          : null),
+        onRetire: (folk) => this.elders?.open(folk),
         onFire: (folk) => this.fire(folk),
-        /** What another mod refuses on this card ('' each when nothing): Promote, Fire, Gear. */
+        /** What another mod refuses on this card ('' each when nothing): Promote (and Retire in its row), Fire, Gear. */
         refusals: (folk) => ({
-          promote: this.refusal('staff', { action: 'promote', folk }),
+          promote: this.refusal('staff', { action: promotion.NEXT_TIER[folk.tier] === null ? 'retire' : 'promote', folk }),
           fire: this.refusal('staff', { action: 'fire', folk }),
           gear: this.refusal('gear', { folk }),
         }),
@@ -977,6 +1000,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       dashboard?.render();
       this.workOrders?.render();
       this.commissions?.render();
+      this.elders?.render();
     }
 
     /**
@@ -1199,11 +1223,22 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       return paths.pathEffects(folk.path, folk.tier, { onJob: folk.job !== null && folk.job !== undefined });
     }
 
+    /**
+     * What the Guild Elder in a skill's chair gives this Folk (round 7): { interval, wageRelief, masteryXP }, for the
+     * skill it works or `skillId` (the Worker picker's preview); nothing while it holds a job.
+     */
+    chairEffects(folk, skillId = folk.skillId) {
+      const none = { interval: 0, wageRelief: 0, masteryXP: 0 };
+      if ((folk.job !== null && folk.job !== undefined) || typeof skillId !== 'string') return none;
+      return this.crew.chairOf(skillId) ?? none;
+    }
+
     // Hooks read by payroll.mjs and acting.mjs
-    wageDiscount(folk) {
+    wageDiscount(folk, skillId = folk.skillId) {
       const p = this.perksOf(folk);
       // The Hiring 100 milestone is in percent (10), the other parts are fractions: it used to fill the cap on its own.
-      return perks.totalWageDiscount(p.wageRaise, p.wageDiscount, (this.levels?.wageDiscount() ?? 0) / 100);
+      // A Steady Elder's chair is relief too, inside the same cap.
+      return perks.totalWageDiscount(p.wageRaise, p.wageDiscount, (this.levels?.wageDiscount() ?? 0) / 100, this.chairEffects(folk, skillId).wageRelief / 100);
     }
 
     /** Multiplier on the tier wage: the seniority raise (40% → 100% by mastery) times the overtime factor and traits. */
@@ -1227,7 +1262,8 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       const currency = this.game.currencies.getObjectByID(folk.debtCurrency ?? 'melvorD:GP');
       const minutes = Math.ceil(payroll.graceLeftMs(folk) / 60000);
       // Loyal never strikes: its lines say the wages wait instead of a countdown.
-      return { amount: templateLangString('MOD_WF_AMOUNT', { amount: numberWithCommas(folk.debt), currency: currency?.name ?? '' }).trim(), minutes: `${minutes}`, loyal: this.traits?.neverStrikes(folk) === true };
+      const amount = (n) => templateLangString('MOD_WF_AMOUNT', { amount: n, currency: currency?.name ?? '' }).trim();
+      return { amount: amount(numberWithCommas(folk.debt)), short: amount(numbers.shortNumber(folk.debt)), minutes: `${minutes}`, loyal: this.traits?.neverStrikes(folk) === true };
     }
 
     cooldownFactor(folk) {
@@ -1253,7 +1289,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
     addFolkMastery(folk, intervalMs) {
       const slot = this.slotOf(folk);
       if (slot === undefined) return;
-      const modifierPercent = this.getMasteryXPModifier(slot) + this.traitEffects(folk).masteryXP + this.pathEffects(folk).masteryXP;
+      const modifierPercent = this.getMasteryXPModifier(slot) + this.traitEffects(folk).masteryXP + this.pathEffects(folk).masteryXP + this.chairEffects(folk).masteryXP;
       let xp = perks.masteryXPForAction({ level: this.getMasteryLevel(slot), intervalMs, tier: folk.tier, modifierPercent });
       if (this.game.modifiers.halveMasteryXP > 0) xp /= 2;
       this.addMasteryXP(slot, xp);
@@ -1573,9 +1609,13 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         // Numbers through the game's own formatters, so they follow the player's number setting.
         lines.push({ tone: 'info', text: templateLangString('MOD_WF_PERK_WAGE', { value: numberWithCommas(Math.round(this.wageRaise(folk) * 100)) }) });
         // No cut yet read "−0.0%" (regression pass, build .83).
-        const relief = Math.round(this.wageDiscount(folk) * 1000) / 10;
+        // Without the Elder's chair, which has its own line under the milestones' sources.
+        const relief = Math.round(this.wageDiscount(folk, null) * 1000) / 10;
         lines.push(relief === 0 ? { tone: 'info', text: getLangString('MOD_WF_PERK_RELIEF_NONE') } : { met: true, text: templateLangString('MOD_WF_PERK_RELIEF', { value: formatFixed(relief, 1) }) });
       }
+      // The Guild Elder in the chair of the skill it works (round 7): its bonus, said once here.
+      const chair = folk.job === null && folk.skillId !== null ? this.elders?.chairText(folk.skillId) ?? '' : '';
+      if (chair !== '') lines.push({ met: true, text: chair });
       const wageOnly = new Set(['grace', 'cooldown60', 'cooldown90', 'trusted']);
       perks.LEVEL_MILESTONES.forEach(([at, key]) => {
         if (!paid && wageOnly.has(key)) return;

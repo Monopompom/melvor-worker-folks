@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-07.346';
+export const BUILD = '2026-12-08.358';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -161,6 +161,8 @@ export async function setup(ctx) {
   const steward = await ctx.loadModule('src/steward.mjs');
   const traitRules = await ctx.loadModule('src/traits-model.mjs');
   const traits = await ctx.loadModule('src/traits.mjs');
+  const elderRules = await ctx.loadModule('src/elders-model.mjs');
+  const elders = await ctx.loadModule('src/elders.mjs');
   const pathsSlice = await ctx.loadModule('src/paths.mjs');
   const qualificationRules = await ctx.loadModule('src/qualification-model.mjs');
   const qualification = await ctx.loadModule('src/qualification.mjs');
@@ -183,7 +185,7 @@ export async function setup(ctx) {
   const { Hiring } = createHiringClass({
     swalClass,
     popupDidRender, titleName, time, numbers,
-    selectDelegable, log, createCrew, createEventBus, createGuards, folkView: apiModule.folkView, folkModel, pickName, renderFolkCards, refreshFolkCards, cardDraw, cardListId, renderReservePanel, produceRate, paths,
+    selectDelegable, log, createCrew, createEventBus, createGuards, folkView: apiModule.folkView, folkModel, elderModel: elderRules, teachable: traitRules.TEACHABLE, pickName, renderFolkCards, refreshFolkCards, cardDraw, cardListId, renderReservePanel, produceRate, paths,
     rules: delegationRules,
     perks,
     promotion,
@@ -448,6 +450,7 @@ export async function setup(ctx) {
   (await ctx.loadModule('src/folk-moments.mjs')).install(ctx, {
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     bulk,
+    numbers,
     log,
   });
 
@@ -550,6 +553,21 @@ export async function setup(ctx) {
     model: traitRules,
     popupDidRender,
     titleName,
+    numbers,
+    log,
+  });
+
+  // 9a. Guild Elders: retiring a Foreman at mastery 99, each skill's chair bonus and lessons (round 7).
+  elders.install(ctx, { swalClass,
+    getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
+    model: elderRules,
+    traitModel: traitRules,
+    pricing: pricingRules,
+    popupDidRender,
+    titleName,
+    numbers,
+    tips,
+    time,
     log,
   });
 

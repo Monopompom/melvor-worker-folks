@@ -57,6 +57,11 @@ export const EVENT_NAMES = [
   'folkSupplied',
   'depotChanged',
   'depotFull',
+  // Guild Elders (round 7): a Folk retired { elder, folk, seat: 'chair' | 'gallery' }; a pupil had a lesson { folk,
+  // elder, skillId, trait, lessons, offline }; a skill's chair, teacher or lesson changed { skillId, what }.
+  'elderRetired',
+  'elderLesson',
+  'elderChanged',
 ];
 
 export function createEventBus(names = EVENT_NAMES, { onError } = {}) {

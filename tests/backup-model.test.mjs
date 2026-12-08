@@ -225,6 +225,6 @@ test('a Master\'s path rides in the backup; a backup from before paths restores 
   assert.deepEqual(back.map((f) => f.path), ['Scholar', null]);
   const old = JSON.stringify({ ...JSON.parse(record([{ ...master }])), v: 11 });
   const restored = parseRoot(old);
-  assert.deepEqual(restored.applied, [11]);
+  assert.deepEqual(restored.applied, [11, 12]);
   assert.equal(restored.root.folks[0].path, null);
 });

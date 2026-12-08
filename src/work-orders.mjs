@@ -22,6 +22,8 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
   const actions = new Map();
   /** folk id → the order its last delivering action filled: a failed action's wage goes there. */
   const sticky = new Map();
+  /** folk id → { itemId, counted } of what it made last: an order's foot says when its work goes elsewhere. */
+  const lastMade = new Map();
   /** Orders finished during an action, paid once its wage is in (folkActionDone). */
   const due = [];
   let nextId = 0;
@@ -238,6 +240,12 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
   const onMade = ({ folk, item, quantity, town, supplied }) => {
     // What a Folk makes for a Township commission goes to the town: no order counts it (the user, 4 Nov 2026). Nor
     // what it sends down a supply line: the receiver uses it up, and what it makes from it counts.
+    if (folk !== undefined && item !== undefined) {
+      const was = lastMade.get(folk.id);
+      const now = { itemId: item.id, counted: town !== true && supplied !== true };
+      lastMade.set(folk.id, now);
+      if (was?.itemId !== now.itemId || was?.counted !== now.counted) markDirty(); // the foot line may change
+    }
     if (paying || town === true || supplied === true || folk === undefined || board === null || item === undefined) return;
     const folkId = folk.id;
     let a = actions.get(folkId);
@@ -449,7 +457,30 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
       templateLangString('MOD_WF_ORDER_REWARD_ITEM', { qty: full(qty), item: itemOf(itemId)?.name ?? itemId })));
     if (r.gems > 0) line(game.randomGemTable?.sortedDropsArray?.[0]?.item?.media, templateLangString('MOD_WF_ORDER_REWARD_GEMS', { count: full(r.gems) }));
     card.append(list);
+    const foot = footOf(order);
+    if (foot !== null) card.append(el('small', `wf-order-foot ${foot.warn ? 'text-warning' : 'wf-subtle'}`, foot.text));
     return card;
+  };
+
+  /**
+   * An open order's foot (the UI review, 7 Dec 2026): who fills it, or the first reason nothing counts, in amber: no
+   * Folk on the skill, on strike, idle, or what it makes now isn't the item or goes to a commission or supply line.
+   * { text, warn } or null for a delivered order.
+   */
+  const footOf = (order) => {
+    if (order.state === 'done') return null;
+    const folk = hiring.crew.bySkill(order.skillId);
+    if (folk === undefined) return { text: templateLangString('MOD_WF_COMM_NO_FOLK', { skill: hiring.skillName(order.skillId) }), warn: true };
+    if (hiring.struck(folk)) return { text: templateLangString('MOD_WF_ORDER_FOOT_STRIKE', { name: folk.name }), warn: true };
+    if (!hiring.isWorking(folk)) return { text: templateLangString('MOD_WF_ORDER_FOOT_IDLE', { name: folk.name }), warn: true };
+    let makes = true;
+    try {
+      const action = game.skills.getObjectByID(order.skillId)?.masteryAction;
+      if (action !== undefined && action !== null) makes = productsOf(action).some((i) => i.id === order.itemId);
+    } catch { makes = true; }
+    const last = lastMade.get(folk.id);
+    if (!makes || (last?.itemId === order.itemId && !last.counted)) return { text: templateLangString('MOD_WF_ORDER_FOOT_OTHER', { name: folk.name }), warn: true };
+    return { text: templateLangString('MOD_WF_ORDER_FOOT_WORKS', { name: folk.name }), warn: false };
   };
 
   const lockedSlot = (text) => {
@@ -463,7 +494,7 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
   const viewKey = () => JSON.stringify({
     lv: level(),
     wages: wagesOn(),
-    orders: board?.orders.map((o) => [o.id, o.delivered, o.state, o.aged, Math.floor(o.wages)]) ?? null,
+    orders: board?.orders.map((o) => [o.id, o.delivered, o.state, o.aged, Math.floor(o.wages), footOf(o)?.text ?? '']) ?? null,
   });
   let shownKey = '';
 
@@ -544,9 +575,9 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     hiring.events.on('folkPaid', onPaid);
     hiring.events.on('folkActionDone', onActionDone);
     hiring.events.on('folkMade', onMade);
-    hiring.events.on('folkFired', ({ folk }) => { sticky.delete(folk.id); actions.delete(folk.id); });
+    hiring.events.on('folkFired', ({ folk }) => { sticky.delete(folk.id); actions.delete(folk.id); lastMade.delete(folk.id); markDirty(); });
     hiring.events.on('folkAssigned', ({ folk }) => sticky.delete(folk.id));
-    ['crewChanged', 'folkPromoted'].forEach((name) => hiring.events.on(name, markDirty));
+    ['crewChanged', 'folkPromoted', 'folkStarted', 'folkReleased', 'folkStruck', 'folkHired', 'folkAssigned'].forEach((name) => hiring.events.on(name, markDirty));
     log('work orders ready', board === null ? 'board locked' : `${board.orders.length} order(s)`);
   });
 

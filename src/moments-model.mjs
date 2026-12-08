@@ -33,6 +33,7 @@ export function checkMomentDef(def) {
   if (def.weight !== undefined && !(Number.isFinite(def.weight) && def.weight > 0)) return 'moment weight must be a number above 0';
   if (!isFn(def.fits)) return 'moment fits must be a function';
   if (!isText(def.text)) return 'moment text must be a string or function';
+  if (def.cardText !== undefined && !isText(def.cardText)) return 'moment cardText must be a string or function';
   if (!Array.isArray(def.answers) || def.answers.length < ANSWERS_MIN || def.answers.length > ANSWERS_MAX) return `moment answers must be ${ANSWERS_MIN} to ${ANSWERS_MAX}`;
   const ids = new Set();
   for (const a of def.answers) {
@@ -42,6 +43,8 @@ export function checkMomentDef(def) {
     if (!isText(a.label)) return 'moment answer label must be a string or function';
     if (a.why !== undefined && !isFn(a.why)) return 'moment answer why must be a function';
     if (a.hint !== undefined && !isText(a.hint)) return 'moment answer hint must be a string or function';
+    if (a.price !== undefined && !isText(a.price)) return 'moment answer price must be a string or function';
+    if (a.priceTip !== undefined && !isText(a.priceTip)) return 'moment answer priceTip must be a string or function';
     if (a.tone !== undefined && !TONES.includes(a.tone)) return 'moment answer tone must be go, risk or no';
     if (!isFn(a.apply)) return 'moment answer apply must be a function';
   }

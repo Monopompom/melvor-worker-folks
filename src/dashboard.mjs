@@ -23,6 +23,9 @@ const HEIGHT_DEFAULT = 34.5;
 const HEIGHT_STEP = 2;
 /** The At work list's sort (a player's idea), kept per browser like the block layout. */
 const SORT_KEY = 'worker_folks:overview-sort';
+/** On a phone, At work shows this many Folks, then a fold row for the rest (the UI review, 7 Dec 2026). */
+const PHONE_ROWS = 6;
+const MORE_KEY = 'worker_folks:overview-more';
 /** After a scroll, how long Made this session keeps its tiles where they are (touch has no pointer to watch). */
 const MADE_SCROLL_HOLD_MS = 1500;
 
@@ -304,7 +307,14 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
 
   const nextView = () => {
     const next = model.nextMilestone(milestones.MILESTONES, { level: hiring.level, levelCap: hiring.currentLevelCap });
-    if (next === null) return null;
+    if (next === null) {
+      // Every Hiring milestone reached: the next thing to work toward is the first Guild Elder (round 7), once a
+      // Foreman licence is owned.
+      if ((hiring.crew.elders?.length ?? 1) === 0 && hiring.hasLicence?.('Expert') === true) {
+        return { level: null, text: getLangString('MOD_WF_DASH_NEXT_ELDER'), capped: false, percent: null };
+      }
+      return null;
+    }
     let percent = null;
     if (!next.capped && typeof exp !== 'undefined') {
       percent = Math.floor(100 * model.progressTo(hiring.xp, exp.levelToXP(hiring.level), exp.levelToXP(next.level)));
@@ -395,7 +405,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     drop.append(toggle, menu);
     const strikes = el('span', 'badge badge-danger wf-dash-strikes d-none');
     // Moments waiting: a button that brings the first of those cards into view.
-    const asking = el('button', 'badge badge-warning border-0 ml-1 wf-dash-asking d-none');
+    const asking = el('button', 'badge badge-warning border-0 wf-dash-asking d-none');
     asking.type = 'button';
     asking.addEventListener('click', () => {
       const id = asking.dataset.wfFirst;
@@ -403,13 +413,17 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
       card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     const count = el('span', 'ml-auto font-w600');
-    head.append(drop, strikes, asking, count);
+    // Line 1: the title, the sort and the count at the right end; line 2, when there is one, the strike and asking
+    // badges (the UI review, 7 Dec 2026: they had wrapped one by one at every width).
+    const badges = el('div', 'wf-dash-head-badges d-none');
+    badges.append(strikes, asking);
+    head.append(drop, count, badges);
     const list = el('div', 'wf-dash-scroll wf-dash-roster');
     list.addEventListener('pointerdown', () => { workHeld = true; });
     window.addEventListener('pointerup', releasePointers);
     window.addEventListener('pointercancel', releasePointers);
     workBand.append(head, list);
-    work = { drop, toggle, menu, strikes, asking, count, list, bulk: null, drag: null };
+    work = { drop, toggle, menu, strikes, asking, badges, count, list, bulk: null, drag: null };
     wireRosterDrag();
     layout?.onOrderChange(() => { if (sort === 'mine') { shownKeys.work = ''; dirty = true; } });
   };
@@ -433,6 +447,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     work.strikes.classList.toggle('d-none', !showStrikes);
     if (showStrikes) work.strikes.textContent = templateLangString('MOD_WF_DASH_STRIKES', { count: `${v.strikes}` });
     work.asking.classList.toggle('d-none', v.asking.length === 0);
+    work.badges.classList.toggle('d-none', !showStrikes && v.asking.length === 0);
     if (v.asking.length > 0) {
       work.asking.textContent = templateLangString('MOD_WF_DASH_ASKING', { count: `${v.asking.length}` });
       work.asking.dataset.wfFirst = v.asking[0];
@@ -459,8 +474,29 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
         row.append(grip);
       }
       tips?.set(row, `${r.name}\n${r.statusText} · ${doing}`);
+      if (rows.length >= PHONE_ROWS) row.classList.add('wf-dash-row-extra');
       rows.push(row);
     }
+    // On a phone (the CSS shows it under 600px of Overview) the list grows with the page instead of scrolling in its
+    // own box; past six Folks the rest fold behind one caret row, open or shut per browser.
+    const extra = v.rows.length - PHONE_ROWS;
+    if (extra > 0) {
+      let open = false;
+      try { open = localStorage.getItem(MORE_KEY) === '1'; } catch {}
+      const fold = el('button', 'btn btn-sm wf-dash-fold-row');
+      fold.type = 'button';
+      const caret = el('span', 'wf-dash-fold-caret', open ? '▾' : '▸');
+      caret.setAttribute('aria-hidden', 'true');
+      fold.append(caret, el('span', '', open ? getLangString('MOD_WF_DASH_FEWER') : templateLangString('MOD_WF_DASH_MORE', { count: `${extra}` })));
+      fold.setAttribute('aria-expanded', `${open}`);
+      fold.addEventListener('click', () => {
+        try { if (open) localStorage.removeItem(MORE_KEY); else localStorage.setItem(MORE_KEY, '1'); } catch {}
+        shownKeys.work = '';
+        dirty = true;
+      });
+      work.list.classList.toggle('wf-dash-roster-open', open);
+      rows.push(fold);
+    } else work.list.classList.remove('wf-dash-roster-open');
     work.list.replaceChildren(...rows);
     work.bulk?.remove();
     work.bulk = bulkButtons(v.bulk);
@@ -607,7 +643,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
   const drawNext = (v) => {
     pill.classList.toggle('d-none', v === null);
     if (v === null) { pill.replaceChildren(); return; }
-    const parts = [el('span', `wf-dash-next-text${v.capped ? ' text-warning' : ''}`, templateLangString('MOD_WF_DASH_NEXT_PILL', { level: `${v.level}`, text: v.text }))];
+    const parts = [el('span', `wf-dash-next-text${v.capped ? ' text-warning' : ''}`, v.level === null ? v.text : templateLangString('MOD_WF_DASH_NEXT_PILL', { level: `${v.level}`, text: v.text }))];
     if (v.capped) parts.push(el('span', 'text-warning', getLangString('MOD_WF_MILESTONE_CAPPED')));
     else if (v.percent !== null) {
       const bar = el('div', 'progress wf-dash-bar');
