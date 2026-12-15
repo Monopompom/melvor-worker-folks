@@ -129,8 +129,8 @@ export function install(ctx, { getHiring, jobs, model, log }) {
   const kind = jobs.register({
     id: model.JOB_ID,
     name: () => getLangString('MOD_WF_JOB_QUARTERMASTER'),
-    // The game's own quiver slot art (no hand-drawn icon).
-    media: () => cdnMedia('assets/media/bank/weapon_quiver.png'),
+    // Its own icon: a supply crate with arrows and a loaf (the game's quiver was near-black on the dark job menu).
+    media: () => getHiring()?.getMediaURL('assets/quartermaster.webp') ?? cdnMedia('assets/media/bank/weapon_quiver.png'),
     everyMs: (folk) => model.checkMs(folk.tier),
     // It keeps your slots filled, so it goes where you go (with Voyage, it has to come along with you: the user, 10 Nov
     // 2026; Voyage's guards hold it to that).

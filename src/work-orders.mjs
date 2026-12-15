@@ -434,7 +434,7 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     fillBar.style.width = `${Math.min(100, (order.delivered / order.qty) * 100)}%`;
     bar.append(fillBar);
     card.append(bar);
-    const progress = el('small', 'd-block text-center', templateLangString('MOD_WF_ORDER_PROGRESS', { done: n(order.delivered), qty: n(order.qty) }));
+    const progress = el('small', 'd-block wf-order-progress', templateLangString('MOD_WF_ORDER_PROGRESS', { done: n(order.delivered), qty: n(order.qty) }));
     if (isShort(order.qty)) tips?.set(progress, templateLangString('MOD_WF_ORDER_PROGRESS', { done: full(order.delivered), qty: full(order.qty) }));
     card.append(progress);
 
@@ -449,6 +449,8 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
       list.append(row);
     };
     if (done && order.paid !== null) line(game.gp.media, templateLangString('MOD_WF_ORDER_GP_PAID', { rate: rateText(order.gpRate), gp: numbers.shortNumber(order.paid.gp) }));
+    // Nothing paid in wages yet: the rate alone ("×1.5 its wages on delivery"), never "0 GP", which read as no pay.
+    else if (wagesOn() && order.wages * order.gpRate < 1) line(game.gp.media, templateLangString('MOD_WF_ORDER_GP_RATE', { rate: rateText(order.gpRate) }));
     else if (wagesOn()) line(game.gp.media, templateLangString('MOD_WF_ORDER_GP', { rate: rateText(order.gpRate), gp: numbers.shortNumber(order.wages * order.gpRate) }));
     line(hiring.media, templateLangString('MOD_WF_ORDER_REWARD_XP', { xp: n(r.xp) }), templateLangString('MOD_WF_ORDER_REWARD_XP', { xp: full(r.xp) }));
     const token = hiring.masteryTokens?.get(game.defaultRealm)?.[0];
@@ -474,10 +476,19 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     if (hiring.struck(folk)) return { text: templateLangString('MOD_WF_ORDER_FOOT_STRIKE', { name: folk.name }), warn: true };
     if (!hiring.isWorking(folk)) return { text: templateLangString('MOD_WF_ORDER_FOOT_IDLE', { name: folk.name }), warn: true };
     let makes = true;
+    let made;
     try {
       const action = game.skills.getObjectByID(order.skillId)?.masteryAction;
-      if (action !== undefined && action !== null) makes = productsOf(action).some((i) => i.id === order.itemId);
+      if (action !== undefined && action !== null) {
+        const products = productsOf(action);
+        makes = products.some((i) => i.id === order.itemId);
+        made = products[0];
+      }
     } catch { makes = true; }
+    // What it makes against what the order wants, when that is the reason ("Nothing … counts" said neither).
+    if (!makes && made !== undefined) {
+      return { text: templateLangString('MOD_WF_ORDER_FOOT_MAKES', { name: folk.name, made: made.name, wanted: itemOf(order.itemId)?.name ?? order.itemId }), warn: true };
+    }
     const last = lastMade.get(folk.id);
     if (!makes || (last?.itemId === order.itemId && !last.counted)) return { text: templateLangString('MOD_WF_ORDER_FOOT_OTHER', { name: folk.name }), warn: true };
     return { text: templateLangString('MOD_WF_ORDER_FOOT_WORKS', { name: folk.name }), warn: false };

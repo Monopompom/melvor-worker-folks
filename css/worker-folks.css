@@ -137,7 +137,9 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-pay { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.25; white-space: normal; }
 .wf-pay small { font-weight: 400; font-size: 0.8rem; }
 /* A moment's answers: the buttons on the grid's first row (one height), what each does under its own button. */
-.wf-pay-hint { font-size: 0.9rem; text-align: center; line-height: 1.3; text-wrap: pretty; }
+.wf-pay-hint { font-size: 0.9rem; text-align: center; line-height: 1.3; text-wrap: balance; }
+/* Balanced, so a hint or the time left never leaves one word alone on its last line. */
+[data-wf="moment-left"] { text-wrap: balance; }
 /* The Folk's daydream (build .155): its line on top, then a thought bubble with a game icon, filling a card's spare
    height. The bubble keeps room under it for its two puffs. */
 .wf-dream { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; }
@@ -236,8 +238,9 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
   .wf-marquee { white-space: normal; }
   .wf-marquee-run .wf-marquee-text { animation: none; }
 }
-/* On Thieving without food: the card's top border turns amber (the food line says why). */
-.wf-card-alert { border-color: var(--wf-alert) !important; }
+/* On Thieving without food: the card's top border turns red, as red as the food line that says why (it was amber
+   over a red line; the scan of 15 Dec 2026). */
+.wf-card-alert { border-color: var(--wf-edge-strike) !important; }
 .wf-card-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 .wf-gap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* Secondary text that must stay readable: lighter than body text, brighter than the game's text-muted. */
@@ -247,9 +250,19 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
   color: var(--wf-help); background: none; border: 0; font-size: 1.1rem; line-height: 1; vertical-align: middle; } /* the shared "?" look */
 .wf-help:focus { color: var(--wf-hover); box-shadow: none; }
 @media (hover: hover) { .wf-help:hover { color: var(--wf-hover); } }
-/* Help popups: a grey band per idea, a heading, one sentence a line. */
+/* Help popups: a grey band per idea, a heading, one sentence a line. A band reads from the left, as the Traits and
+   Retire popups do, its heading the shared band heading; the title and a one-line note above the bands stay centred
+   (one alignment for every popup, the scan of 15 Dec 2026). */
 .wf-help-body .wf-band + .wf-band { margin-top: 8px; }
+/* Requirement rows (Promote, Change path, Retire): the ✓/✗ in a column of its own, the text beside it with a hanging
+   indent when it wraps, and every icon one size so a row with a picture is as tall as one without. */
+.wf-req { display: grid; grid-template-columns: 1.1em minmax(0, 1fr); column-gap: 6px; align-items: start; padding: 2px 0; line-height: 1.5; }
+.wf-req .wf-req-mark { text-align: center; }
+.wf-req img.skill-icon-xs, .wf-req .wf-skill-name-icon { width: 20px; height: 20px; margin: 0 4px 0 0; vertical-align: -4px; }
+.wf-help-body .wf-band { text-align: left; }
 .wf-help-body .wf-help-head { color: var(--wf-head); font-weight: 600; margin-bottom: 4px; }
+/* A line above the first band (Crew plans' "No plan saved yet") keeps a band's distance from it. */
+.wf-help-body > :not(.wf-band) + .wf-band { margin-top: 12px; }
 .wf-help-body .wf-help-p { margin: 0; }
 .wf-help-body .wf-help-p + .wf-help-p { margin-top: 6px; }
 /* No last line of one word in popups, on cards, in Welcome Back or on the Payroll lines. The Worker popup's tiles are one line each. */
@@ -457,14 +470,17 @@ html.wf-popup-steady { scrollbar-gutter: stable; }
 .wf-mastery .media-body > .text-center { position: relative; z-index: 1; pointer-events: none; white-space: nowrap; }
 .wf-mastery .media-body h5 { margin: 0 !important; line-height: 1; color: #fff; }
 .wf-mastery .media-body h5 small { font-size: 0.85rem; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+/* Light: the track is pale grey, so white XP text vanished ("660 / 801"); dark ink there, readable on the blue fill too. */
+body:not(.darkMode) .wf-mastery .media-body h5, body:not(.darkMode) .wf-mastery .media-body h5 small { color: #1f2630; text-shadow: none; }
 .wf-mastery .media-body > .font-size-sm { margin: 0 !important; }
 .wf-mastery .progress { height: 1.6rem; margin: 0 !important; border-radius: 6px; }
-/* Skill and Stop as one control: the skill in an outline of Stop's own colour and corners (the game's btn-danger,
-   btn-sm: rgb(229, 103, 103), 3.2px), the shared edge square, no gap between them. */
+/* Skill and Stop as one control: the skill in a neutral outline with Stop's corners (btn-sm: 3.2px), the shared edge
+   square, no gap between them. Red is Stop's alone: the green skill name in a red frame read as a warning (the scan of
+   15 Dec 2026). */
 .wf-skill-stop.wf-skill-joined { gap: 0; flex-wrap: nowrap; }
 .wf-skill-stop.wf-skill-joined > [data-wf="skill"] {
   display: inline-flex; align-items: center; align-self: stretch; min-width: 0;
-  padding: 0 0.65rem; border: 1px solid rgb(229, 103, 103); border-right: 0; border-radius: 3.2px 0 0 3.2px;
+  padding: 0 0.65rem; border: 1px solid var(--wf-locked-line); border-right: 0; border-radius: 3.2px 0 0 3.2px;
 }
 .wf-skill-stop.wf-skill-joined > [data-wf="stop"] { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .wf-details { border-top: 1px solid var(--wf-line-soft); padding-top: 0.5rem; }
@@ -710,7 +726,10 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-order-reward .skill-icon-xs, .wf-order .skill-icon-xs { flex: none; }
 .wf-order-done .wf-order-rewards, .wf-order-done .wf-order-bar + small { opacity: 0.7; }
 /* Who fills an open order, or why nothing counts: pinned to the card's foot, so the lines of a row line up. */
-.wf-order-foot { display: block; margin-top: auto; padding-top: 8px; font-size: 0.9rem; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+/* One alignment in a card: head, ask, progress, rewards and foot all from the left (the progress and foot were centred
+   under a left-aligned card; the scan of 15 Dec 2026). */
+.wf-order-foot { display: block; margin-top: auto; padding-top: 8px; font-size: 0.9rem; text-align: left; text-wrap: pretty; overflow-wrap: anywhere; }
+.wf-order-progress { margin-top: 2px; text-align: left; }
 .wf-order-empty { justify-content: center; text-align: center; min-height: 6rem; }
 /* A slot the board opens later (build .176): dashed and see-through, a lock over what opens it. */
 .wf-order-slot { background: transparent; border: 1px dashed var(--wf-line-soft); align-items: center; gap: 6px; }
@@ -754,7 +773,8 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-comm-foot { gap: 6px; margin-top: auto; padding-top: 8px; }
 /* Decline and Send (build .248): the pair at the foot's right, the outline first; Send gives way on a narrow card. */
 .wf-comm-pair { gap: 6px; width: 100%; min-width: 0; }
-.wf-comm-who { flex: 0 0 100%; min-width: 0; margin-bottom: 4px; text-align: right; text-wrap: balance; overflow-wrap: anywhere; }
+/* Who would go, from the left as the Work Orders' foot (it sat at the right above Send; the scan of 15 Dec 2026). */
+.wf-comm-who { flex: 0 0 100%; min-width: 0; margin-bottom: 4px; text-align: left; text-wrap: pretty; overflow-wrap: anywhere; }
 .wf-comm-who.wf-comm-why { text-align: left; text-wrap: pretty; font-size: 0.9rem; }
 .wf-comm-pair .btn-info { flex: 0 1 auto; }
 .wf-comm-folk { gap: 8px; width: 100%; }
@@ -797,10 +817,14 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-dash-work { overflow: visible; } /* the Sort menu opens over the list; the list scrolls in its own box */
 .wf-dash-work .wf-dash-head { flex-wrap: wrap; row-gap: 4px; }
 /* The strike and asking badges on a line of their own under the head's first line (the UI review, 7 Dec 2026). */
-.wf-dash-head-badges:not(.d-none) { display: flex; flex: 0 0 100%; flex-wrap: wrap; align-items: center; gap: 6px; }
-.wf-dash-strikes, .wf-dash-asking { font-size: 0.9rem; }
-/* "1 asking" is a real target: it brings the card into view. */
-.wf-dash-asking { cursor: pointer; display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; position: relative; }
+/* The two pills split the head's width as the Stop all / Restart all buttons below split theirs, so the row ends where
+   the head and the list end (the user, 15 Dec 2026: the pills stopped short of the "My order" line). */
+.wf-dash-head-badges:not(.d-none) { display: grid; flex: 0 0 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 6px; }
+.wf-dash-head-badges .wf-dash-strikes, .wf-dash-head-badges .wf-dash-asking { justify-content: center; text-align: center; min-width: 0; }
+/* Both pills one box: "1 asking" is a real target (32px, it brings the card into view), and "2 on strike" beside it
+   takes the same height, padding and line so the pair reads as one row (the user, 15 Dec 2026: the sizes differed). */
+.wf-dash-strikes, .wf-dash-asking { font-size: 0.9rem; line-height: 1.2; display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; }
+.wf-dash-asking { cursor: pointer; position: relative; }
 @media (hover: hover) { .wf-dash-asking:hover { filter: brightness(1.12); box-shadow: 0 0 0 1px var(--wf-hover); } }
 .wf-dash-asking:focus-visible { box-shadow: 0 0 0 2px var(--wf-hover); }
 @media (pointer: coarse) { .wf-dash-asking::after { content: ''; position: absolute; inset: -4px 0; } }
@@ -821,6 +845,7 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-dash-row-name { grid-area: name; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
 .wf-dash-row-skill { grid-area: skill; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 0.9rem; line-height: 1.25; }
 .wf-dash-row-blank { display: inline-block; flex: none; }
+.wf-dash-row-noskill { opacity: 0.45; filter: grayscale(1); } /* no skill: the Hiring icon, quiet */
 .wf-dash-row-status { grid-area: status; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: 0.9rem; line-height: 1.25; }
 .wf-dash-row-status img { width: 18px; height: 18px; }
 /* Reduced motion: no run and no wrap in a one-line row; the cut text ends in an ellipsis again, the tooltip names it. */
@@ -862,6 +887,7 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 /* Crew plans (round 5): one band per plan, its name and Folk count on the left, Apply over Delete on the right in one
    width; on a narrow popup the two drop under the name, side by side across the band. The save band is the reserve's
    field-and-button row: the field takes the free width, the button drops under it when it can't fit. */
+.wf-plans .wf-plan-save { text-align: left; }
 .wf-plans .wf-plan-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; text-align: left; }
 .wf-plan-text { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
 .wf-plan-btns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; flex: 0 0 8rem; }
@@ -910,7 +936,8 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-item-grid-sm .wf-item-tile-count { font-size: 0.7rem; }
 .wf-dash-more { grid-column: 1 / -1; }
 /* The bands follow the Overview's own width, not the window's (scan A-10, build .112): two columns from 600px of
-   block, At work's at least 17.5rem so its buttons keep their labels whole; under 600px one column, Payroll first. */
+   block, At work's at least 17.5rem so its buttons keep their labels whole; under 600px one column, At work first as
+   at full width (Payroll came first until the scan of 15 Dec 2026). */
 #worker-folks-overview { container-type: inline-size; container-name: wf-overview; }
 /* Hidden on a wide Overview; the query below shows it. It must come before the query: a container query adds no
    specificity, so a later rule of the same weight would hide the fold on a phone too. */
@@ -918,7 +945,7 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 @container wf-overview (max-width: 599.98px) {
   .wf-dash-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; height: auto; }
   .wf-dash-work { grid-row: auto; }
-  .wf-dash-pay { order: -1; overflow: visible; }
+  .wf-dash-pay { overflow: visible; }
   .wf-dash-scroll { flex: 0 1 auto; }
   .wf-dash-items { max-height: 12rem; }
   /* No box of its own on a phone: one scroll area, the page's; past six Folks a fold row (the UI review, 7 Dec 2026). */
@@ -990,7 +1017,9 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-look-ranks .wf-look-rank { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 36px; padding: 1px; }
 .wf-look-rank img { display: block; width: 100%; max-width: 32px; aspect-ratio: 1; }
 .wf-look-form { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 10px; align-items: center; }
-.wf-look-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Nine swatches a row (skin, hair colour, personal colour): five columns, so they split 5 + 4 instead of leaving one
+   swatch alone on a second line (the scan of 15 Dec 2026). */
+.wf-look-swatches { display: grid; grid-template-columns: repeat(5, 32px); gap: 6px; }
 .wf-look-swatch { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 32px; height: 32px; padding: 0; border: 2px solid var(--wf-line); border-radius: 50%; cursor: pointer; }
 .wf-look-swatch.is-on { border-color: var(--wf-hover); box-shadow: 0 0 0 1px var(--wf-hover); }
 .wf-look-swatch:focus-visible { outline: 2px solid var(--wf-hover); outline-offset: 2px; }

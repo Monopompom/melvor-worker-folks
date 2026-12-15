@@ -15,7 +15,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
   };
   const gp = () => game.currencies.getObjectByID(GP_ID);
   // The game's percent, so German and French get their space before "%", as on the card's other effect lines.
-  const pct = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${formatPercent(Math.abs(n), Number.isInteger(n) ? 0 : 1)}`;
+  const pct = (n) => `${n > 0 ? '+' : n < 0 ? '\u2212' : ''}${formatPercent(Math.abs(n), Number.isInteger(n) ? 0 : 1)}`;
   const piece = (key, value, tone) => {
     const [before, after = ''] = templateLangString(key, { value: '\u0001' }).split('\u0001');
     return { before, value, after, tone };
@@ -118,11 +118,17 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     return root;
   };
 
-  /** A requirement row as the promotion popup draws it: ✓ green or ✗ red, then the text (DOM pieces). */
-  const reqRow = (met, ...parts) => {
-    const row = el('div', met ? 'text-success' : 'text-danger');
+  /**
+   * A requirement row as the promotion popup draws it: the ✓ green or ✗ red mark in its own column, then the text
+   * (DOM pieces), coloured with it. `plain`: only the mark is coloured (the fee row, whose amount has its own colour).
+   */
+  const reqRow = (met, parts, plain = false) => {
+    const tone = met ? 'text-success' : 'text-danger';
+    const row = el('div', plain ? 'wf-req' : `wf-req ${tone}`);
     row.tabIndex = 0;
-    row.append(`${met ? '✓' : '✗'} `, ...parts);
+    const text = el('span', 'wf-req-text');
+    text.append(...parts);
+    row.append(el('span', plain ? `wf-req-mark ${tone}` : 'wf-req-mark', met ? '✓' : '✗'), text);
     return row;
   };
   /** A lang string with one value given as '\u0001', split around `node`. */
@@ -233,8 +239,8 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
         root.append(el('div', 'text-success mt-2', getLangString('MOD_WF_PATH_FREE')));
       } else {
         const band = el('div', 'wf-band text-left mt-2 wf-path-cost');
-        const diplomaRow = reqRow(price.haveDiploma, ...textAround('MOD_WF_PROMO_DIPLOMA', { item: '\u0001' }, itemNode(price.diploma)));
-        const gpRow = reqRow(price.canPay, ...textAround('MOD_WF_PROMO_COST', { cost: '\u0001', percent: `${Math.round(model.CHANGE_PRICE_RATE * 100)}` }, gpNode(price.cost, !price.canPay)));
+        const diplomaRow = reqRow(price.haveDiploma, textAround('MOD_WF_PROMO_DIPLOMA', { item: '\u0001' }, itemNode(price.diploma)));
+        const gpRow = reqRow(price.canPay, textAround('MOD_WF_PROMO_COST', { cost: '\u0001', percent: `${Math.round(model.CHANGE_PRICE_RATE * 100)}` }, gpNode(price.cost, !price.canPay)), true);
         band.append(diplomaRow, gpRow);
         root.append(band);
         tips?.set(diplomaRow, price.diploma === undefined ? '' : [{ parts: [{ text: getLangString('MOD_WF_PATH_TIP_DIPLOMA') }, { item: price.diploma }] }]);

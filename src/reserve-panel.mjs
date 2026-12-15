@@ -161,7 +161,8 @@ export function renderReservePanel(model) {
       exact(r.perHourText, templateLangString('MOD_WF_DASH_PER_HOUR', { amount: n(c.perHour), currency: c.name }), c.perHour);
     }
     if (r.amount) put(r.amount, amt(c.amount));
-    if (r.capacity) put(r.capacity, ` / ${amt(c.capacity)}`);
+    // The cap named ("0 / 9.7B max"): a bare "0 / 9.7B" didn't say what the second number was.
+    if (r.capacity) put(r.capacity, ` ${templateLangString('MOD_WF_RESERVE_CAP_OF', { capacity: amt(c.capacity) })}`);
     if (r.amounts) exact(r.amounts, templateLangString('MOD_WF_AMOUNT', { amount: `${n(c.amount)}${r.capacity ? ` / ${n(c.capacity)}` : ''}`, currency: c.name }), c.amount, r.capacity ? c.capacity : 0);
     if (r.fill) {
       const width = `${Math.max(0, Math.min(100, (c.amount / c.capacity) * 100))}%`;

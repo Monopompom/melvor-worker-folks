@@ -458,12 +458,13 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     for (const r of v.rows) {
       const row = el('div', 'wf-dash-row');
       row.dataset.wfRow = r.id;
-      // No skill yet: an empty spot the icon's size, so the names line up. A name or skill longer than its room slides to
+      // No skill yet: the Hiring icon dimmed, so every row has an icon and the names line up (an empty spot read as a
+      // missing picture, the scan of 15 Dec 2026). A name or skill longer than its room slides to
       // its end and back (the user: "Running text"), the status beside it never cut.
       const text = (cls, value) => (typeof marquee === 'function' ? marquee('span', cls, value) : el('span', cls, value));
       // The second line names what the Folk works on after the skill ("Woodcutting · Normal Trees"); no action, the skill alone.
       const doing = r.action ? `${r.skillText} · ${r.action}` : r.skillText;
-      row.append(r.skillIcon ? icon(r.skillIcon) : el('span', 'wf-line-icon wf-dash-row-blank'), text('wf-dash-row-name', r.first), text('wf-subtle wf-dash-row-skill', doing));
+      row.append(r.skillIcon ? icon(r.skillIcon) : icon(hiring.media, 'wf-line-icon wf-dash-row-noskill'), text('wf-dash-row-name', r.first), text('wf-subtle wf-dash-row-skill', doing));
       const st = el('span', `wf-dash-row-status wf-text-${r.status}`);
       st.append(icon(r.statusIcon, ''), el('span', '', r.statusText));
       row.append(st);
@@ -618,15 +619,16 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     // Currencies first, then XP, all as the same chips on one row (the user, build .98).
     if (v.xp.length > 0 || v.currencies.length > 0) {
       const xp = el('div', 'wf-dash-xp');
-      const chip = (media, amount, tip) => {
+      const chip = (media, amount, tip, label = `+${short(amount)}`) => {
         const c = el('span', 'wf-dash-xp-chip');
         if (media) c.append(icon(media));
-        c.append(el('span', 'font-w600 text-success', `+${short(amount)}`));
+        c.append(el('span', 'font-w600 text-success', label));
         tips?.set(c, tip);
         xp.append(c);
       };
       for (const c of v.currencies) chip(c.media, c.amount, `${c.name}\n+${n(c.amount)}`);
-      for (const x of v.xp) chip(x.media, x.xp, `${x.name}\n${templateLangString('MOD_WF_DASH_XP', { xp: n(x.xp) })}`);
+      // An XP chip says "XP" after its number: beside the skill icon alone it read as a count of something.
+      for (const x of v.xp) chip(x.media, x.xp, `${x.name}\n${templateLangString('MOD_WF_DASH_XP', { xp: n(x.xp) })}`, templateLangString('MOD_WF_DASH_XP', { xp: short(x.xp) }));
       parts.push(xp);
     }
     if (v.items.length === 0) {

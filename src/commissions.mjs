@@ -202,6 +202,8 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
   };
   const line = (c, kind, index) => getLangString(`MOD_WF_FIGURE_${c.figure}_${kind}_${index}`);
   const askText = (c) => templateLangString('MOD_WF_COMM_ASK', { qty: n(c.qty), item: itemOf(c.itemId)?.name ?? c.itemId });
+  // The same for a popup: the item's name is kept from the skill chips ("Crafting Potion I" is no Crafting skill).
+  const askHtml = (c) => templateLangString('MOD_WF_COMM_ASK', { qty: n(c.qty), item: `<span class="wf-item-name">${itemOf(c.itemId)?.name ?? c.itemId}</span>` });
 
   /** Room left in the town's storage (all resources share it); Infinity when it can't be read. */
   const storageFree = () => {
@@ -318,6 +320,7 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
     if (folk === undefined) { notify('error', templateLangString('MOD_WF_COMM_NO_FOLK', { skill: skillName })); return; }
     const other = model.commissionOf(state, folk.id);
     if (other !== undefined) { notify('error', templateLangString('MOD_WF_COMM_BUSY', { name: folk.name, figure: figureName(other.figure) })); return; }
+    if (hiring.struck(folk)) { notify('error', templateLangString('MOD_WF_ORDER_FOOT_STRIKE', { name: folk.name })); return; }
     c.folkId = folk.id;
     notify('success', templateLangString('MOD_WF_COMM_SENT', { name: folk.name, figure: figureName(c.figure), item: itemOf(c.itemId)?.name ?? c.itemId }), portraitOf(c.figure));
     log(`commission ${c.id}: ${folk.name} sent`);
@@ -357,7 +360,7 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
   const openDecline = (c) => {
     if (state === null || !model.canDecline(c)) return;
     const price = model.declinePrice(state, c);
-    const body = `<div class="text-center">${templateLangString('MOD_WF_COMM_DECLINE_TEXT', { figure: `<span class="font-w600">${figureName(c.figure)}</span>`, what: askText(c) })}</div>`
+    const body = `<div class="text-center">${templateLangString('MOD_WF_COMM_DECLINE_TEXT', { figure: `<span class="font-w600">${figureName(c.figure)}</span>`, what: askHtml(c) })}</div>`
       + `<div class="text-center mt-2">${templateLangString('MOD_WF_COMM_DECLINE_COST', { points: `<span class="font-w600 text-warning">${standingText(price)}</span>` })}</div>`;
     SwalLocale.fire({
       didRender: popupDidRender,
@@ -912,6 +915,9 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
           foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_COMM_NO_FOLK', { skill: hiring.skillName(c.skillId) })));
         } else if (busy !== undefined) {
           foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_COMM_BUSY', { name: holder.name, figure: figureName(busy.figure) })));
+        } else if (hiring.struck(holder)) {
+          // On strike: said in amber as the Work Orders say it, and no Send (it went at once and then did nothing).
+          foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_ORDER_FOOT_STRIKE', { name: holder.name })));
         } else {
           // The button keeps its whole verb in every language; the Folk's name goes on the line above it and wraps.
           foot.append(el('small', 'wf-subtle wf-comm-who', holder.name));

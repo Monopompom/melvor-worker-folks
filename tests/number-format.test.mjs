@@ -14,7 +14,7 @@ test('shortNumber keeps small numbers whole and shortens big ones, rounded down'
   assert.equal(shortNumber(99_990_000), '99.9M');
   assert.equal(shortNumber(100_000_000), '100M');
   assert.equal(shortNumber(123_456_789_000), '123B');
-  assert.equal(shortNumber(-2500000), '-2.5M');
+  assert.equal(shortNumber(-2500000), '\u22122.5M'); // a true minus sign, not a hyphen
   assert.equal(shortNumber(1234.9), '1234');
 });
 

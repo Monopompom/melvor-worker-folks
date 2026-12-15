@@ -25,7 +25,7 @@ function suffix(unit) {
 export function shortNumber(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return `${value}`;
-  const sign = n < 0 ? '-' : '';
+  const sign = n < 0 ? '\u2212' : '';
   const abs = Math.floor(Math.abs(n));
   if (abs < 10000) return sign + whole(abs);
   const unit = UNITS.find((u) => abs >= u.size);

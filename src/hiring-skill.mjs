@@ -96,6 +96,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       });
       // The reserve panel and the Payroll bar are drawn with the Folk cards; a Folk's card shows what its hex allows.
       ['reserveChanged', 'folkMoved'].forEach((name) => this.events.on(name, () => { this.renderQueue.folks = true; }));
+      document.addEventListener('worker-folks-language', () => { this.renderQueue.folks = true; this.nextCardDraw = 0; });
       this.events.on('folkActionDone', ({ folk }) => this.markCard(folk));
       this.events.on('folkReleased', ({ skill: released, folk }) => {
         if (folk === undefined) return;
@@ -238,6 +239,18 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       return folk === undefined || skill === undefined ? '' : this.refusal('work', { folk, skillId: skill.id, skill });
     }
 
+    /**
+     * The refusal as a line on a card, a tile or the Worker box: { text, tip }. A long reason (Voyage's ground: "Mira
+     * stands on Grasslands: Mining needs Mountain, … (the journal's Guide lists them)") becomes "Can't work on Mining
+     * here" with the whole reason in the tooltip, which may hold it when it keeps the page clear (the user, 15 Dec
+     * 2026); a short one stays as it is.
+     */
+    refusalLine(folk, skill) {
+      const full = this.workRefusal(folk, skill);
+      if (full === '' || [...full].length <= 48) return { text: full, tip: '' };
+      return { text: templateLangString('MOD_WF_REFUSED_SHORT', { skill: this.skillName(skill) }), tip: full };
+    }
+
     /** True (with the reason in a toast) when refused: for paths that reach an action without its button. */
     refused(kind, request) {
       const why = this.refusal(kind, request);
@@ -362,7 +375,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       const currency = gp?.name ?? 'GP';
       // Rounded before the sign, so a net of -0.4 reads "+0", never "-0". The tile's line is short (412K); its tooltip
       // gives every sum in full, all in one format (round 2: "+9818" beside "-32.7K").
-      const signed = (n, form = numbers.shortNumber) => { const r = Math.round(n); return `${r < 0 ? '-' : '+'}${form(Math.abs(r))}`; };
+      const signed = (n, form = numbers.shortNumber) => { const r = Math.round(n); return `${r < 0 ? '\u2212' : '+'}${form(Math.abs(r))}`; };
       const full = (n) => signed(n, numberWithCommas);
       const tip = [getLangString('MOD_WF_CTRL_NET_TIP'), templateLangString('MOD_WF_CTRL_NET_MAKES', { amount: full(p.makes), currency })];
       if (p.spends > 0) tip.push(templateLangString('MOD_WF_CTRL_NET_INPUTS', { amount: full(-p.spends), currency }));
@@ -450,6 +463,11 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       // gives its reason on hover and in a toast instead, never on the tile.
       const idle = this.pickRefusal(folk, pageSkill) === '' ? this.idleWhy(folk) : '';
       if (idle !== '') lines.push({ text: idle, cls: 'text-warning' });
+      // Idle on this page's skill because it may not work where it stands (Voyage's ground): said short on the tile.
+      if (status === 'idle' && folk.skillId === pageSkill?.id) {
+        const refused = this.refusalLine(folk, pageSkill);
+        if (refused.text !== '') lines.push({ text: refused.text, tip: refused.tip, cls: 'text-warning', kind: 'refusal' });
+      }
       const where = this.whereText(folk);
       if (where !== '') lines.push({ text: where, cls: 'wf-subtle', kind: 'where' });
       // On a job: its icon and name, as a skill's line.
@@ -778,12 +796,19 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
             // Nor while its bank and room are full or its own stock is out: the alert band says why and holds the fix.
             if (this.room?.isFull(folk) || this.room?.isDry(folk)) return templateLangString('MOD_WF_CARD_STOPPED', { skill: this.skillName(skill) });
             // Not qualified yet, or refused where it stands (Voyage): the reason, not "ready".
-            const why = this.workRefusal(folk, skill);
+            const why = this.refusalLine(folk, skill).text;
             if (why !== '') return why;
             return templateLangString('MOD_WF_CARD_READY', { skill: this.skillName(skill) });
           }
           const action = this.currentActionName(skill);
           return action === null ? getLangString('MOD_WF_CARD_WORKING') : templateLangString('MOD_WF_CARD_WORKING_ON', { action });
+        },
+        /** The whole refusal when the detail line shows it short ('' otherwise): the line's tooltip. */
+        detailTip: (folk) => {
+          if (folk.job !== null) return '';
+          const skill = this.skillOf(folk);
+          if (skill === undefined || this.delegated.has(skill) || this.struck(folk) || this.room?.isFull(folk) || this.room?.isDry(folk)) return '';
+          return this.refusalLine(folk, skill).tip;
         },
         /** True when the detail line is a refusal (amber): the Folk may not start its skill. */
         workRefused: (folk) => {
@@ -1347,7 +1372,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       if (plan.nextTier === null) return;
       // The requirements on a grey band; the fee after the GP icon in bold amber, red when you can't pay (scan C-22, build .112). Body size throughout.
       // Each row says in its tooltip what the requirement is and where it comes from (build .367, the user).
-      const row = (met, text, key) => `<div class="${met ? 'text-success' : 'text-danger'}" data-wf-req="${key}" tabindex="0">${met ? '✓' : '✗'} ${text}</div>`;
+      const row = (met, text, key) => `<div class="wf-req ${met ? 'text-success' : 'text-danger'}" data-wf-req="${key}" tabindex="0"><span class="wf-req-mark">${met ? '✓' : '✗'}</span><span class="wf-req-text">${text}</span></div>`;
       const masteryIcon = typeof cdnMedia === 'function' ? `<img class="skill-icon-xs mr-1" src="${cdnMedia('assets/media/main/mastery_header.png')}" alt="">` : '';
       const diplomaText = plan.diploma === undefined ? '?' : `<img class="skill-icon-xs mr-1" src="${plan.diploma.media}" alt="">${plan.diploma.name}`;
       const gpShort = plan.blockers.includes('gp');
@@ -1359,19 +1384,18 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       const pathPart = this.paths?.promotionPart(folk, plan.nextTier) ?? null;
       let chosen = null;
       const pathMissing = () => pathPart !== null && pathPart.needsPick && chosen === null;
-      const feeRow = `<div data-wf-req="gp" tabindex="0"><span class="${gpShort ? 'text-danger' : 'text-success'}">${gpShort ? '✗' : '✓'}</span> ${templateLangString('MOD_WF_PROMO_COST', { cost: fee, percent: `${Math.round((this.levels?.promotionCostRate() ?? promotion.PROMOTION_COST_RATE) * 100)}` })}</div>`;
+      const feeRow = `<div class="wf-req" data-wf-req="gp" tabindex="0"><span class="wf-req-mark ${gpShort ? 'text-danger' : 'text-success'}">${gpShort ? '✗' : '✓'}</span><span class="wf-req-text">${templateLangString('MOD_WF_PROMO_COST', { cost: fee, percent: `${Math.round((this.levels?.promotionCostRate() ?? promotion.PROMOTION_COST_RATE) * 100)}` })}</span></div>`;
       const html = `
         <div>
+          ${pathPart === null ? '' : '<div class="mb-2" data-wf-paths></div>'}
           <div class="wf-band text-left">
           ${this.levels === undefined ? '' : row(!plan.blockers.includes('level'), templateLangString('MOD_WF_PROMO_LEVEL', { level: `${this.levels.promotionLevel}`, now: `${this.level}` }), 'level')}
           ${row(!plan.blockers.includes('licence'), templateLangString('MOD_WF_PROMO_LICENCE', { role: this.roleName(plan.nextTier) }), 'licence')}
           ${row(!plan.blockers.includes('mastery'), masteryIcon + templateLangString('MOD_WF_PROMO_MASTERY', { gate: `${plan.gate}`, level: `${this.masteryLevelOf(folk)}` }), 'mastery')}
           ${row(!plan.blockers.includes('diploma'), templateLangString('MOD_WF_PROMO_DIPLOMA', { item: diplomaText }), 'diploma')}
-          ${feeRow}
           ${pathPart === null ? '' : row(!pathPart.needsPick, pathPart.rowText(null), 'path')}
+          ${feeRow}
           </div>
-          ${pathPart === null ? '' : '<div class="mt-2" data-wf-paths></div>'}
-          ${plan.ok ? '' : `<div class="text-warning mt-2">${this.promotionNeedsLines(folk, plan).map((l) => `<div>${l}</div>`).join('')}</div>`}
           <div class="mt-2">${getLangString(qualifyAfter === '' ? 'MOD_WF_PROMO_KEEPS' : 'MOD_WF_PROMO_KEEPS_STOPS')}</div>
           ${qualifyAfter === '' ? '' : `<div class="text-warning mt-2">${templateLangString('MOD_WF_PROMO_QUALIFY', { name: folk.name, aRole: getLangString(`MOD_WF_A_ROLE_${plan.nextTier}`), reason: qualifyAfter })}</div>`}
         </div>`;
@@ -1400,7 +1424,11 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
             pathPart.mount(box, (id) => {
               chosen = id;
               const r = el.querySelector('[data-wf-req="path"]');
-              if (r !== null) { r.className = 'text-success'; r.textContent = `✓ ${pathPart.rowText(id)}`; }
+              if (r !== null) {
+                r.className = 'wf-req text-success';
+                r.querySelector('.wf-req-mark').textContent = '✓';
+                r.querySelector('.wf-req-text').textContent = pathPart.rowText(id);
+              }
               if (confirm) confirm.disabled = !plan.ok;
             });
           }
@@ -1658,7 +1686,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
     tierEffects(tier) {
       const mods = produceRate.tierModifiers(tier, { preservationDisabled: !!this.game.currentGamemode.disablePreservation });
       // The game's percent, so German and French get their space before "%" as in the badges beside these lines.
-      const pct = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${formatPercent(Math.abs(n), Number.isInteger(n) ? 0 : 1)}`;
+      const pct = (n) => `${n > 0 ? '+' : n < 0 ? '\u2212' : ''}${formatPercent(Math.abs(n), Number.isInteger(n) ? 0 : 1)}`;
       const piece = (key, value, tone, extra = {}) => {
         const [before, after = ''] = templateLangString(key, { ...extra, value: '\u0001' }).split('\u0001');
         return { before, value, after, tone };

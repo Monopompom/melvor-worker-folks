@@ -4,7 +4,7 @@
 // all: each skill starts again on what its Folk last started on); Restock all and Settle all show their bill first.
 // Nothing goes in the save. Game-facing; the rules are in bulk-model.mjs.
 
-export function install(ctx, { swalClass, getHiring, model, time, popupDidRender, tips, log }) {
+export function install(ctx, { swalClass, getHiring, model, time, popupDidRender, tips, log, numbers }) {
   let hiring;
   /** Called once a bulk action has run (the Overview redraws). */
   let after = () => {};
@@ -82,21 +82,30 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
       if (why === '') started.push(r.folk);
       else misses.push({ why, name: r.folk.name });
     }
-    const lines = model.byReason(misses).map(([why, list]) => templateLangString(`MOD_WF_BULK_WHY_${why}`, { names: list.join(getLangString('MOD_WF_LIST_SEP')) }));
-    if (lines.length === 0) {
+    if (misses.length === 0) {
       if (started.length > 0) notify('success', done('MOD_WF_BULK_STARTED', started));
     } else {
-      // Some stayed idle: who and why in a popup, one line per reason, never a toast that goes by unread (round 2).
+      // Some stayed idle: who and why in a popup, never a toast that goes by unread (round 2). Laid out as Settle all's
+      // "Can't settle:": a heading, then one row a Folk, the name flush right and its reason flush left.
       const body = el('div', 'text-center wf-help-body wf-bulk');
       if (started.length > 0) body.append(line(done('MOD_WF_BULK_STARTED', started), 'font-w600 text-success'));
-      // Each reason its own paragraph, set apart as Settle all's groups are: a list of names runs over several lines.
-      lines.forEach((text, i) => body.append(line(text, i > 0 || started.length > 0 ? 'wf-bulk-head' : '')));
+      body.append(line(getLangString('MOD_WF_BULK_RESTART_LEFT_HEAD'), `font-w600${started.length > 0 ? ' wf-bulk-head' : ''}`));
+      const table = el('table', 'wf-bulk-table');
+      for (const [why, list] of model.byReason(misses)) {
+        for (const name of list) {
+          const tr = el('tr');
+          tr.append(el('td', 'wf-bulk-name', name), el('td', 'wf-bulk-why wf-subtle', getLangString(`MOD_WF_BULK_RESTART_WHY_${why}`)));
+          table.append(tr);
+        }
+      }
+      body.append(table);
       SwalLocale.fire({
         didRender: popupDidRender,
         title: getLangString('MOD_WF_BULK_RESTART'),
         width: '32rem',
         html: body,
-        confirmButtonText: getLangString('MOD_WF_BUTTON_CLOSE'),
+        // A popup that only tells: closed with the help popups' "Got it".
+        confirmButtonText: getLangString('MOD_WF_BUTTON_GOT_IT'),
         customClass: swalClass(),
       });
     }
@@ -136,7 +145,7 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
 
   const confirm = ({ title, body, go, ok, onConfirm, watch }) => {
     let timer;
-    const clearTips = () => Swal.getHtmlContainer()?.querySelectorAll('[data-wf-item]').forEach((e) => tips?.clear(e));
+    const clearTips = () => Swal.getHtmlContainer()?.querySelectorAll('[data-wf-item], [data-wf-exact]').forEach((e) => tips?.clear(e));
     SwalLocale.fire({
       didRender: popupDidRender,
       title,
@@ -149,6 +158,7 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
       customClass: swalClass(),
       didOpen: () => {
         room()?.tipTiles?.(Swal.getHtmlContainer());
+        tipExact(Swal.getHtmlContainer());
         if (!ok) { const b = Swal.getConfirmButton(); if (b) b.disabled = true; }
         if (typeof watch === 'function') {
           timer = setInterval(() => {
@@ -161,6 +171,7 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
               clearTips();
               box.replaceChildren(next.body);
               room()?.tipTiles?.(box);
+              tipExact(box);
               const b = Swal.getConfirmButton();
               if (b) b.disabled = !next.ok;
             } catch (err) {
@@ -215,12 +226,21 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
   };
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  /** A price as message popups write it: the currency's icon, then the amount bold amber ("[GP] 91,400 + [SC] 12"). */
+  /**
+   * A price as the cards write it: the currency's icon, then the amount bold amber in short form ("[GP] 2.9M + [SC]
+   * 12"), the exact sum in its tooltip (the card said 2.9M where this popup said 2,905,000).
+   */
   const amountHtml = (parts) => Object.entries(parts).map(([id, amount]) => {
     const c = hiring.game.currencies.getObjectByID(id);
     const icon = c?.media ? `<img class="skill-icon-xs mr-1" src="${esc(c.media)}" alt="${esc(c.name)}">` : '';
-    return `${icon}<span class="font-w600 text-warning">${numberWithCommas(Math.ceil(amount))}</span>${c?.media ? '' : ` ${esc(c?.name ?? id)}`}`;
+    const whole = Math.ceil(amount);
+    const short = numbers?.shortNumber(whole) ?? numberWithCommas(whole);
+    const exact = numberWithCommas(whole);
+    const tip = short === exact ? '' : ` data-wf-exact="${esc(exact)}" tabindex="0"`;
+    return `${icon}<span class="font-w600 text-warning"${tip}>${esc(short)}</span>${c?.media ? '' : ` ${esc(c?.name ?? id)}`}`;
   }).join(' + ');
+  /** The exact sum as the tooltip of every short amount under `box`. */
+  const tipExact = (box) => box?.querySelectorAll('[data-wf-exact]').forEach((e) => tips?.set(e, e.dataset.wfExact));
   /** A line from a language string whose values are HTML (names bold, prices as above); the string itself is escaped. */
   const richLine = (key, values, cls = '') => {
     const e = el('div', `wf-bulk-line ${cls}`.trim());

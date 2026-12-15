@@ -19,6 +19,9 @@ export function install(ctx, { getHiring, time, log }) {
   ctx.patch(Game, 'enterOfflineLoop').after(function () {
     if (hiring === undefined) return;
     reset();
+    // What each currency held when you left: if the wages are all you spent, Welcome Back's line skips the sum the
+    // game's own "You spent" line has just given.
+    tracker.startAmounts = new Map((this.currencies?.allObjects ?? []).map((c) => [c.id, c.amount]));
     hiring.delegated.forEach((skill) => skill.createOfflineSnapshot?.());
     const info = this._offlineInfo;
     if (info.action !== undefined || hiring.delegated.size === 0) return;
@@ -95,7 +98,11 @@ export function install(ctx, { getHiring, time, log }) {
       const hours = worked > 0 && worked < 0.1 ? '<0.1' : time.hoursText(worked);
       // What was paid is a loss, red as the game's own "You spent" line (the UI review, 7 Dec 2026); kept in full.
       const spent = `<span class="text-nowrap">${currency?.media ? `<img class="skill-icon-xs" src="${currency.media}" alt=""> ` : ''}<span class="text-danger">${esc(paid)}</span></span>`;
-      lines.push({ media: currency?.media, html: templateLangString('MOD_WF_OFFLINE_WAGES', { amount: spent, currency: esc(currency?.name ?? currencyId), hours }) });
+      const before = tracker.startAmounts?.get(currencyId);
+      const allSpent = before !== undefined && currency !== undefined && Math.abs((before - currency.amount) - Math.floor(amount)) <= 1;
+      lines.push({ media: currency?.media, html: allSpent
+        ? templateLangString('MOD_WF_OFFLINE_WAGES_ALL', { currency: esc(currency?.name ?? currencyId), hours })
+        : templateLangString('MOD_WF_OFFLINE_WAGES', { amount: spent, currency: esc(currency?.name ?? currencyId), hours }) });
     });
     // A job's work (the Quartermaster): what each Folk refilled, one line a Folk, and what ran out in your bank, red.
     tracker.refills.forEach(({ folk, items }) => {

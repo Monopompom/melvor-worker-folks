@@ -362,6 +362,7 @@ function fillCard(col, folk, view) {
     const cooldown = view.cooldownText(folk);
     setText(el, cooldown !== '' ? cooldown : view.detailText(folk));
     el.classList.toggle('text-warning', cooldown === '' && view.workRefused?.(folk) === true);
+    view.tip?.(el, cooldown === '' ? view.detailTip?.(folk) ?? '' : '');
   });
   set('where', (el) => {
     const text = view.whereText?.(folk) ?? '';
@@ -416,7 +417,8 @@ function fillCard(col, folk, view) {
       setText(food, hp.food.text);
       view.tip(food, hp.food.tip ?? '');
       const tone = { off: 'wf-subtle', ok: '', low: 'text-warning', none: 'text-danger font-w600' }[hp.food.state] ?? '';
-      const className = `wf-hp-food ${tone}`.trim();
+      // "Food: Thieving only" on every card said nothing to a Folk that never thieves: only a Thieving card shows food.
+      const className = `wf-hp-food ${tone}${hp.food.state === 'off' ? ' d-none' : ''}`.trim();
       if (food.className !== className) food.className = className;
       foodAlert = hp.food.state === 'none';
     }

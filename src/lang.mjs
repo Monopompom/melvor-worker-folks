@@ -42,7 +42,11 @@ export async function install(ctx, { mergeLang }) {
     globalThis.fetchLanguageJSON = async (lang) => {
       const json = await original(lang);
       markLang(lang);
-      return mergeLang(json, await load(lang));
+      const merged = mergeLang(json, await load(lang));
+      // Once the game has put the new strings in place, every card is drawn again: a card that had nothing new to
+      // show kept the old language until then.
+      setTimeout(() => document.dispatchEvent(new CustomEvent('worker-folks-language')), 0);
+      return merged;
     };
   }
 

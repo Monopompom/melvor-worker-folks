@@ -745,6 +745,10 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       const purse = model.purseEntries(folk.room);
       // A carrier's room reads as its load, and nothing restocks it from the card.
       const carrier = isCarrier(folk);
+      // No skill and no job, nothing held: no room line and no Restock, since there is nothing to stock for yet (the
+      // scan of 15 Dec 2026: "Room: 0.0 of 2.0 h" and a live Restock on an unassigned Folk). Away from a bank too: the
+      // room would only fill with work it isn't doing.
+      if ((folk.skillId ?? null) === null && (folk.job ?? null) === null && !carrier && model.isEmpty(folk.room) && noStock && noTown && purse.length === 0) return undefined;
       // A supply line's receiver keeps its bar while fed, so the card doesn't jump as deliveries come and go.
       if (model.isEmpty(folk.room) && noStock && noTown && purse.length === 0 && !full && !stockOn && !haul && !isMixed(folk)) return undefined;
       const out = !full && isDry(folk);

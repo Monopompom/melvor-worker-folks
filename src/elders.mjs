@@ -37,7 +37,7 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
     const s = skillOf(skillId);
     return s === undefined ? (skillId ?? '') : hiring.skillName(s);
   };
-  const pct = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${formatPercent(Math.abs(n), 0)}`;
+  const pct = (n) => `${n > 0 ? '+' : n < 0 ? '\u2212' : ''}${formatPercent(Math.abs(n), 0)}`;
   /** What a chair of this path gives, in the card's effect words ("-4% action time"). */
   const bonusText = (path) => {
     const b = model.bonusOf(path);
@@ -90,7 +90,7 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
     const sName = skillName(folk.skillId);
     // The plain name: the popup's skill-name pass (popupDidRender) turns it into the icon-and-bold chip.
     const skillHtml = esc(sName);
-    const row = (met, text, key) => `<div class="${met ? 'text-success' : 'text-danger'}" data-wf-req="${key}" tabindex="0">${met ? '✓' : '✗'} ${text}</div>`;
+    const row = (met, text, key) => `<div class="wf-req ${met ? 'text-success' : 'text-danger'}" data-wf-req="${key}" tabindex="0"><span class="wf-req-mark">${met ? '✓' : '✗'}</span><span class="wf-req-text">${text}</span></div>`;
     const pathRow = need('path')
       ? row(true, templateLangString('MOD_WF_RETIRE_PATH', { path: esc(pathName(folk.path)) }), 'path')
       : row(false, getLangString('MOD_WF_RETIRE_NO_PATH'), 'path');

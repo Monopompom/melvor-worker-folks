@@ -5,13 +5,20 @@
 const worded = (key, vars, plain) => (typeof templateLangString === 'function' ? templateLangString(key, vars) : plain);
 
 /**
- * A countdown as "45s", "4m 59s" or "23h 55m": whole seconds rounded up (a time left never reads 0 while time is left,
- * never "60s"), no leading zero unit, seconds dropped once there are hours.
+ * A countdown as "45s", "4m 59s", "23h 55m", "6h" or "2d 19h": whole seconds rounded up (a time left never reads 0
+ * while time is left, never "60s"), no leading zero unit, seconds dropped once there are hours, minutes once there are
+ * days, and a trailing zero unit left out ("48h 0m" read oddly beside "6 h"; "67h 57m" made you count days).
  */
 export function shortTime(ms) {
   const s = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
+  if (h >= 24) {
+    const d = Math.floor(h / 24);
+    const rest = h % 24;
+    return rest === 0 ? worded('MOD_WF_TIME_D', { d: `${d}` }, `${d}d`) : worded('MOD_WF_TIME_D_H', { d: `${d}`, h: `${rest}` }, `${d}d ${rest}h`);
+  }
+  if (h > 0 && m === 0) return worded('MOD_WF_TIME_H', { h: `${h}` }, `${h}h`);
   if (h > 0) return worded('MOD_WF_TIME_H_M', { h: `${h}`, m: `${m}` }, `${h}h ${m}m`);
   if (m > 0) return worded('MOD_WF_TIME_M_S', { m: `${m}`, s: `${s % 60}` }, `${m}m ${s % 60}s`);
   return worded('MOD_WF_TIME_S', { s: `${s}` }, `${s}s`);

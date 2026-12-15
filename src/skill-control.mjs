@@ -71,6 +71,10 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
     const shown = pending === undefined ? holder : pending ?? undefined;
     const root = document.createElement('div');
     root.className = 'wf-worker-grid';
+    const options = hiring.workerOptions(skill);
+    // Every Folk on your hex said "On your hex (Grasslands)" on its own tile: when all share one place, once over them.
+    const wheres = options.map((o) => o.lines.find((l) => l?.kind === 'where')?.text ?? '');
+    const sharedWhere = options.length > 1 && wheres[0] !== '' && wheres.every((w) => w === wheres[0]) ? wheres[0] : '';
     const tile = ({ media, title, lines = [], gear, active = false, disabled = false, why = '', onClick }) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -99,12 +103,18 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       if (effects !== undefined) tips?.set(head, effects.effects.map((e) => `${e.before}${e.value}${e.after}`));
       // A tile that can't be picked shrinks to its name and one line, its status and where it is.
       let shownLines = lines.filter((l) => l?.kind !== 'effects');
+      // Where every Folk stands, when it is the same for all, is said once over the tiles (sharedWhere), not on each.
+      if (sharedWhere !== '') shownLines = shownLines.filter((l) => l?.kind !== 'where');
       if (disabled) {
         const status = lines.find((l) => l?.kind === 'status');
-        const where = lines.find((l) => l?.kind === 'where');
+        const where = sharedWhere === '' ? lines.find((l) => l?.kind === 'where') : undefined;
+        const refusal = lines.find((l) => l?.kind === 'refusal');
         shownLines = status === undefined ? [] : [{
           cls: status.cls,
-          segments: [{ icon: status.icon, text: status.text }, ...(where === undefined ? [] : [{ text: ` · ${where.text}`, cls: 'wf-subtle font-w400' }])],
+          tip: refusal?.tip || undefined,
+          segments: [{ icon: status.icon, text: status.text },
+            ...(refusal === undefined ? [] : [{ text: ` · ${refusal.text}`, cls: 'text-warning font-w400' }]),
+            ...(where === undefined ? [] : [{ text: ` · ${where.text}`, cls: 'wf-subtle font-w400' }])],
         }];
       }
       const text = document.createElement('div');
@@ -184,7 +194,6 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       active: shown === undefined,
       onClick: () => hiring.setWorker(skill, null),
     });
-    const options = hiring.workerOptions(skill);
     options.forEach((opt) => tile({
       media: (() => { const f = hiring.crew.byId(opt.id); return f === undefined ? hiring.portrait(opt.tier) : hiring.portraitOf(f); })(),
       title: templateLangString('MOD_WF_NAME_PAREN', { name: opt.name, detail: hiring.roleName(opt.tier) }),
@@ -237,6 +246,12 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       hint.textContent = netWhy;
       root.prepend(hint);
     }
+    if (sharedWhere !== '') {
+      const hint = document.createElement('p');
+      hint.className = 'wf-worker-hint';
+      hint.textContent = templateLangString('MOD_WF_CTRL_ALL_WHERE', { where: sharedWhere });
+      root.prepend(hint);
+    }
     fireQuick({
       didRender: popupDidRender,
       title: templateLangString('MOD_WF_CTRL_PICK_TITLE', { skill: hiring.skillName(skill) }),
@@ -286,6 +301,7 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
     // "N of M Shift Slots in use", its own piece that never splits and never takes the status colour (scan B-09, B-22).
     const slots = templateLangString('MOD_WF_CTRL_SLOTS', { used: `${hiring.slotsUsed}`, slots: `${hiring.shiftSlots}` });
     let status;
+    let statusTip = '';
     let tone = 'wf-subtle';
     let showSlots = true;
     let goto = false;
@@ -315,7 +331,10 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       tone = 'wf-text-cooldown font-w600';
     } else if (!working && hiring.workRefusal(holder, skill) !== '') {
       // Not qualified yet, or refused where it stands (Voyage): idle with the reason, in amber, never "start any action".
-      status = templateLangString('MOD_WF_CTRL_REFUSED', { name: holder.name, reason: hiring.workRefusal(holder, skill) });
+      // Short, the whole reason in the line's tooltip (the box repeated the Folk's name inside Voyage's long reason).
+      const line = hiring.refusalLine(holder, skill);
+      status = templateLangString('MOD_WF_CTRL_REFUSED', { name: holder.name, reason: line.text });
+      statusTip = line.tip;
       tone = 'text-warning font-w600';
     } else if (!working && hiring.idleWhy(holder) !== '') {
       // Every Shift Slot taken, or stopped by the mod (haul full): the start would be refused, so not "start any
@@ -353,6 +372,7 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       statusEl.replaceChildren(...parts);
       statusEl.className = `mr-3 my-1 ${tone}`;
     }
+    tips?.set(statusEl, statusTip);
     const gotoEl = q('goto');
     if (gotoEl !== null) {
       gotoEl.classList.toggle('d-none', !goto);

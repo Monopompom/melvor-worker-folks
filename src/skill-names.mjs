@@ -1,9 +1,10 @@
 // Skill names in our popups (the user 16 Oct 2026: "highlight skill names all the time in modals and
 // add skill icon before name"): every skill name in a popup's title and body becomes the skill's icon and the name
 // in bold. Done on the rendered DOM, so every string (en.json, templates, game names) follows without markup.
-// Buttons, links, inputs and names already wrapped are left alone; `data-no-skill-names` opts a subtree out.
+// Buttons, links, inputs and names already wrapped are left alone, and so are item names (`.wf-item-name`: "Mining
+// Gloves" is an item, not the skill); `data-no-skill-names` opts a subtree out.
 
-const SKIP = 'button, a, input, textarea, select, option, script, style, .wf-skill-name, .wf-title-name, [data-no-skill-names]';
+const SKIP = 'button, a, input, textarea, select, option, script, style, .wf-skill-name, .wf-title-name, .wf-item-name, [data-no-skill-names]';
 let pattern;
 let byName;
 
