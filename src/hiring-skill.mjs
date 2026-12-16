@@ -264,12 +264,14 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
      * The refusal as a line on a card, a tile or the Worker box: { text, tip }. A long reason (Voyage's ground: "Mira
      * stands on Grasslands: Mining needs Mountain, … (the journal's Guide lists them)") becomes "Can't work on Mining
      * here" with the whole reason in the tooltip, which may hold it when it keeps the page clear (the user, 15 Dec
-     * 2026); a short one stays as it is.
+     * 2026); a short one stays as it is. A long Qualification reason gets its own short line ("Needs your Fishing at
+     * Abyssal Level 45"): "here" would blame the place (16 Dec 2026).
      */
     refusalLine(folk, skill) {
       const full = this.workRefusal(folk, skill);
       if (full === '' || [...full].length <= 48) return { text: full, tip: '' };
-      return { text: templateLangString('MOD_WF_REFUSED_SHORT', { skill: this.skillName(skill) }), tip: full };
+      const own = this.qualification?.reasonFor(folk, skill) === full ? this.qualification.shortFor(folk, skill) : '';
+      return { text: own !== '' ? own : templateLangString('MOD_WF_REFUSED_SHORT', { skill: this.skillName(skill) }), tip: full };
     }
 
     /** True (with the reason in a toast) when refused: for paths that reach an action without its button. */

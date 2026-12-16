@@ -215,6 +215,8 @@
   "MOD_WF_AUTO_RESTART_REFUSED": "${name}无法继续​${skill}​：${reason}",
   "MOD_WF_QUALIFY_NEEDS": "需要你的​${skill}​先达到${level}级（当前${now}级）。",
   "MOD_WF_QUALIFY_NEEDS_ABYSSAL": "需要你的​${skill}​深渊等级先达到${level}（当前${now}）。",
+  "MOD_WF_QUALIFY_SHORT": "需要​${skill}​${level}级",
+  "MOD_WF_QUALIFY_SHORT_ABYSSAL": "需要​${skill}​深渊等级${level}",
   "MOD_WF_QUALIFY_STOPPED": "${name}停下了​${skill}​工作。${reason}",
   "MOD_WF_MILESTONE_CAPPED": "（提升等级上限）",
   "MOD_WF_MILESTONE_RESERVE_24": "工资储备可容纳24 小时",

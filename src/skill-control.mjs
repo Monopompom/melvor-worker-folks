@@ -363,7 +363,10 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
     if (showSlots) {
       const piece = document.createElement('span');
       piece.className = 'wf-ctrl-slots wf-subtle font-w400';
-      piece.textContent = status === '' ? slots : ` · ${slots}`;
+      // The space stays outside the no-wrap piece: a long status (German, 375px) can then end its line there
+      // and put "· 0 of 11 …" on the next, instead of pushing it past the card's edge (build .369).
+      piece.textContent = status === '' ? slots : `· ${slots}`;
+      if (status !== '') parts.push(document.createTextNode(' '));
       parts.push(piece);
     }
     const key = JSON.stringify([status, showSlots ? slots : '', tone]);

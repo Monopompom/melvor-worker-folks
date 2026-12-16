@@ -81,6 +81,12 @@ export function install(ctx, { getHiring, model, log }) {
     hiring.qualification = {
       enabled,
       reasonFor,
+      /** The refusal as a short line for a card or the Worker box ('' = it may work): the skill and the level only. */
+      shortFor: (folk, skill) => {
+        if (!enabled() || folk === undefined || skill === undefined) return '';
+        const c = checkOf(folk, skill);
+        return c.ok ? '' : templateLangString(c.abyssal ? 'MOD_WF_QUALIFY_SHORT_ABYSSAL' : 'MOD_WF_QUALIFY_SHORT', { skill: hiring.skillName(skill), level: `${c.level}` });
+      },
       /**
        * { ok, needs, abyssal } (the API's v10 check passes ok and needs on): may this Folk work this skill now, and the
        * level of yours it asks for (your abyssal level when the skill works on an Abyssal-realm action).

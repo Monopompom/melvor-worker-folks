@@ -215,6 +215,8 @@
   "MOD_WF_AUTO_RESTART_REFUSED": "${name}は​${skill}​を再開できません：${reason}",
   "MOD_WF_QUALIFY_NEEDS": "まずあなたの​${skill}​がレベル${level}必要です（現在${now}）。",
   "MOD_WF_QUALIFY_NEEDS_ABYSSAL": "まずあなたの​${skill}​が深淵レベル${level}必要です（現在${now}）。",
+  "MOD_WF_QUALIFY_SHORT": "​${skill}​レベル${level}が必要",
+  "MOD_WF_QUALIFY_SHORT_ABYSSAL": "​${skill}​深淵レベル${level}が必要",
   "MOD_WF_QUALIFY_STOPPED": "${name}は​${skill}​の作業をやめました。${reason}",
   "MOD_WF_MILESTONE_CAPPED": "（レベル上限を上げる）",
   "MOD_WF_MILESTONE_RESERVE_24": "給与準備金に24時間分を蓄えられる",
