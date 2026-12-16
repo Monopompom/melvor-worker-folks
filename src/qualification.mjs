@@ -2,7 +2,8 @@
 // Game-facing. A built-in guard on the Hiring skill, asked before another mod's guards: picking a Folk in a Worker box
 // ('staff' assign) and a Folk starting its skill ('work'), so the tile, the Worker box, the card and the auto-restart
 // show the reason the way they show Voyage's. A Folk already working a skill it doesn't qualify for (an older save, a
-// promotion, the setting switched on) stops and keeps its job: it starts again once you have the level.
+// promotion, the setting switched on) stops and keeps its job: it starts again once you have the level. On an
+// Abyssal-realm action your abyssal level in the skill counts, against the abyssal gates.
 
 export function install(ctx, { getHiring, model, log }) {
   let hiring;
@@ -12,16 +13,24 @@ export function install(ctx, { getHiring, model, log }) {
   const section = ctx.settings.section('Hiring');
   const enabled = () => section.get('qualification') !== false;
 
-  /** `{ level, lowered, now, ok }` for this Folk on this skill (as `tier` when given: a promotion's preview). */
-  const checkOf = (folk, skill, tier = folk.tier) => model.check({
-    tier, masteryLevel: hiring.masteryLevelOf(folk), tiersOff: hiring.heirlooms?.tiersOff(folk) ?? 0, playerLevel: skill.level,
-  });
+  /**
+   * `{ level, lowered, now, ok, abyssal }` for this Folk on this skill (as `tier` when given: a promotion's preview).
+   * On an Abyssal-realm action: your abyssal level against the abyssal gates.
+   */
+  const checkOf = (folk, skill, tier = folk.tier) => {
+    const abyssal = hiring.isAbyssalWork(skill);
+    return model.check({
+      tier, masteryLevel: hiring.masteryLevelOf(folk), tiersOff: hiring.heirlooms?.tiersOff(folk) ?? 0,
+      playerLevel: abyssal ? skill.abyssalLevel : skill.level, abyssal,
+    });
+  };
 
   /** Why this Folk may not work this skill ('' = it may). */
   const reasonFor = (folk, skill, tier = folk.tier) => {
     if (!enabled() || folk === undefined || skill === undefined) return '';
     const c = checkOf(folk, skill, tier);
-    return c.ok ? '' : templateLangString('MOD_WF_QUALIFY_NEEDS', { skill: hiring.skillName(skill), level: `${c.level}`, now: `${c.now}` });
+    if (c.ok) return '';
+    return templateLangString(c.abyssal ? 'MOD_WF_QUALIFY_NEEDS_ABYSSAL' : 'MOD_WF_QUALIFY_NEEDS', { skill: hiring.skillName(skill), level: `${c.level}`, now: `${c.now}` });
   };
 
   /** Stops every working Folk that `pick`s and doesn't qualify for its skill; returns { folk, skill, reason } each. */
@@ -72,10 +81,13 @@ export function install(ctx, { getHiring, model, log }) {
     hiring.qualification = {
       enabled,
       reasonFor,
-      /** { ok, needs } for the API (v10): may this Folk work this skill now, and the level of yours it asks for. */
+      /**
+       * { ok, needs, abyssal } (the API's v10 check passes ok and needs on): may this Folk work this skill now, and the
+       * level of yours it asks for (your abyssal level when the skill works on an Abyssal-realm action).
+       */
       check: (folk, skill) => {
         const c = checkOf(folk, skill);
-        return { ok: !enabled() || c.ok, needs: c.level };
+        return { ok: !enabled() || c.ok, needs: c.level, abyssal: c.abyssal };
       },
       /** What this Folk would need on its skill after a promotion to `tier` ('' when nothing changes for the worse). */
       afterPromotion: (folk, tier) => {
@@ -110,12 +122,19 @@ export function install(ctx, { getHiring, model, log }) {
     stoppedOnLoad = [];
   });
 
-  // Reaching a Folk's level frees it: its card, tile and Worker box drop the reason at once.
+  // Reaching a Folk's level frees it: its card, tile and Worker box drop the reason at once. The abyssal level frees a
+  // Folk on an Abyssal-realm action, the standard one any other.
+  const freeOn = (abyssal) => function (_result, oldLevel, newLevel) {
+    if (hiring === undefined || !enabled()) return;
+    const folk = hiring.crew.bySkill(this.id);
+    if (folk === undefined) return;
+    const c = checkOf(folk, this);
+    if (c.abyssal === abyssal && model.reached(c.level, oldLevel, newLevel)) hiring.crew.touch();
+  };
   try {
-    ctx.patch(Skill, 'onLevelUp').after(function (_result, oldLevel, newLevel) {
-      if (hiring === undefined || !enabled()) return;
-      const folk = hiring.crew.bySkill(this.id);
-      if (folk !== undefined && model.reached(checkOf(folk, this).level, oldLevel, newLevel)) hiring.crew.touch();
-    });
+    ctx.patch(Skill, 'onLevelUp').after(freeOn(false));
   } catch (err) { log('qualification level-up hook not installed', err); }
+  try {
+    if (typeof Skill.prototype.onAbyssalLevelUp === 'function') ctx.patch(Skill, 'onAbyssalLevelUp').after(freeOn(true));
+  } catch (err) { log('qualification abyssal level-up hook not installed', err); }
 }

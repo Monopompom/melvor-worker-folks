@@ -243,6 +243,18 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       }
     }
 
+    /**
+     * Whether this skill works on an Abyssal-realm action now (its tree, rock, recipe or NPC). A skill with nothing
+     * picked throws on some getters (a recipe skill's activeRecipe): not Abyssal then.
+     */
+    isAbyssalWork(skill) {
+      try {
+        return skill?.masteryAction?.realm?.id === 'melvorItA:Abyssal';
+      } catch {
+        return false;
+      }
+    }
+
     /** Whether this Folk may work this skill where it stands ('' = yes). */
     workRefusal(folk, skill) {
       return folk === undefined || skill === undefined ? '' : this.refusal('work', { folk, skillId: skill.id, skill });

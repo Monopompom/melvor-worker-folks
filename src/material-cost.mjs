@@ -5,8 +5,9 @@
 // The sources: Woodcutting trees, Fishing spots and Mining rocks at their base pace (a gem vein and Meteorite Ore at
 // their find rates), the random gems and superior gems Mining gives, farm produce on the plots you own, and what the
 // shop sells that no skill gets or makes (no work: it costs GP). The recipes: every action of every skill in the
-// Melvor realm that uses items and makes one (a Fletching recipe's other logs and a Summoning tablet's other items are
-// other ways). The book is built at most once a minute: the data never changes, the farm plots you own seldom.
+// Melvor and Abyssal realms that uses items and makes one (a Fletching recipe's other logs and a Summoning tablet's other
+// items are other ways). Abyssal gems have no source here (their veins and chances are not read), so nothing that
+// needs one is asked for. The book is built at most once a minute: the data never changes, the farm plots you own seldom.
 
 const METEORITE_ID = 'melvorTotH:Meteorite_Ore';
 const REBUILD_MS = 60000;
@@ -16,7 +17,8 @@ export function create({ model, log = () => {} }) {
   let builtAt = 0;
 
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  const melvorRealm = (action) => action?.realm === undefined || action.realm === game.defaultRealm;
+  // The Melvor realm and, for abyssal Work Orders, the Abyssal one (16 Dec 2026); never the Eternal realm.
+  const bookRealm = (action) => action?.realm === undefined || action.realm === game.defaultRealm || action.realm.id === 'melvorItA:Abyssal';
   const actionsOf = (skill) => {
     try { return skill?.actions?.allObjects ?? [...(skill?.actions ?? [])]; } catch { return []; }
   };
@@ -72,12 +74,12 @@ export function create({ model, log = () => {} }) {
     const gatherers = new Set([game.woodcutting, game.fishing, game.mining, game.farming].filter(Boolean));
 
     for (const skill of [game.woodcutting, game.fishing]) {
-      actionsOf(skill).forEach((a) => { if (melvorRealm(a)) add(sources, a.product?.id, { ms: intervalOf(skill, a) }); });
+      actionsOf(skill).forEach((a) => { if (bookRealm(a)) add(sources, a.product?.id, { ms: intervalOf(skill, a) }); });
     }
 
     const mining = game.mining;
     const miningMs = Math.max(1, num(mining?.baseInterval) || 3000);
-    const rocks = actionsOf(mining).filter(melvorRealm);
+    const rocks = actionsOf(mining).filter(bookRealm);
     const veins = rocks.filter((r) => num(r.gemVeinWeight) > 0);
     const veinTotal = veins.reduce((s, r) => s + num(r.gemVeinWeight), 0);
     const astrology = game.astrology;
@@ -86,6 +88,8 @@ export function create({ model, log = () => {} }) {
       const id = rock.product?.id;
       if (num(rock.gemVeinWeight) > 0) add(sources, id, { ms: model.gemVeinMs({ miningMs, weight: num(rock.gemVeinWeight), totalWeight: veinTotal }), kind: 'find' });
       else if (id === METEORITE_ID) add(sources, id, { ms: model.meteoriteMs({ astrologyMs, miningMs }), kind: 'find' });
+      // An abyssal gem vein: not read (no source, see above).
+      else if (num(rock.abyssalGemVeinWeight) > 0) return;
       // A rock that only has what something else finds for it (none other in the Melvor realm) is no source.
       else if (rock.fixedMaxHP === undefined || rock.hasPassiveRegen !== false) add(sources, id, { ms: miningMs / Math.max(1, num(rock.baseQuantity) || 1) });
     });
@@ -101,7 +105,7 @@ export function create({ model, log = () => {} }) {
 
     const farming = game.farming;
     actionsOf(farming).forEach((r) => {
-      if (!melvorRealm(r)) return;
+      if (!bookRealm(r)) return;
       let plots = 0;
       try { plots = farming.getPlotsForCategory(r.category).filter((p) => p.state !== 0).length; } catch {}
       const harvest = num(r.baseQuantity) || num(r.seedCost?.quantity) * num(r.category?.harvestMultiplier) || 1;
@@ -112,7 +116,7 @@ export function create({ model, log = () => {} }) {
       if (gatherers.has(skill)) continue;
       try {
         actionsOf(skill).forEach((a) => {
-          if (!melvorRealm(a)) return;
+          if (!bookRealm(a)) return;
           const items = productsOf(a);
           if (items.length === 0) return;
           const ways = waysOf(skill, a);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   MILESTONES, visibleMilestones, milestoneState, reserveCapacityHours, promotionsUnlocked, apologyUnlocked,
-  autoRestartUnlocked, autoRestockUnlocked, overtimeWageFactor, freeShiftSlots, levelWageDiscount, promotionCostRate, hiringXPForWork, xpToastSplit,
+  autoRestartUnlocked, autoRestockUnlocked, overtimeWageFactor, freeShiftSlots, levelWageDiscount, promotionCostRate, hiringXPForWork, hiringAbyssalXPForWork, ABYSSAL_XP_FACTOR, xpToastSplit,
   reserveRoom, capIncreaseModifications, capacityText, RESERVE_STEPS, firingSeveranceRate, firingSeverance, folkMarkShare,
   crewBonusMax,
 } from '../src/milestones.mjs';
@@ -105,4 +105,15 @@ test('cap increase modifications only for loaded expansions', () => {
   const both = capIncreaseModifications({ hasAoD: true, hasTotH: true });
   assert.equal(both.skillLevelCapIncreases.length, 2);
   assert.equal(both.skillLevelCapIncreases[0].randomIncreases.add[0].skillID, 'worker_folks:Hiring');
+  const ita = capIncreaseModifications({ hasItA: true }).skillLevelCapIncreases;
+  assert.deepEqual(ita.map((c) => c.id), ['melvorItA:TheAbyss', 'melvorItA:FinalDepthSetAbyssal60']);
+  assert.deepEqual(ita[0].randomIncreases.add[0], { skillID: 'worker_folks:Hiring', increase: 15, maximum: 60 });
+  assert.deepEqual(ita[1].setIncreases.add[0], { skillID: 'worker_folks:Hiring', value: 60 });
+});
+
+test('an hour on Abyssal work earns abyssal Hiring XP at ×40 the tier rate, at the same rate setting', () => {
+  assert.equal(ABYSSAL_XP_FACTOR, 40);
+  assert.equal(hiringAbyssalXPForWork('Expert', 3600000), 24000);
+  assert.equal(hiringAbyssalXPForWork('Newbie', 3600000, 50), 1200);
+  assert.equal(hiringAbyssalXPForWork('Expert', 0), 0);
 });

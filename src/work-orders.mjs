@@ -1,6 +1,10 @@
 // Work Orders on the Hiring page: the board's clock, counting what Folks make, paying delivered orders and the board's
 // block. Game-facing; the rules are in work-orders-model.mjs, passed in from setup.mjs.
 //
+// Abyssal orders: Abyssal-realm recipes are asked for too (their own pool per skill, by abyssal level). Their wages may
+// come in AP (the Abyssal Realm wages option): an order keeps a GP and an AP sum and pays its share of each; it pays
+// abyssal Hiring XP and, for a Large order's gems, abyssal gems.
+//
 // Counting: an item counts when a Folk's action makes it (`folkMade`, sent by room.mjs while `hiring.acting` is set,
 // whether the item goes to the bank or waits in the Folk's room), so what you make yourself never does, and selling or using it later changes nothing. Wages: payroll pays each action
 // right after it (`folkPaid` inside `folkActionDone`); that wage goes to the order the action delivered to. A failed
@@ -12,6 +16,8 @@
 const CONTAINER_ID = 'worker-folks-container';
 export const BLOCK_ID = 'worker-folks-orders';
 const GP_ID = 'melvorD:GP';
+const AP_ID = 'melvorItA:AbyssalPieces';
+const ABYSSAL_REALM_ID = 'melvorItA:Abyssal';
 
 export function install(ctx, { swalClass, getHiring, model, costs = null, time, numbers, tips, popupDidRender, log }) {
   let hiring;
@@ -80,7 +86,8 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     } catch { return false; }
   };
   /**
-   * Recipes you have unlocked, on skills a Folk may work, in the normal realm (no Abyssal products for now). Each with
+   * Recipes you have unlocked, on skills a Folk may work, in the Melvor and Abyssal realms (`abyssal`, its `level` the
+   * abyssal one; never the Eternal realm). Each with
    * `unitMs`, the whole chain per item from raw materials (build .248, a player's report: a 16 h commission asked for
    * 76,000 Zephyte Bolts, a gem a vein gives about once in two hours of Mining), so a card's hours are the hours it
    * takes; `askable` false for what no Folk can get (a monster drop in the chain) or what 8 h make fewer than ten of.
@@ -91,7 +98,8 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     for (const skill of hiring.delegableSkills ?? []) {
       if (skill?.actions === undefined) continue;
       skill.actions.forEach((action) => {
-        if (action.realm !== undefined && action.realm !== game.defaultRealm) return;
+        const abyssal = action.realm?.id === ABYSSAL_REALM_ID;
+        if (action.realm !== undefined && action.realm !== game.defaultRealm && !abyssal) return;
         const items = productsOf(action);
         if (items.length === 0 || !unlocked(skill, action)) return;
         const intervalMs = intervalOf(skill, action);
@@ -102,7 +110,8 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
           skillId: skill.id,
           itemId: items[0].id,
           itemIds: items.map((i) => i.id),
-          level: action.level ?? 0,
+          level: (abyssal ? action.abyssalLevel : action.level) ?? 0,
+          abyssal,
           intervalMs,
           perAction: Math.max(1, Number(action.baseQuantity) || 1),
           ...(cost === null ? {} : { unitMs: cost.unitMs, knownMs: cost.knownMs, askable: cost.askable }),
@@ -183,20 +192,33 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
 
   const itemOf = (id) => game.items.getObjectByID(id);
   const askText = (order) => templateLangString('MOD_WF_ORDER_ASK', { qty: n(order.qty), item: itemOf(order.itemId)?.name ?? order.itemId });
-  const xpToNext = () => {
-    const lv = level();
-    try { return Math.max(0, exp.levelToXP(lv + 1) - exp.levelToXP(lv)); } catch { return 0; }
+  /** An abyssal order pays abyssal Hiring XP (Hiring has abyssal levels with Into the Abyss); else Hiring XP. */
+  const paysAbyssalXP = (order) => order.abyssal === true && hiring.hasAbyssalLevels === true;
+  const xpToNext = (order) => {
+    try {
+      if (paysAbyssalXP(order)) {
+        const lv = hiring.abyssalLevel;
+        return Math.max(0, abyssalExp.levelToXP(lv + 1) - abyssalExp.levelToXP(lv));
+      }
+      const lv = level();
+      return Math.max(0, exp.levelToXP(lv + 1) - exp.levelToXP(lv));
+    } catch { return 0; }
   };
   const wagesOn = () => hiring.payroll?.enabled !== false;
-  const rewardOf = (order) => model.rewardFor(order, { xpToNext: xpToNext(), wagesOn: wagesOn() });
+  const rewardOf = (order) => model.rewardFor(order, { xpToNext: xpToNext(order), wagesOn: wagesOn() });
+  const apCurrency = () => game.currencies.getObjectByID(AP_ID);
+  const gemTableOf = (order) => (order.abyssal === true && game.randomAbyssalGemTable?.size > 0 ? game.randomAbyssalGemTable : game.randomGemTable);
+  const xpText = (order, xp) => templateLangString(paysAbyssalXP(order) ? 'MOD_WF_ORDER_REWARD_AXP' : 'MOD_WF_ORDER_REWARD_XP', { xp });
+  const gemsText = (order, count) => templateLangString(gemTableOf(order) === game.randomGemTable ? 'MOD_WF_ORDER_REWARD_GEMS' : 'MOD_WF_ORDER_REWARD_ABYSSAL_GEMS', { count });
 
   const rewardParts = (r, order) => {
     const parts = [];
     if (r.gp > 0) parts.push(templateLangString('MOD_WF_ORDER_REWARD_GP', { gp: n(r.gp) }));
-    parts.push(templateLangString('MOD_WF_ORDER_REWARD_XP', { xp: n(r.xp) }));
+    if (r.ap > 0) parts.push(templateLangString('MOD_WF_ORDER_REWARD_AP', { ap: n(r.ap) }));
+    parts.push(xpText(order, n(r.xp)));
     if (r.tokens > 0) parts.push(r.tokens === 1 ? getLangString('MOD_WF_ORDER_REWARD_TOKEN') : templateLangString('MOD_WF_ORDER_REWARD_TOKENS', { count: full(r.tokens) }));
     r.items.forEach(({ itemId, qty }) => parts.push(templateLangString('MOD_WF_ORDER_REWARD_ITEM', { qty: n(qty), item: itemOf(itemId)?.name ?? itemId })));
-    if (r.gems > 0) parts.push(templateLangString('MOD_WF_ORDER_REWARD_GEMS', { count: full(r.gems) }));
+    if (r.gems > 0) parts.push(gemsText(order, full(r.gems)));
     return parts;
   };
 
@@ -208,17 +230,20 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     hiring.folkTurn = false;
     try {
       if (r.gp > 0) game.gp.add(r.gp);
-      hiring.addXP(r.xp);
+      if (r.ap > 0) apCurrency()?.add(r.ap);
+      if (paysAbyssalXP(order)) hiring.addAbyssalXP(r.xp);
+      else hiring.addXP(r.xp);
       const token = hiring.masteryTokens?.get(game.defaultRealm)?.[0];
       if (r.tokens > 0 && token !== undefined) game.bank.addItem(token, r.tokens, true, true, true, true, `Skill.${hiring.id}`);
       r.items.forEach(({ itemId, qty }) => {
         const item = itemOf(itemId);
         if (item !== undefined) game.bank.addItem(item, qty, true, true, true, true, `Skill.${hiring.id}`);
       });
-      if (r.gems > 0 && game.randomGemTable !== undefined) {
+      const gemTable = gemTableOf(order);
+      if (r.gems > 0 && gemTable !== undefined) {
         const gems = new Map();
         for (let i = 0; i < r.gems; i += 1) {
-          const { item, quantity } = game.randomGemTable.getDrop();
+          const { item, quantity } = gemTable.getDrop();
           gems.set(item, (gems.get(item) ?? 0) + quantity);
         }
         gems.forEach((qty, item) => game.bank.addItem(item, qty, true, true, true, true, `Skill.${hiring.id}`));
@@ -227,7 +252,7 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
       paying = false;
       hiring.folkTurn = turn;
     }
-    order.paid = { gp: r.gp, xp: r.xp };
+    order.paid = { gp: r.gp, ap: r.ap, xp: r.xp };
     const text = templateLangString('MOD_WF_ORDER_DELIVERED', { what: askText(order), rewards: rewardParts(r, order).join(getLangString('MOD_WF_LIST_SEP')) });
     if (game._isInOnlineLoop) game.notifications.createSuccessNotification('worker_folks:order', text, sizeIcon(order.size));
     hiring.events.emit('orderDelivered', { order, reward: r, text, offline: !game._isInOnlineLoop });
@@ -262,7 +287,7 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
   };
 
   const onPaid = ({ folk, currencyId, amount, run }) => {
-    if (board === null || run === true || currencyId !== GP_ID || !(amount > 0) || folk === undefined) return;
+    if (board === null || run === true || (currencyId !== GP_ID && currencyId !== AP_ID) || !(amount > 0) || folk === undefined) return;
     const a = actions.get(folk.id);
     let ids = a?.matched.size > 0 ? [...a.matched] : [];
     // A failed action: its wage goes to the order this Folk was filling.
@@ -271,7 +296,9 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     const share = amount / ids.length;
     ids.forEach((id) => {
       const order = board.orders.find((o) => o.id === id);
-      if (order !== undefined) order.wages += share;
+      if (order === undefined) return;
+      if (currencyId === AP_ID) order.apWages = (order.apWages ?? 0) + share;
+      else order.wages += share;
     });
     markDirty();
   };
@@ -448,16 +475,31 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
       if (exact !== undefined && exact !== text) tips?.set(row, exact);
       list.append(row);
     };
-    if (done && order.paid !== null) line(game.gp.media, templateLangString('MOD_WF_ORDER_GP_PAID', { rate: rateText(order.gpRate), gp: numbers.shortNumber(order.paid.gp) }));
-    // Nothing paid in wages yet: the rate alone ("×1.5 its wages on delivery"), never "0 GP", which read as no pay.
-    else if (wagesOn() && order.wages * order.gpRate < 1) line(game.gp.media, templateLangString('MOD_WF_ORDER_GP_RATE', { rate: rateText(order.gpRate) }));
-    else if (wagesOn()) line(game.gp.media, templateLangString('MOD_WF_ORDER_GP', { rate: rateText(order.gpRate), gp: numbers.shortNumber(order.wages * order.gpRate) }));
-    line(hiring.media, templateLangString('MOD_WF_ORDER_REWARD_XP', { xp: n(r.xp) }), templateLangString('MOD_WF_ORDER_REWARD_XP', { xp: full(r.xp) }));
+    // The wage share, a line per currency its wages came in (an abyssal order's may be AP, or both after the option
+    // changed); a delivered order with neither keeps its GP line.
+    const rate = rateText(order.gpRate);
+    const ap = apCurrency();
+    if (done && order.paid !== null) {
+      if (order.paid.gp > 0 || !(order.paid.ap > 0)) line(game.gp.media, templateLangString('MOD_WF_ORDER_GP_PAID', { rate, gp: numbers.shortNumber(order.paid.gp) }));
+      if (order.paid.ap > 0) line(ap?.media, templateLangString('MOD_WF_ORDER_AP_PAID', { rate, ap: numbers.shortNumber(order.paid.ap) }));
+    } else if (wagesOn()) {
+      const gpDue = order.wages * order.gpRate;
+      const apDue = (order.apWages ?? 0) * order.gpRate;
+      if (gpDue >= 1) line(game.gp.media, templateLangString('MOD_WF_ORDER_GP', { rate, gp: numbers.shortNumber(gpDue) }));
+      if (apDue >= 1) line(ap?.media, templateLangString('MOD_WF_ORDER_AP', { rate, ap: numbers.shortNumber(apDue) }));
+      // Nothing paid in wages yet: the rate alone ("×1.5 its wages on delivery"), never "0 GP", which read as no pay;
+      // its icon the currency the order's work is paid in now.
+      if (gpDue < 1 && apDue < 1) {
+        const inAP = order.abyssal === true && hiring.payroll?.abyssalCurrencyId?.() === AP_ID && ap !== undefined;
+        line(inAP ? ap.media : game.gp.media, templateLangString('MOD_WF_ORDER_GP_RATE', { rate }));
+      }
+    }
+    line(hiring.media, xpText(order, n(r.xp)), xpText(order, full(r.xp)));
     const token = hiring.masteryTokens?.get(game.defaultRealm)?.[0];
     if (r.tokens > 0) line(token?.media, r.tokens === 1 ? getLangString('MOD_WF_ORDER_REWARD_TOKEN') : templateLangString('MOD_WF_ORDER_REWARD_TOKENS', { count: full(r.tokens) }));
     r.items.forEach(({ itemId, qty }) => line(itemOf(itemId)?.media, templateLangString('MOD_WF_ORDER_REWARD_ITEM', { qty: n(qty), item: itemOf(itemId)?.name ?? itemId }),
       templateLangString('MOD_WF_ORDER_REWARD_ITEM', { qty: full(qty), item: itemOf(itemId)?.name ?? itemId })));
-    if (r.gems > 0) line(game.randomGemTable?.sortedDropsArray?.[0]?.item?.media, templateLangString('MOD_WF_ORDER_REWARD_GEMS', { count: full(r.gems) }));
+    if (r.gems > 0) line(gemTableOf(order)?.sortedDropsArray?.[0]?.item?.media, gemsText(order, full(r.gems)));
     card.append(list);
     const foot = footOf(order);
     if (foot !== null) card.append(el('small', `wf-order-foot ${foot.warn ? 'text-warning' : 'wf-subtle'}`, foot.text));
@@ -505,7 +547,7 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
   const viewKey = () => JSON.stringify({
     lv: level(),
     wages: wagesOn(),
-    orders: board?.orders.map((o) => [o.id, o.delivered, o.state, o.aged, Math.floor(o.wages), footOf(o)?.text ?? '']) ?? null,
+    orders: board?.orders.map((o) => [o.id, o.delivered, o.state, o.aged, Math.floor(o.wages), Math.floor(o.apWages ?? 0), footOf(o)?.text ?? '']) ?? null,
   });
   let shownKey = '';
 

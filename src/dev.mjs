@@ -21,7 +21,7 @@ async function addAbyssTestData(ctx, log) {
   await ctx.gameData.addPackage({
     $schema: 'https://melvoridle.com/assets/schema/gameData.json',
     namespace: 'worker_folks',
-    data: { skillData: [{ skillID: 'worker_folks:Hiring', data: { hasAbyssalLevels: true, skillTrees: [{
+    data: { skillData: [{ skillID: 'worker_folks:Hiring', data: { skillTrees: [{
       id: 'GuildTest', name: 'Guild (test)', media: 'assets/icon.webp',
       nodes: [node('T1', 1, 1), node('T2', 2, 2, ['worker_folks:T1']), node('T3', 1, 1, ['worker_folks:T1'])],
     }] } }] },

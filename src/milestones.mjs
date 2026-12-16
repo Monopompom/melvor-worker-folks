@@ -48,6 +48,12 @@ export const CREW_CAP_LEVEL = 99;
 /** Hiring XP for each hour a Folk works, by tier, at the default rate setting (100%). Per time worked, like wages. */
 export const HIRING_XP_PER_HOUR = { Newbie: 60, Junior: 140, Middle: 220, Senior: 380, Expert: 600 };
 export const DEFAULT_XP_RATE = 100;
+/**
+ * [BALANCE] Abyssal Hiring XP for an hour on an Abyssal-realm action: the tier's Hiring XP ×40 (Expert 24,000). The
+ * abyssal table asks 4.48 billion XP for abyssal level 60, 43 times Hiring 1 to 120, so ×40 makes abyssal 60 about as
+ * many Folk hours as Hiring 120 (16 Dec 2026). Such an hour earns abyssal Hiring XP only, as a skill's abyssal actions do.
+ */
+export const ABYSSAL_XP_FACTOR = 40;
 
 /** Reserve capacity steps, [Hiring level, hours]; the Tips popup draws them as a table (build .112). */
 export const RESERVE_STEPS = [[95, 720], [65, 168], [35, 72], [5, 24]];
@@ -154,6 +160,11 @@ export function hiringXPForWork(tier, intervalMs, ratePercent = DEFAULT_XP_RATE)
   return perHour * (intervalMs / 3600000) * rate / 100;
 }
 
+/** Abyssal Hiring XP for one Folk action on an Abyssal-realm action, at the same rate setting. */
+export function hiringAbyssalXPForWork(tier, intervalMs, ratePercent = DEFAULT_XP_RATE) {
+  return hiringXPForWork(tier, intervalMs, ratePercent) * ABYSSAL_XP_FACTOR;
+}
+
 /**
  * XP toast bookkeeping. The engine shows "+N Hiring XP" only for whole XP and silently
  * drops anything under 1, and a 5% share of a tree is 0.5 XP. Each grant's whole part is
@@ -179,9 +190,14 @@ export function reserveRoom({ hours, perHour, reserve }) {
  * Data modifications that offer Hiring in the random level-cap increase picks of the
  * expansions' Ancient Relics cap tables (standard levels only; Hiring has no abyssal levels).
  */
-export function capIncreaseModifications({ hasAoD = false, hasTotH = false } = {}, skillID = 'worker_folks:Hiring') {
+export function capIncreaseModifications({ hasAoD = false, hasTotH = false, hasItA = false } = {}, skillID = 'worker_folks:Hiring') {
   const list = [];
   if (hasAoD) list.push({ id: 'melvorAoD:Pre99Dungeons', randomIncreases: { add: [{ skillID, increase: 15, maximum: 99 }] } });
   if (hasTotH) list.push({ id: 'melvorTotH:Post99Dungeons', randomIncreases: { add: [{ skillID, increase: 8, maximum: 120 }] } });
+  // Abyssal levels: among the Abyss depths' random picks as the base skills are, and to 60 with the final depth.
+  if (hasItA) {
+    list.push({ id: 'melvorItA:TheAbyss', randomIncreases: { add: [{ skillID, increase: 15, maximum: 60 }] } });
+    list.push({ id: 'melvorItA:FinalDepthSetAbyssal60', setIncreases: { add: [{ skillID, value: 60 }] } });
+  }
   return list.length === 0 ? undefined : { skillLevelCapIncreases: list };
 }

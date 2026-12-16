@@ -102,6 +102,16 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
         apId: AP_ID,
       });
     },
+    /** The currency work on an Abyssal-realm action is paid in now: AP with the option on (and Into the Abyss), else GP. */
+    abyssalCurrencyId() {
+      return wages.wageCurrencyId({
+        workRealmId: wages.ABYSSAL_REALM_ID,
+        apWages: section.get('abyssalWagesInAP') === true,
+        apExists: currency(AP_ID) !== undefined,
+        gpId: GP_ID,
+        apId: AP_ID,
+      });
+    },
     /** `skillId`: the skill it would work (the Worker picker's preview; a Guild Elder's chair there is wage relief). */
     hourlyWageOf(folk, skillId = folk.skillId) {
       return wages.hourlyWage(folk.tier, { multiplier: multiplier() * (hiring.wageFactor?.(folk) ?? 1), discount: hiring.wageDiscount?.(folk, skillId) ?? 0 });

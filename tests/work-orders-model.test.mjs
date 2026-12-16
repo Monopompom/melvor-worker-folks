@@ -117,10 +117,10 @@ test('deliver counts up to the quantity; orderFor finds the open order an item f
 
 test('rewards: a GP share of the wages, XP in levels worth, tokens and the Large extra; no GP with wages off', () => {
   const base = { size: 'Small', wages: 1000, gpRate: 1.75, extra: null };
-  assert.deepEqual(rewardFor(base, { xpToNext: 1000 }), { gp: 1750, xp: 100, tokens: 0, items: [], gems: 0 });
+  assert.deepEqual(rewardFor(base, { xpToNext: 1000 }), { gp: 1750, ap: 0, abyssal: false, xp: 100, tokens: 0, items: [], gems: 0 });
   assert.equal(rewardFor(base, { xpToNext: 1000, wagesOn: false }).gp, 0);
   assert.equal(rewardFor({ ...base, size: 'Medium' }, { xpToNext: 1000 }).tokens, 1);
-  assert.deepEqual(rewardFor({ ...base, size: 'Large', extra: { kind: 'tokens', qty: 2 } }, { xpToNext: 1000 }), { gp: 1750, xp: 400, tokens: 2, items: [], gems: 0 });
+  assert.deepEqual(rewardFor({ ...base, size: 'Large', extra: { kind: 'tokens', qty: 2 } }, { xpToNext: 1000 }), { gp: 1750, ap: 0, abyssal: false, xp: 400, tokens: 2, items: [], gems: 0 });
   assert.deepEqual(rewardFor({ ...base, size: 'Large', extra: { kind: 'item', itemId: 'Boot', qty: 40 } }, { xpToNext: 10 }).items, [{ itemId: 'Boot', qty: 40 }]);
   assert.equal(rewardFor({ ...base, size: 'Large', extra: { kind: 'gems', qty: 7 } }, { xpToNext: 10 }).gems, 7);
 });
@@ -147,11 +147,11 @@ test('normalizeBoard repairs a saved board and drops what cannot be read', () =>
   assert.deepEqual(normalizeBoard('x'), createBoard());
   const good = { id: 'a', skillId: 'wc', itemId: 'Oak', qty: 100, size: 'Medium', delivered: 150, gpRate: 9, wages: -3, aged: 'x', extra: { kind: 'tokens', qty: 1 } };
   const board = normalizeBoard({ ticks: REFRESH_TICKS * 3, orders: [good, good, { id: 'b' }, 5] });
-  assert.deepEqual(normalizeOrder({ ...good, paid: { gp: 500, xp: 1200 } }).paid, { gp: 500, xp: 1200 });
+  assert.deepEqual(normalizeOrder({ ...good, paid: { gp: 500, xp: 1200 } }).paid, { gp: 500, ap: 0, xp: 1200 });
   assert.equal(normalizeOrder({ ...good, paid: { gp: 'x' } }).paid, null);
   assert.equal(board.ticks, REFRESH_TICKS);
   assert.equal(board.orders.length, 1);
-  assert.deepEqual(board.orders[0], { id: 'a', skillId: 'wc', itemId: 'Oak', itemIds: ['Oak'], qty: 100, delivered: 100, size: 'Medium', gpRate: 3, wages: 0, state: 'done', aged: 0, extra: null, paid: null });
+  assert.deepEqual(board.orders[0], { id: 'a', skillId: 'wc', itemId: 'Oak', itemIds: ['Oak'], qty: 100, delivered: 100, size: 'Medium', gpRate: 3, wages: 0, apWages: 0, abyssal: false, state: 'done', aged: 0, extra: null, paid: null });
   // A board round-trips through JSON unchanged.
   const fresh = createBoard();
   fill(fresh, { candidates: CANDIDATES, level: 70, rng: seq(0.97, 0.5), makeId: ids() });
@@ -176,4 +176,27 @@ test('materials counted: orders use the chain per item; shrink keeps what came',
   assert.equal(m.shrink(near, 31), true);
   assert.equal(near.qty, 40);
   assert.equal(near.state, 'done');
+});
+
+test('abyssal recipes are their own pool: Melvor recipes of a higher level never push them out', () => {
+  const ab = (al, itemId) => ({ skillId: 'wc', itemId, level: al, intervalMs: 14000, perAction: 1, abyssal: true });
+  const melvor = [1, 15, 30, 45, 60, 75, 90].map((l) => wc(l, `Log${l}`));
+  const pool = candidatePool([...melvor, ab(1, 'Abyssia'), ab(5, 'Twisted')]);
+  assert.equal(pool.filter((c) => c.abyssal).length, 2);
+  assert.equal(pool.filter((c) => !c.abyssal).length, RECENT_RECIPES);
+});
+
+test('an abyssal order keeps its realm and AP wages through a save, and pays its share in AP', () => {
+  const o = rollOrder({ candidates: [{ ...wc(5, 'Twisted_Logs', 17000), abyssal: true }], level: 8, rng: seq(0), makeId: ids() });
+  assert.equal(o.abyssal, true);
+  assert.equal(o.apWages, 0);
+  const saved = normalizeOrder(JSON.parse(JSON.stringify({ ...o, wages: 100, apWages: 400, gpRate: 1.5 })));
+  assert.equal(saved.abyssal, true);
+  assert.equal(saved.apWages, 400);
+  const r = rewardFor(saved, { xpToNext: 1000000 });
+  assert.deepEqual([r.gp, r.ap, r.abyssal, r.xp], [150, 600, true, 100000]);
+  assert.equal(rewardFor(saved, { xpToNext: 1000000, wagesOn: false }).ap, 0);
+  // An order from an older save reads as a Melvor one.
+  const old = normalizeOrder({ id: 'x', skillId: 'wc', itemId: 'Oak_Logs', qty: 10, size: 'Small' });
+  assert.deepEqual([old.abyssal, old.apWages], [false, 0]);
 });

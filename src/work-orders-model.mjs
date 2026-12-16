@@ -4,6 +4,8 @@
 // wages its own work cost (rolled per order, ×0.5 to ×3), Hiring XP, and items: Medium a Hiring mastery token, Large
 // one pick from a pool (tokens, a diploma, junk or gems). Every 24 h of game time the board refreshes: delivered and
 // untouched orders go, an order in progress gets one more day. A delivered order's place stays empty until then.
+// Abyssal orders (16 Dec 2026): Abyssal-realm recipes join the board beside Melvor ones; such an order pays its share of
+// the wages in the currency they were paid in (AP with Abyssal Realm wages in AP), abyssal Hiring XP, and abyssal gems.
 // Pure: no game globals (tests/work-orders-model.test.mjs).
 
 export const BOARD_LEVEL = 8;
@@ -110,17 +112,18 @@ export function shrink(order, qty) {
 }
 
 /**
- * The candidates a board picks from: per skill, the RECENT_RECIPES highest-level ones. A candidate is
- * `{ skillId, itemId, itemIds, level, intervalMs, perAction }`; `itemIds` are every item that fills it (a potion's
- * four tiers, a cooked food and its perfect one).
+ * The candidates a board picks from: per skill and realm, the RECENT_RECIPES highest-level ones. A candidate is
+ * `{ skillId, itemId, itemIds, level, intervalMs, perAction, abyssal }`; `itemIds` are every item that fills it (a
+ * potion's four tiers, a cooked food and its perfect one); an `abyssal` one's `level` is its abyssal level.
  */
 export function candidatePool(candidates) {
   const bySkill = new Map();
   for (const c of candidates) {
     if (c === null || typeof c !== 'object' || typeof c.skillId !== 'string' || typeof c.itemId !== 'string') continue;
     if (!(c.intervalMs > 0)) continue;
-    if (!bySkill.has(c.skillId)) bySkill.set(c.skillId, []);
-    bySkill.get(c.skillId).push(c);
+    const key = `${c.skillId}${c.abyssal === true ? ' abyssal' : ''}`;
+    if (!bySkill.has(key)) bySkill.set(key, []);
+    bySkill.get(key).push(c);
   }
   const out = [];
   bySkill.forEach((list) => out.push(...[...list].sort((a, b) => (b.level ?? 0) - (a.level ?? 0)).slice(0, RECENT_RECIPES)));
@@ -167,6 +170,8 @@ export function rollOrder({ candidates, level, rng = Math.random, makeId, onBoar
     size,
     gpRate: rollGpRate(rng),
     wages: 0,
+    apWages: 0,
+    abyssal: c.abyssal === true,
     state: 'open',
     aged: 0,
     extra: size === 'Large' ? rollExtra({ rng, diplomaId, junkIds }) : null,
@@ -187,7 +192,7 @@ const normalizeExtra = (raw) => {
 
 /** What a delivered order paid out, kept so its card shows that and not today's XP. */
 const normalizePaid = (raw) => (isObject(raw) && Number.isFinite(raw.gp) && Number.isFinite(raw.xp)
-  ? { gp: Math.max(0, raw.gp), xp: Math.max(0, raw.xp) }
+  ? { gp: Math.max(0, raw.gp), ap: Number.isFinite(raw.ap) ? Math.max(0, raw.ap) : 0, xp: Math.max(0, raw.xp) }
   : null);
 
 export function normalizeOrder(raw) {
@@ -209,6 +214,8 @@ export function normalizeOrder(raw) {
     size,
     gpRate: Number.isFinite(gpRate) ? Math.min(GP_RATE.max, Math.max(GP_RATE.min, gpRate)) : GP_RATE.min,
     wages: Number.isFinite(raw.wages) && raw.wages > 0 ? raw.wages : 0,
+    apWages: Number.isFinite(raw.apWages) && raw.apWages > 0 ? raw.apWages : 0,
+    abyssal: raw.abyssal === true,
     state: raw.state === 'done' || delivered >= qty ? 'done' : 'open',
     aged: isCount(raw.aged) ? raw.aged : 0,
     extra: size === 'Large' ? normalizeExtra(raw.extra) : null,
@@ -284,13 +291,16 @@ export function deliver(order, qty) {
 }
 
 /**
- * What a delivered order pays. `xpToNext`: the Hiring XP from the level at delivery to the next. With wages off (No
- * sweat) there are no wages, so no GP (the user, 28 Oct 2026).
+ * What a delivered order pays. `xpToNext`: the Hiring XP from the level at delivery to the next (for an abyssal order
+ * the abyssal level's, and the XP is abyssal). With wages off (No sweat) there are no wages, so no GP (the user, 28 Oct
+ * 2026). `ap`: the same share of wages paid in Abyssal Pieces.
  */
 export function rewardFor(order, { xpToNext, wagesOn = true }) {
   const extra = order.extra ?? null;
   return {
     gp: wagesOn ? Math.floor(order.wages * order.gpRate) : 0,
+    ap: wagesOn ? Math.floor((order.apWages ?? 0) * order.gpRate) : 0,
+    abyssal: order.abyssal === true,
     xp: Math.max(1, Math.ceil(SIZE[order.size].xpLevels * Math.max(0, xpToNext))),
     tokens: SIZE[order.size].tokens + (extra?.kind === 'tokens' ? extra.qty : 0),
     items: extra?.kind === 'item' ? [{ itemId: extra.itemId, qty: extra.qty }] : [],

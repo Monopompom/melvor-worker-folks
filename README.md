@@ -65,7 +65,8 @@ plus a Mystic Pure Crystal Staff and 100 Imbued Elder Dragonhide with Atlas of D
 
 A Folk works a skill only once your own level in it is high enough for its tier: 10 for a
 Trainee, 30 for an Apprentice, 50 for a Journeyman, 70 for a Master and 90 for a Foreman
-(Alt. Magic uses your Magic level). From the Folk's mastery 50 the level of the tier below
+(Alt. Magic uses your Magic level). On an Abyssal Realm action your Abyssal Level in the
+skill counts instead: 5, 15, 30, 45 and 55. From the Folk's mastery 50 the level of the tier below
 is enough, and a Folk wearing the Union Charter (a Guild Heirloom) takes one tier more off. In the Worker box a Folk you don't qualify for is greyed out with the level it
 needs; one that already holds the skill waits, and its card and the Worker box say why. A
 Folk that stops qualifying while it works (after a promotion, say) stops, keeps its skill
@@ -397,13 +398,20 @@ wages at 100, a second free Shift Slot at 110 and 50% promotion fees at 120. Loc
 buttons show the level they need. In Ancient Relics the milestones above your level cap
 are marked "raise level cap", and Hiring can appear among the random cap increases.
 
+With Into the Abyss, Hiring also has **Abyssal Levels** 1 to 60, as the other skills do. An hour
+a Folk works on an Abyssal Realm action earns abyssal Hiring XP instead of Hiring XP, at 40
+times its tier's rate (a Foreman 24,000), and abyssal Work Orders pay abyssal Hiring XP. Like
+every skill's, Hiring's abyssal levels count under Into the Abyss in the Completion Log. In
+Ancient Relics they join the Abyss's random cap increases and reach 60 with the final depth.
+
 ## Work Orders
 
 From Hiring 8 the Hiring page has a **Work Orders** board: orders for items your Folks make.
 Only what a Folk's work puts in your bank counts, from the moment the order appears; what you
 make yourself doesn't, and selling or using the items later changes nothing. An order asks for
 about 2 (Small), 6 (Medium) or 16 (Large) hours of work on a recipe you have unlocked, picked
-from the newest recipes of the skills a Folk can work (none from the Abyssal realm for now).
+from the newest recipes of the skills a Folk can work, Abyssal Realm ones included (by your
+Abyssal Level; nothing that needs an abyssal gem).
 The hours count the whole chain from raw materials at base speed: gathering the logs, ore or
 fish, every step in between and the Folk's own. A gem vein, a superior gem or a meteorite counts
 at the game's own find rate, farm produce at one harvest per growth on the plots you own, and a
@@ -414,9 +422,11 @@ A delivered order pays at once:
 
 - **GP**: a share of the wages its own work cost you, rolled per order from ×0.5 to ×3 and
   shown on its card. A failed action's wage counts toward the order the Folk is filling. With
-  wages off (No sweat) orders pay no GP.
+  wages off (No sweat) orders pay no GP. Wages paid in Abyssal Pieces (the Abyssal Realm
+  wages option) are paid back the same way in AP.
 - **Hiring XP**: a tenth of a level's worth (Small), a fifth (Medium) or two fifths (Large), at
-  your Hiring level when it's delivered.
+  your Hiring level when it's delivered. An abyssal order pays abyssal Hiring XP, by your
+  Hiring Abyssal Level, and its gems are abyssal ones.
 - **Items**: a Medium order adds a Hiring mastery token. A Large one adds one extra shown on
   its card: 1–2 tokens, a diploma (an item your highest Licence's promotion asks for), a stack
   of fishing junk or a handful of random gems.

@@ -98,8 +98,14 @@ export function install(ctx, { getHiring, rules, log }) {
     // wages), so the skill a Folk works makes no difference. The engine's "+N XP" toast drops fractions, so they
     // are carried and shown once whole.
     let toastCarry = 0;
-    hiring.events.on('folkActionDone', ({ folk, intervalMs }) => {
+    hiring.events.on('folkActionDone', ({ folk, skill, intervalMs }) => {
       if (folk === undefined) return;
+      // An Abyssal-realm action earns abyssal Hiring XP only, as a base skill's abyssal actions do (Into the Abyss).
+      if (hiring.hasAbyssalLevels && hiring.isAbyssalWork(skill)) {
+        const axp = rules.hiringAbyssalXPForWork(folk.tier, intervalMs, xpRate());
+        if (axp > 0) hiring.addAbyssalXP(axp);
+        return;
+      }
       const xp = rules.hiringXPForWork(folk.tier, intervalMs, xpRate());
       if (!(xp > 0)) return;
       hiring.addXP(xp);
