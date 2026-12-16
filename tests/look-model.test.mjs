@@ -129,6 +129,16 @@ test('a trip counts when the Folk comes home on another hex', () => {
   assert.deepEqual(c, { trips: 1 }, 'sent off alone');
 });
 
+test('coming home through a portal is a trip: the same numbers on another map are another hex', () => {
+  let c = model.noteTravel(undefined, 'idle', 'with', { q: 3, r: 1, m: 'abyss' });
+  assert.deepEqual(c, { from: { q: 3, r: 1, m: 'abyss' } });
+  c = model.noteTravel(c, 'with', 'idle', { q: 3, r: 1 });
+  assert.deepEqual(c, { trips: 1 });
+  c = model.noteTravel(c, 'idle', 'with', { q: 3, r: 1, m: 'abyss' });
+  c = model.noteTravel(c, 'with', 'idle', { q: 3, r: 1, m: 'abyss' });
+  assert.deepEqual(c, { trips: 1 }, 'on and off on one Abyss hex');
+});
+
 test('sameLook compares what shows', () => {
   const a = { skin: 1, hair: 2, hairColor: 3, beard: 0, extra: 0, color: -1, colorAt: 'band' };
   assert.equal(model.sameLook(a, { ...a, colorAt: 'scarf' }), true, 'no colour: where it goes is moot');

@@ -202,10 +202,21 @@ function normalizeLoadoutShape(raw) {
   return out;
 }
 
-/** A plain hex { q, r } with integer coordinates, or null. Never a game object. */
+/** The maps a place may name besides the world map (v17, Voyage's Abyss): any other `m` is dropped. */
+export const PLACE_MAPS = Object.freeze(['abyss']);
+
+/**
+ * A plain hex { q, r } with integer coordinates, or null. Never a game object. `m` names another map (v17: 'abyss')
+ * and is left out on the world map, so a place saved before v17 reads as a world place.
+ */
 export function normalizePlace(raw) {
   if (raw === null || typeof raw !== 'object' || !Number.isInteger(raw.q) || !Number.isInteger(raw.r)) return null;
-  return { q: raw.q, r: raw.r };
+  return PLACE_MAPS.includes(raw.m) ? { q: raw.q, r: raw.r, m: raw.m } : { q: raw.q, r: raw.r };
+}
+
+/** Two places are the same hex on the same map (v17). Never true for a missing place. */
+export function samePlace(a, b) {
+  return (a ?? null) !== null && (b ?? null) !== null && a.q === b.q && a.r === b.r && (a.m ?? null) === (b.m ?? null);
 }
 
 /** A clean trait state from whatever the save holds: unknown ids stay (a mod that adds them may load later). */

@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-15.362';
+export const BUILD = '2026-12-16.366';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -199,6 +199,8 @@ export async function setup(ctx) {
     pkg.skills.add(Hiring);
   }).add();
   await ctx.gameData.addPackage('data/hiring.json');
+  // Dev builds only: abyssal Hiring levels and a three-node test tree, to see how the game treats them on a mod skill.
+  if (dev !== null) await dev.addAbyssTest(ctx, log);
   // 3b. The API other mods read as mod.api.worker_folks (Voyage, phase 6): Folks, places, events, guards.
   // The backup's calls (v8) reach its module through `backupApi`, set in step 12.
   let backupApi;

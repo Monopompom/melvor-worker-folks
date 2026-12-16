@@ -78,6 +78,20 @@ test('api: version, read-only views, places and travel with a folkMoved event', 
   assert.equal(moves[1].fromTravel, 'idle');
   assert.deepEqual(moves[2].from, { q: 14, r: 16 });
   assert.ok(Object.isFrozen(moves[0].folk), 'listeners get views, not records');
+
+  // v17: a place on Voyage's Abyss keeps its map; the same numbers on the world map are another place.
+  assert.equal(api.setPlace(folk.id, { q: 14, r: 16, m: 'abyss' }), true);
+  assert.deepEqual(api.placeOf(folk.id), { q: 14, r: 16, m: 'abyss' });
+  assert.deepEqual(api.folkById(folk.id).place, { q: 14, r: 16, m: 'abyss' });
+  const before = moves.length;
+  assert.equal(api.setPlace(folk.id, { q: 14, r: 16, m: 'abyss' }), true);
+  assert.equal(moves.length, before, 'same hex on the same map: no event');
+  assert.equal(api.setPlace(folk.id, { q: 14, r: 16 }), true);
+  assert.equal(moves.length, before + 1, 'back to the world map is a move');
+  assert.deepEqual(moves.at(-1).from, { q: 14, r: 16, m: 'abyss' });
+  assert.deepEqual(api.placeOf(folk.id), { q: 14, r: 16 });
+  assert.equal(api.setPlace(folk.id, { q: 0, r: 0, m: 'moon' }), true);
+  assert.deepEqual(api.placeOf(folk.id), { q: 0, r: 0 }, 'an unknown map is dropped');
 });
 
 test('api: a move rebuilds only the moved Folk\'s table and is no crew change', () => {
@@ -541,10 +555,10 @@ test('api v10: mastery in the view, qualifies, and the haul calls go to the room
   assert.deepEqual(calls.at(-1), ['refresh', undefined], 'removing the hook asks every Folk again');
 });
 
-test('api v16: version is still a plain property, now 16', () => {
+test('api v17: version is still a plain property, now 17', () => {
   const { hiring } = makeHiring();
   const api = createApi({ getHiring: () => hiring, model });
-  assert.equal(API_VERSION, 16);
+  assert.equal(API_VERSION, 17);
   assert.equal(typeof api.version, 'number');
   assert.ok(api.version >= 12, 'what released Voyage reads');
 });

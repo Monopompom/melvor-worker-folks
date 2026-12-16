@@ -1,6 +1,43 @@
 // Developer console commands (window.workerFolksDev). Lets later slices be
 // tested before the shop exists. Ticket 14 decides whether to gate this.
 
+/**
+ * Dev builds only (15 Dec 2026): gives Hiring abyssal levels and a small test tree, to see what the game does with
+ * them on a mod skill (header, total level, completion log, level caps, points on level-up). Data only: the save
+ * already holds abyssal XP and trees for every skill, and a tree that later disappears loads as a dummy.
+ */
+export async function addAbyssTest(ctx, log) {
+  try {
+    await addAbyssTestData(ctx, log);
+  } catch (e) {
+    globalThis.workerFolksAbyssError = String(e?.stack ?? e);
+    console.error('[Worker Folks] abyss test failed', e);
+  }
+}
+
+async function addAbyssTestData(ctx, log) {
+  const node = (id, points, value, parents) => ({ id, name: id, costs: { points }, ...(parents ? { parents } : {}),
+    modifiers: { 'worker_folks:folkWageDiscount': value } });
+  await ctx.gameData.addPackage({
+    $schema: 'https://melvoridle.com/assets/schema/gameData.json',
+    namespace: 'worker_folks',
+    data: { skillData: [{ skillID: 'worker_folks:Hiring', data: { hasAbyssalLevels: true, skillTrees: [{
+      id: 'GuildTest', name: 'Guild (test)', media: 'assets/icon.webp',
+      nodes: [node('T1', 1, 1), node('T2', 2, 2, ['worker_folks:T1']), node('T3', 1, 1, ['worker_folks:T1'])],
+    }] } }] },
+  });
+  const hiring = game.skills.getObjectByID('worker_folks:Hiring');
+  // The game's own button opens only the tree with id melvorItA:Abyssal; Hiring opens its own.
+  hiring.openSkillTreeModal = function openTestTree() {
+    const tree = this.skillTrees.getObjectByID('worker_folks:GuildTest');
+    if (tree === undefined) return;
+    $('#modal-skill-tree').modal('show');
+    skillTreeMenu.updateMenu(this);
+    skillTreeMenu.setSkillTree(tree, this.game);
+  };
+  log('abyss test: Hiring has abyssal levels and the tree worker_folks:GuildTest (T1, T2, T3)');
+}
+
 export function install({ hiring, log, tiers, masteryIndex }) {
   /**
    * Which Folk a command means: its row in workerFolksDev.list() (0, 1, …), its id, or its name (any case). Returns
@@ -375,6 +412,20 @@ export function install({ hiring, log, tiers, masteryIndex }) {
     },
     tiers: tiers.slice(),
     /** poolIndex(false): mastery pool bars found by the game's whole-page search again (timing); true: the index. */
+    /** abyssXP(xp): abyssal Hiring XP (dev builds give Hiring abyssal levels); returns level, cap, tree points. */
+    abyssXP(xp = 0) {
+      if (xp !== 0) hiring.addAbyssalXP(xp);
+      return api.abyss();
+    },
+    /** abyss(): what the game holds for abyssal Hiring and its test tree. */
+    abyss() {
+      const tree = hiring.skillTrees.getObjectByID('worker_folks:GuildTest');
+      return { has: hiring.hasAbyssalLevels, shown: hiring.shouldShowAbyssalLevels, level: hiring.abyssalLevel,
+        xp: hiring.abyssalXP, cap: hiring.currentAbyssalLevelCap, capSet: hiring.abyssalLevelCapSet,
+        realm: hiring.currentRealm?.id, points: tree?.points, spent: tree?.getTotalPointsSpent(),
+        unlocked: tree?.unlockedNodes.map((n) => n.localID), completion: hiring.levelCompletionBreakdown,
+        abyssalCompletion: hiring.abyssalLevelCompletionBreakdown };
+    },
     poolIndex(on = true) {
       return masteryIndex?.setPools(on) ?? null;
     },

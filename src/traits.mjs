@@ -38,7 +38,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     const e = outside(trait)?.effects;
     if (typeof e !== 'function') return e;
     try {
-      const place = folk.place === null || folk.place === undefined ? null : Object.freeze({ q: folk.place.q, r: folk.place.r });
+      const place = folk.place === null || folk.place === undefined ? null : Object.freeze(folk.place.m === undefined ? { q: folk.place.q, r: folk.place.r } : { q: folk.place.q, r: folk.place.r, m: folk.place.m });
       return e(Object.freeze({ id: folk.id, skillId, place }));
     } catch (err) { log('trait effects failed', err); return undefined; }
   };

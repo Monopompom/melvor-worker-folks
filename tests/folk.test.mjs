@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { NICK_MAX, cleanNick, createFolk, nickProblem, normalizeFolk, migrateRoot, parseRoot, serializeRoot, normalizeLost, SAVE_VERSION, TIERS } from '../src/folk.mjs';
+import { NICK_MAX, cleanNick, createFolk, nickProblem, normalizeFolk, migrateRoot, parseRoot, serializeRoot, normalizeLost, samePlace, SAVE_VERSION, TIERS } from '../src/folk.mjs';
 
 test('createFolk fills defaults and rejects bad input', () => {
   const f = createFolk({ id: 'a', slot: 0, tier: 'Newbie', name: 'Ada' });
@@ -157,6 +157,20 @@ test('place and travel: only plain integer hexes and known states survive', () =
   assert.equal(normalizeFolk({ ...base, travel: 'flying' }).travel, 'idle');
   assert.equal(normalizeFolk({ ...base, travel: 'walking' }).travel, 'walking');
   assert.equal(normalizeFolk({ ...base, travel: 'with' }).travel, 'with');
+});
+
+test('a place keeps its map: the Abyss survives a save, an unknown map reads as the world', () => {
+  const base = { id: 'a', slot: 0, tier: 'Newbie', name: 'A' };
+  assert.deepEqual(normalizeFolk({ ...base, place: { q: 2, r: -1, m: 'abyss' } }).place, { q: 2, r: -1, m: 'abyss' });
+  for (const m of ['world', 'Abyss', 1, null, undefined]) assert.deepEqual(normalizeFolk({ ...base, place: { q: 2, r: -1, m } }).place, { q: 2, r: -1 });
+  const folk = createFolk({ id: 'b', slot: 0, tier: 'Newbie', name: 'B' });
+  folk.place = { q: 4, r: 4, m: 'abyss' };
+  const back = parseRoot(serializeRoot([folk]));
+  assert.deepEqual(back.root.folks[0].place, { q: 4, r: 4, m: 'abyss' });
+  assert.equal(samePlace({ q: 1, r: 1 }, { q: 1, r: 1 }), true);
+  assert.equal(samePlace({ q: 1, r: 1 }, { q: 1, r: 1, m: 'abyss' }), false, 'the same numbers on two maps');
+  assert.equal(samePlace({ q: 1, r: 1, m: 'abyss' }, { q: 1, r: 1, m: 'abyss' }), true);
+  assert.equal(samePlace(null, null), false);
 });
 
 test('a room rides in the save and reads back as it was', () => {

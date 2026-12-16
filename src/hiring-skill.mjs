@@ -143,6 +143,15 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
 
     // ---- presentation --------------------------------------------------------
 
+    /**
+     * Never greyed in the sidebar: the game fades a skill with no mastery actions in the realm you have picked, and
+     * Hiring's slots are all Melvor ones, but Folks work and are paid in every realm (16 Dec 2026, the Abyssal realm
+     * without Voyage).
+     */
+    shouldShowSkillInSidebar() {
+      return true;
+    }
+
     roleName(tier) {
       return getLangString(`MOD_WF_ROLE_${tier}`);
     }

@@ -3,7 +3,7 @@
 // Pure: the Hiring skill and the Folk model are injected (mod modules cannot import their siblings).
 
 /** Bumped when something here changes in a way a caller must know about. Voyage refuses an older one. */
-export const API_VERSION = 16;
+export const API_VERSION = 17;
 /** The least of the hire price an outside hire pays (v7): a bargain, never a free Folk. */
 export const HIRE_SHARE_MIN = 0.25;
 /** canAssign's answer when nothing stands in the way. */
@@ -26,7 +26,9 @@ const levelRules = (l) => (l === undefined ? {} : {
   firingSeverance: Object.freeze((l.severance ?? []).map((step) => Object.freeze([...step]))),
   qualificationLowering: l.qualificationLowering,
 });
-const placeCopy = (place) => (place === null || place === undefined ? null : Object.freeze({ q: place.q, r: place.r }));
+/** A place as other mods see it: { q, r }, plus `m` on another map than the world's (v17, 'abyss'). */
+const placeCopy = (place) => (place === null || place === undefined ? null
+  : Object.freeze(place.m === undefined ? { q: place.q, r: place.r } : { q: place.q, r: place.r, m: place.m }));
 
 /**
  * A read-only view of a Folk. `hp` null means full health; `maxHp` (v3) is undefined where health isn't known;
@@ -142,7 +144,7 @@ export function elderView(elder, { chair = false, portrait } = {}) {
  * absence.
  */
 export function createApi({ getHiring, model, pricing, rules, getBackup, version = API_VERSION }) {
-  const { normalizePlace, TRAVEL } = model;
+  const { normalizePlace, samePlace, TRAVEL } = model;
   const hiring = () => getHiring();
   const view = (folk) => folkView(folk, hiring().statusOf(folk), hiring().health?.maxHpOf(folk), () => hiring().portraitOf?.(folk) ?? hiring().portrait?.(folk.tier), hiring().masteryLevelOf?.(folk));
   /** An event payload's view: the same fields, the costly ones found when read (see lazyFolkView). */
@@ -214,13 +216,16 @@ export function createApi({ getHiring, model, pricing, rules, getBackup, version
       return folk === undefined ? undefined : view(folk);
     },
     placeOf: (id) => placeCopy(record(id)?.place),
-    /** Puts a Folk on a hex { q, r } (null: no place). False for an unknown Folk or a hex that is not plain integers. */
+    /**
+     * Puts a Folk on a hex { q, r } (null: no place). Since v17 a hex may carry `m: 'abyss'` (Voyage's Abyss map); no `m`
+     * is the world map, and any other `m` is dropped. False for an unknown Folk or a hex that is not plain integers.
+     */
     setPlace: (id, hex) => {
       const folk = record(id);
       if (folk === undefined) return false;
       const place = hex === null ? null : normalizePlace(hex);
       if (hex !== null && place === null) return false;
-      const same = place === null ? folk.place === null : folk.place !== null && folk.place.q === place.q && folk.place.r === place.r;
+      const same = place === null ? folk.place === null : samePlace(folk.place, place);
       if (same) return true;
       const from = { place: folk.place, travel: folk.travel };
       folk.place = place;

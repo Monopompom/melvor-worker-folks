@@ -76,7 +76,9 @@ export function isCloseCall(before, after, max) {
   return before >= line && after < line;
 }
 
-const samePlace = (a, b) => (a ?? null) !== null && (b ?? null) !== null && a.q === b.q && a.r === b.r;
+/** The same hex on the same map (no `m` is the world map; Voyage's Abyss is 'abyss'). */
+const samePlace = (a, b) => (a ?? null) !== null && (b ?? null) !== null && a.q === b.q && a.r === b.r
+  && (a.m ?? null) === (b.m ?? null);
 
 /**
  * The counts after a change of travel. Going with the player keeps where the trip began; coming home somewhere else
@@ -86,7 +88,7 @@ export function noteTravel(counts, fromTravel, travel, place) {
   if (fromTravel === travel) return counts;
   if (travel === 'with') {
     const { from: _old, ...rest } = counts ?? {};
-    return place === null || place === undefined ? rest : { ...rest, from: { q: place.q, r: place.r } };
+    return place === null || place === undefined ? rest : { ...rest, from: place.m === undefined ? { q: place.q, r: place.r } : { q: place.q, r: place.r, m: place.m } };
   }
   if (fromTravel !== 'with') return counts;
   const { from, ...rest } = counts ?? {};
