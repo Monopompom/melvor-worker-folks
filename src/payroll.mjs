@@ -6,7 +6,7 @@ const AP_ID = 'melvorItA:AbyssalPieces';
 /** The game's tick: cooldowns count in these. */
 const TICK_MS = 50;
 
-export function install(ctx, { getHiring, wages, pricing, milestones, resume, log }) {
+export function install(ctx, { getHiring, numbers, wages, pricing, milestones, resume, log }) {
   const { selectionOf, startAgain, toSaved, fromSaved } = resume;
   let hiring;
   const section = ctx.settings.section('Wages');
@@ -415,7 +415,7 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
     if (d === null) return;
     game.notifications.createInfoNotification(
       'worker_folks:debt',
-      templateLangString(d.loyal ? 'MOD_WF_DEBT_NOTIFICATION_LOYAL' : 'MOD_WF_DEBT_NOTIFICATION', { name: folk.name, skill: hiring.skillName(skill), amount: d.amount, minutes: d.minutes }),
+      templateLangString(d.loyal ? 'MOD_WF_DEBT_NOTIFICATION_LOYAL' : 'MOD_WF_DEBT_NOTIFICATION', { name: folk.name, skill: hiring.skillName(skill), amount: d.short, minutes: d.minutes }),
       hiring.portraitOf(folk),
     );
   };
@@ -438,7 +438,7 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
     const cur = currency(id);
     game.notifications.createInfoNotification(
       'worker_folks:reserve-low',
-      templateLangString('MOD_WF_RESERVE_LOW', { hours: formatFixed(Math.floor(hours * 10) / 10, 1), amount: numberWithCommas(reserve), currency: cur?.name ?? id }),
+      templateLangString('MOD_WF_RESERVE_LOW', { hours: formatFixed(Math.floor(hours * 10) / 10, 1), amount: numbers?.shortNumber(reserve) ?? numberWithCommas(reserve), currency: cur?.name ?? id }),
       hiring.getMediaURL('assets/payroll_reserve.webp'),
     );
   };

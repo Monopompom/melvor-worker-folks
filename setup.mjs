@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-17.389';
+export const BUILD = '2026-12-17.390';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -362,6 +362,7 @@ export async function setup(ctx) {
   // 5c. Wages, Payroll Reserve, strikes, cooldowns (settings registered here).
   payroll.install(ctx, {
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
+    numbers,
     wages,
     pricing,
     milestones,

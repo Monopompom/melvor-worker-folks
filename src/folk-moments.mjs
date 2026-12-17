@@ -38,7 +38,7 @@ export function install(ctx, { getHiring, bulk, numbers, rand = Math.random, log
   const costOf = (folk) => Math.max(1, Math.round(PAY_HOURS * (hiring.payroll?.hourlyWageOf(folk) ?? 0)));
   const needsGp = (folk) => {
     const cost = costOf(folk);
-    return gp()?.canAfford(cost) === true ? '' : templateLangString('MOD_WF_MOMENT_NEEDS_GP', { cost: numberWithCommas(cost) });
+    return gp()?.canAfford(cost) === true ? '' : templateLangString('MOD_WF_MOMENT_NEEDS_GP', { cost: numbers?.shortNumber(cost) ?? numberWithCommas(cost) });
   };
   const pay = (folk) => {
     const cost = costOf(folk);

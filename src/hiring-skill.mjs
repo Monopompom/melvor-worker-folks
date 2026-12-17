@@ -703,7 +703,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
           const plan = payroll.planDeposit(id, amount);
           const cur = this.game.currencies.getObjectByID(id);
           const name = cur?.name ?? id;
-          const n = (v) => numberWithCommas(Math.floor(v));
+          const n = (v) => numbers.shortNumber(Math.floor(v));
           const error = (key, args) => { this.game.notifications.createErrorNotification('worker_folks:reserve', templateLangString(key, { currency: name, ...args })); return false; };
           if (plan.outcome === 'empty') return error('MOD_WF_RESERVE_NO_AMOUNT', {});
           if (plan.outcome === 'full') return error('MOD_WF_RESERVE_FULL', { capacity: n(payroll.capacityOf(id)) });

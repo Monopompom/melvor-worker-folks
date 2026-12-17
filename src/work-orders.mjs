@@ -366,9 +366,9 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     if (board === null || !model.rerollUnlocked(level())) return;
     const short = game.gp.amount < model.REROLL_COST;
     const none = !model.canReroll(board);
-    const fee = `<img class="skill-icon-xs mr-1" src="${game.gp.media}" alt="GP"><span class="font-w600 ${short ? 'text-danger' : 'text-warning'}">${full(model.REROLL_COST)}</span>`;
+    const fee = `<img class="skill-icon-xs mr-1" src="${game.gp.media}" alt="GP"><span class="font-w600 ${short ? 'text-danger' : 'text-warning'}">${n(model.REROLL_COST)}</span>`;
     const band = `<div class="wf-band text-left mt-2"><span class="${short ? 'text-danger' : 'text-success'}">${short ? '✗' : '✓'}</span> ${templateLangString('MOD_WF_ORDERS_REROLL_COST', { cost: fee })}</div>`;
-    const why = none ? getLangString('MOD_WF_ORDERS_REROLL_NONE') : short ? templateLangString('MOD_WF_ORDERS_REROLL_SHORT', { cost: full(model.REROLL_COST) }) : '';
+    const why = none ? getLangString('MOD_WF_ORDERS_REROLL_NONE') : short ? templateLangString('MOD_WF_ORDERS_REROLL_SHORT', { cost: n(model.REROLL_COST) }) : '';
     const cls = { popup: 'wf-ui wf-pic', confirmButton: 'btn btn-warning m-1' };
     SwalLocale.fire({
       didRender: popupDidRender,
@@ -388,7 +388,7 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
       if (!result.isConfirmed || board === null) return;
       // Asked again: the GP or the board may have changed while the popup was open.
       if (game.gp.amount < model.REROLL_COST || !model.canReroll(board)) {
-        game.notifications.createErrorNotification('worker_folks:order', !model.canReroll(board) ? getLangString('MOD_WF_ORDERS_REROLL_NONE') : templateLangString('MOD_WF_ORDERS_REROLL_SHORT', { cost: full(model.REROLL_COST) }));
+        game.notifications.createErrorNotification('worker_folks:order', !model.canReroll(board) ? getLangString('MOD_WF_ORDERS_REROLL_NONE') : templateLangString('MOD_WF_ORDERS_REROLL_SHORT', { cost: n(model.REROLL_COST) }));
         return;
       }
       game.gp.remove(model.REROLL_COST);
@@ -422,7 +422,7 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     rerollButton = el('button', 'btn btn-sm btn-outline-warning d-none', getLangString('MOD_WF_ORDERS_REROLL'));
     rerollButton.type = 'button';
     rerollButton.addEventListener('click', openReroll);
-    tips?.set(rerollButton, templateLangString('MOD_WF_ORDERS_REROLL_TIP', { cost: full(model.REROLL_COST) }));
+    tips?.set(rerollButton, templateLangString('MOD_WF_ORDERS_REROLL_TIP', { cost: n(model.REROLL_COST) }));
     right.append(clock, rerollButton);
     head.append(right);
     grid = el('div', 'wf-orders-grid');
