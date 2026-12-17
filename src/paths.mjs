@@ -154,11 +154,17 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     return span;
   };
 
+  /** Change path's share of the next hire price, as the fee row says it: 25, or less with the guild tree's discount. */
+  const changePercent = () => {
+    const off = Math.min(100, Math.max(0, hiring.playerModifier?.('folkPathChangeDiscount') ?? 0));
+    const pct = Math.round(model.CHANGE_PRICE_RATE * (100 - off) * 10) / 10;
+    return Number.isInteger(pct) ? `${pct}` : formatFixed(pct, 1);
+  };
   /** What a change costs this Folk now: { free, diploma, haveDiploma, cost, canPay }. */
   const priceOf = (folk) => {
     const free = model.needsPick(folk);
     const diploma = hiring.diplomaItem(folk.tier);
-    const cost = model.changeCost(hiring.payroll?.nextHirePrice(folk.tier) ?? 0);
+    const cost = model.changeCost(hiring.payroll?.nextHirePrice(folk.tier) ?? 0, hiring.playerModifier?.('folkPathChangeDiscount') ?? 0);
     return {
       free,
       diploma,
@@ -240,7 +246,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       } else {
         const band = el('div', 'wf-band text-left mt-2 wf-path-cost');
         const diplomaRow = reqRow(price.haveDiploma, textAround('MOD_WF_PROMO_DIPLOMA', { item: '\u0001' }, itemNode(price.diploma)));
-        const gpRow = reqRow(price.canPay, textAround('MOD_WF_PROMO_COST', { cost: '\u0001', percent: `${Math.round(model.CHANGE_PRICE_RATE * 100)}` }, gpNode(price.cost, !price.canPay)), true);
+        const gpRow = reqRow(price.canPay, textAround('MOD_WF_PROMO_COST', { cost: '\u0001', percent: changePercent() }, gpNode(price.cost, !price.canPay)), true);
         band.append(diplomaRow, gpRow);
         root.append(band);
         tips?.set(diplomaRow, price.diploma === undefined ? '' : [{ parts: [{ text: getLangString('MOD_WF_PATH_TIP_DIPLOMA') }, { item: price.diploma }] }]);

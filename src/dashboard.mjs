@@ -197,6 +197,12 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
       // A tip may quote a setting (the strike tip: severance and apology as they are set now).
       band(getLangString(`MOD_WF_TIP_${t}_HEAD`), ...paragraphs(templateLangString(`MOD_WF_TIP_${t}`, hiring?.tuning?.tipVars?.() ?? {})), ...(t === 12 ? [capacityTable()] : []));
     }
+    // The guild tree, with Into the Abyss only: where its points come from, the keystones, the re-plan's price now.
+    const tree = hiring?.guildTree;
+    if (tree?.tree !== undefined) {
+      const { nowText, nextText } = tree.prices();
+      band(getLangString('MOD_WF_TIP_TREE_HEAD'), ...paragraphs(templateLangString('MOD_WF_TIP_TREE', { cost: nowText, next: nextText })));
+    }
     const cls = { popup: 'wf-ui', confirmButton: 'btn btn-success m-1' };
     SwalLocale.fire({
       didRender: popupDidRender,

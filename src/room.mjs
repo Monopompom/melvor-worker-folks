@@ -66,7 +66,8 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
   const devAccess = new Map();
 
   /** The room's size: its tier and bag, times what its job scales it by (a carrier's load). */
-  const capOf = (folk) => model.capacityMs(folk.tier, model.bagHours(folk.tier, folk.loadout?.[CAPE_SLOT]?.id)) * (hiring?.jobs?.roomScale(folk) ?? 1);
+  const capOf = (folk) => model.capacityMs(folk.tier, model.bagHours(folk.tier, folk.loadout?.[CAPE_SLOT]?.id)) * (hiring?.jobs?.roomScale(folk) ?? 1)
+    * (1 + Math.max(0, hiring?.playerModifier?.('folkRoomSize') ?? 0) / 100);
   /** On a job whose room is a load: its stock is what it carries for others, never spare. */
   const isCarrier = (folk) => folk !== undefined && hiring?.jobs?.isCarrier(folk) === true;
   /** The work an action is worth: the timer that just ran (any skill has one, mod skills too), at least a tick. */

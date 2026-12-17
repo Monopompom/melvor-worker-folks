@@ -1,7 +1,7 @@
 // Folk record model, validation and save-root migrations. Pure: no game globals.
 
 export const TIERS = ['Newbie', 'Junior', 'Middle', 'Senior', 'Expert'];
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 /** A Master's or Foreman's path (v12, round 6): the same list as src/paths-model.mjs PATH_IDS. */
 export const PATH_IDS = ['Hustler', 'Steady', 'Scholar'];
 /** The most steps a Folk's recipe queue holds (v11, round 5). */
@@ -127,6 +127,8 @@ export function createFolk({ id, slot, tier, name, hiredAt = 0, paid = null }) {
     overtime: false,
     strikes: 0,
     restartWhenReady: false,
+    /** Stopped by the guild tree's Union contract (v14): its cooldown waits while anyone is on strike. */
+    unionHold: false,
     /** What to start on again after a strike, as plain ids (src/resume.mjs toSaved); null = a plain start. */
     restartPick: null,
     /** null = full health (max HP depends on the tier). */
@@ -268,6 +270,7 @@ export function normalizeFolk(raw) {
   folk.overtime = raw.overtime === true;
   folk.strikes = Number.isInteger(raw.strikes) && raw.strikes >= 0 ? raw.strikes : 0;
   folk.restartWhenReady = raw.restartWhenReady === true;
+  folk.unionHold = raw.unionHold === true && folk.cooldownTicks > 0;
   folk.restartPick = folk.onStrike || folk.restartWhenReady ? savedPick(raw.restartPick) : null;
   folk.hp = typeof raw.hp === 'number' && Number.isFinite(raw.hp) && raw.hp >= 0 ? Math.floor(raw.hp) : null;
   folk.place = normalizePlace(raw.place);
@@ -413,8 +416,20 @@ export function normalizePlans(raw) {
 export function createEmptyRoot() {
   return {
     v: SAVE_VERSION, folks: [], reserve: createEmptyReserve(), frozen: {}, board: null, lost: {}, commissions: null, depots: {},
-    moments: normalizeMomentClock(null), plans: [], cairns: {}, elders: [], elderSkills: {},
+    moments: normalizeMomentClock(null), plans: [], cairns: {}, elders: [], elderSkills: {}, tree: normalizeTree(null),
   };
+}
+
+/**
+ * The guild tree's own part of the save (v14): how often it was re-planned (its price doubles each time) and the
+ * nodes bought, a copy of the game's own tree save that backups carry. Node ids are kept as saved: the tree checks
+ * them when it applies them.
+ */
+export function normalizeTree(raw) {
+  const ok = raw !== null && typeof raw === 'object' && !Array.isArray(raw);
+  const replans = ok && Number.isInteger(raw.replans) && raw.replans >= 0 ? Math.min(raw.replans, 60) : 0;
+  const nodes = ok && Array.isArray(raw.nodes) ? [...new Set(raw.nodes.filter((id) => typeof id === 'string' && id !== ''))].slice(0, 64) : [];
+  return { replans, nodes };
 }
 
 /**
@@ -518,6 +533,13 @@ export const MIGRATIONS = {
     elders: [],
     elderSkills: {},
   }),
+  // v14: the guild tree (Into the Abyss): never re-planned, no copy of its nodes yet; no Folk held by a Union contract.
+  13: (root) => ({
+    ...root,
+    v: 14,
+    folks: (Array.isArray(root.folks) ? root.folks : []).map((f) => ({ ...f, unionHold: false })),
+    tree: { replans: 0, nodes: [] },
+  }),
 };
 
 /**
@@ -594,9 +616,10 @@ export function parseRoot(input) {
   const elders = Array.isArray(migrated.root.elders) ? migrated.root.elders : [];
   const seats = migrated.root.elderSkills;
   const elderSkills = seats !== null && typeof seats === 'object' && !Array.isArray(seats) ? seats : {};
-  return { root: { v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills }, applied: migrated.applied, dropped, corrupt: false };
+  const tree = normalizeTree(migrated.root.tree);
+  return { root: { v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills, tree }, applied: migrated.applied, dropped, corrupt: false };
 }
 
-export function serializeRoot(folks, reserve = {}, frozen = {}, board = null, lost = {}, commissions = null, depots = {}, moments = normalizeMomentClock(null), plans = [], cairns = {}, elders = [], elderSkills = {}) {
-  return JSON.stringify({ v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills });
+export function serializeRoot(folks, reserve = {}, frozen = {}, board = null, lost = {}, commissions = null, depots = {}, moments = normalizeMomentClock(null), plans = [], cairns = {}, elders = [], elderSkills = {}, tree = normalizeTree(null)) {
+  return JSON.stringify({ v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills, tree });
 }

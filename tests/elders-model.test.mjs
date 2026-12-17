@@ -148,3 +148,20 @@ test('loading empties a chair or teacher naming no Elder of the skill, drops a l
   assert.equal(restored[FISH].chairAt, 9999);
   assert.equal(E.chairWaitMs(restored, FISH, 9999), 24 * HOUR);
 });
+
+test('the guild tree\'s chair node scales every chair bonus by half again; a cut stays a cut', () => {
+  assert.deepEqual(E.bonusOf('Hustler', 50), { interval: -6, wageRelief: 0, masteryXP: 0 });
+  assert.deepEqual(E.bonusOf('Steady', 50), { interval: 0, wageRelief: 12, masteryXP: 0 });
+  assert.deepEqual(E.bonusOf('Scholar', 50), { interval: 0, wageRelief: 0, masteryXP: 22.5 });
+  assert.deepEqual(E.bonusOf('Scholar'), { interval: 0, wageRelief: 0, masteryXP: 15 });
+  assert.deepEqual(E.bonusOf('Scholar', -50), E.bonusOf('Scholar'), 'no negative scaling');
+  assert.equal(E.scaleBonus(undefined, 50), undefined);
+});
+
+test('the chair node also asks 24 h more on the skill before a Foreman retires', () => {
+  const c = E.retireCheck(foreman(), { ...ready, needMs: 48 * HOUR });
+  assert.equal(c.ok, false);
+  assert.equal(c.leftMs, 24 * HOUR);
+  assert.equal(E.retireCheck(foreman({ onSkillMs: 48 * HOUR }), { ...ready, needMs: 48 * HOUR }).ok, true);
+  assert.equal(E.retireCheck(foreman(), { ...ready, needMs: -1 }).ok, true, 'a bad need falls back to 24 h');
+});

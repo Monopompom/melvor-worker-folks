@@ -1120,3 +1120,13 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
   .wf-elder-tile-text { flex: 1 1 0; }
   .wf-elder-take { width: 100%; }
 }
+
+/* The skill tree window: Re-plan stacked under the zoom buttons at their width; the two zoom buttons share it. */
+.wf-tree-zoom > .btn-group > .btn { flex: 1 1 0; }
+/* The guild tree's node boxes: the script shrinks the font of a box whose lines overflow; should one still scroll,
+   a thin bar in the theme's colours, never the browser's own. The padding stays: it keeps the lines off the node's
+   name and cost badge. */
+.wf-guild-tree skill-tree-node-icon > .overflow-y-auto {
+  scrollbar-width: thin;
+  scrollbar-color: var(--wf-thumb) transparent;
+}

@@ -205,7 +205,7 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     } catch { return 0; }
   };
   const wagesOn = () => hiring.payroll?.enabled !== false;
-  const rewardOf = (order) => model.rewardFor(order, { xpToNext: xpToNext(order), wagesOn: wagesOn() });
+  const rewardOf = (order) => model.rewardFor(order, { xpToNext: xpToNext(order), wagesOn: wagesOn(), bonus: hiring.playerModifier?.('workOrderReward') ?? 0 });
   const apCurrency = () => game.currencies.getObjectByID(AP_ID);
   const gemTableOf = (order) => (order.abyssal === true && game.randomAbyssalGemTable?.size > 0 ? game.randomAbyssalGemTable : game.randomGemTable);
   const xpText = (order, xp) => templateLangString(paysAbyssalXP(order) ? 'MOD_WF_ORDER_REWARD_AXP' : 'MOD_WF_ORDER_REWARD_XP', { xp });

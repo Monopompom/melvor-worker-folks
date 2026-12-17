@@ -1015,7 +1015,8 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         frozenTitle: () => getLangString('MOD_WF_SLOT_FROZEN_TITLE'),
         frozenReason: () => this.health?.freezeReason() ?? '',
         whereText: (folk) => this.whereText(folk),
-        cooldownText: (folk) => (folk.cooldownTicks > 0 ? templateLangString('MOD_WF_CARD_COOLDOWN', { time: this.cooldownLeft(folk) }) : ''),
+        cooldownText: (folk) => (folk.unionHold === true && folk.cooldownTicks > 0 ? getLangString('MOD_WF_CARD_UNION_HOLD')
+          : folk.cooldownTicks > 0 ? templateLangString('MOD_WF_CARD_COOLDOWN', { time: this.cooldownLeft(folk) }) : ''),
       };
       if (draw !== 'all') {
         const ids = draw === 'some' ? [...marks] : [];
@@ -1147,9 +1148,14 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
     /** Folks allowed to work at once: 1 from the Trainee licence + bought Shift Slots + free level slots, within the licence cap, plus extras. */
     get shiftSlots() {
       const owned = (this.hasLicence('Newbie') ? 1 : 0) + this.purchaseCount(SHIFT_SLOT_PURCHASE);
-      const free = this.levels?.freeShiftSlots() ?? 0;
+      const free = this.freeShiftSlots();
       const cap = pricing.shiftSlotCap(this.highestLicence, this.folkCap);
       return Math.min(owned + free, Math.max(cap, owned)) + this.extraShiftSlots;
+    }
+
+    /** Free Shift Slots: from Hiring levels and the guild tree, still within the licence cap. */
+    freeShiftSlots() {
+      return (this.levels?.freeShiftSlots() ?? 0) + Math.max(0, Math.floor(this.playerModifier('folkFreeShiftSlots')));
     }
 
     /**
@@ -1236,7 +1242,9 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       const memo = this.perksMemo?.get(folk);
       if (memo !== undefined && memo.level === level && memo.overtime === folk.overtime) return memo.perks;
       // Workaholic makes Overtime cheaper, on top of the Hiring 85 milestone.
-      const overtimeWageFactor = (this.levels?.overtimeWageFactor() ?? 2) * this.traitEffects(folk).overtimeWageFactor;
+      // The guild tree's Overtime node takes a share off as well.
+      const treeOvertime = 1 - Math.min(100, Math.max(0, this.playerModifier('folkOvertimeDiscount'))) / 100;
+      const overtimeWageFactor = (this.levels?.overtimeWageFactor() ?? 2) * this.traitEffects(folk).overtimeWageFactor * treeOvertime;
       const result = perks.combinedPerks(level, this.bonusPerks(), { overtimeOn: folk.overtime, overtimeWageFactor });
       this.perksMemo?.set(folk, { level, overtime: folk.overtime, perks: result });
       return result;
@@ -1278,7 +1286,10 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
     chairEffects(folk, skillId = folk.skillId) {
       const none = { interval: 0, wageRelief: 0, masteryXP: 0 };
       if ((folk.job !== null && folk.job !== undefined) || typeof skillId !== 'string') return none;
-      return this.crew.chairOf(skillId) ?? none;
+      const chair = this.crew.chairOf(skillId);
+      if (chair === undefined) return none;
+      // The guild tree's Council of Elders raises every chair's bonus.
+      return elderModel?.scaleBonus(chair, this.playerModifier('elderBonus')) ?? chair;
     }
 
     // Hooks read by payroll.mjs and acting.mjs
@@ -1289,10 +1300,19 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       return perks.totalWageDiscount(p.wageRaise, p.wageDiscount, (this.levels?.wageDiscount() ?? 0) / 100, this.chairEffects(folk, skillId).wageRelief / 100);
     }
 
-    /** Multiplier on the tier wage: the seniority raise (40% → 100% by mastery) times the overtime factor and traits. */
-    wageFactor(folk) {
+    /**
+     * Multiplier on the tier wage: the seniority raise (40% → 100% by mastery) times the overtime factor and traits;
+     * on an Abyssal-realm action (`skill`, its Folk's own by default) the guild tree's Abyssal crews keystone too.
+     */
+    wageFactor(folk, skill = this.skillOf(folk)) {
       const p = this.perksOf(folk);
-      return p.wageFactor * p.wageRaise * this.traitEffects(folk).wageFactor * this.pathEffects(folk).wageFactor;
+      return p.wageFactor * p.wageRaise * this.traitEffects(folk).wageFactor * this.pathEffects(folk).wageFactor * this.abyssalWageFactor(skill);
+    }
+
+    /** The guild tree's wage rise on Abyssal-realm work (Abyssal crews): 1 elsewhere. */
+    abyssalWageFactor(skill) {
+      const up = this.playerModifier('folkAbyssalWage');
+      return up > 0 && skill !== undefined && this.isAbyssalWork(skill) ? 1 + up / 100 : 1;
     }
 
     wageRaise(folk) {
@@ -1337,7 +1357,8 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
     addFolkMastery(folk, intervalMs) {
       const slot = this.slotOf(folk);
       if (slot === undefined) return;
-      const modifierPercent = this.getMasteryXPModifier(slot) + this.traitEffects(folk).masteryXP + this.pathEffects(folk).masteryXP + this.chairEffects(folk).masteryXP;
+      const modifierPercent = this.getMasteryXPModifier(slot) + this.traitEffects(folk).masteryXP + this.pathEffects(folk).masteryXP + this.chairEffects(folk).masteryXP
+        + this.playerModifier('folkMasteryXP');
       let xp = perks.masteryXPForAction({ level: this.getMasteryLevel(slot), intervalMs, tier: folk.tier, modifierPercent });
       if (this.game.modifiers.halveMasteryXP > 0) xp /= 2;
       this.addMasteryXP(slot, xp);
@@ -1685,8 +1706,14 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
      * The Folk's Produce Rate now: its tier's with its path's step (round 6, never below 100 through a path), plus a
      * supply line's step while a supplier of it works (round 3).
      */
-    rateOf(folk) {
-      return paths.rateWithPath(produceRate.produceRate(folk.tier), this.pathEffects(folk).rate) + (this.supply?.bonus(folk) ?? 0);
+    rateOf(folk, skill = this.skillOf(folk)) {
+      return paths.rateWithPath(produceRate.produceRate(folk.tier), this.pathEffects(folk).rate) + (this.supply?.bonus(folk) ?? 0) + this.abyssalRate(skill);
+    }
+
+    /** The guild tree's Produce Rate on Abyssal-realm work (Workbench and Abyssal crews): 0 elsewhere. */
+    abyssalRate(skill) {
+      const up = this.playerModifier('folkAbyssalProduceRate');
+      return up > 0 && skill !== undefined && this.isAbyssalWork(skill) ? up : 0;
     }
 
     /** A job's text from its definition (`badge`): '' when it has none or it fails. */

@@ -295,13 +295,16 @@ export function deliver(order, qty) {
  * the abyssal level's, and the XP is abyssal). With wages off (No sweat) there are no wages, so no GP (the user, 28 Oct
  * 2026). `ap`: the same share of wages paid in Abyssal Pieces.
  */
-export function rewardFor(order, { xpToNext, wagesOn = true }) {
+export function rewardFor(order, { xpToNext, wagesOn = true, bonus = 0 }) {
   const extra = order.extra ?? null;
+  // The guild tree's reward node: GP, AP and Hiring XP, never the tokens, items or gems.
+  // As a whole percent, so ×1.15 of 400 is 460, not 459.99….
+  const pct = 100 + Math.max(0, Number(bonus) || 0);
   return {
-    gp: wagesOn ? Math.floor(order.wages * order.gpRate) : 0,
-    ap: wagesOn ? Math.floor((order.apWages ?? 0) * order.gpRate) : 0,
+    gp: wagesOn ? Math.floor((order.wages * order.gpRate * pct) / 100) : 0,
+    ap: wagesOn ? Math.floor(((order.apWages ?? 0) * order.gpRate * pct) / 100) : 0,
     abyssal: order.abyssal === true,
-    xp: Math.max(1, Math.ceil(SIZE[order.size].xpLevels * Math.max(0, xpToNext))),
+    xp: Math.max(1, Math.ceil((SIZE[order.size].xpLevels * Math.max(0, xpToNext) * pct) / 100)),
     tokens: SIZE[order.size].tokens + (extra?.kind === 'tokens' ? extra.qty : 0),
     items: extra?.kind === 'item' ? [{ itemId: extra.itemId, qty: extra.qty }] : [],
     gems: extra?.kind === 'gems' ? extra.qty : 0,

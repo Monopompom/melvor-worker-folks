@@ -182,17 +182,19 @@ export function hasTrait(state, id) {
  * Adds `amount` of a progress source: learning counts of traits the Folk lacks, and fade counts of traits it holds or
  * waits on. `skillId` is the skill the progress belongs to (Specialist).
  */
-export function addProgress(state, source, amount, { skillId = null } = {}) {
+export function addProgress(state, source, amount, { skillId = null, learnPercent = 0 } = {}) {
   const n = Number(amount);
   if (!(n > 0)) return;
+  // The guild tree's trait node: learning goes faster, fading does not.
+  const learn = n * (1 + Math.max(0, Number(learnPercent) || 0) / 100);
   for (const t of TRAITS) {
     if (t.learn.on === source && !has(state, t.id)) {
       if (t.learn.perSkill) {
         if (skillId === null) continue;
         const key = `${specialistPrefix}${skillId}`;
-        state.counts[key] = (state.counts[key] ?? 0) + n;
+        state.counts[key] = (state.counts[key] ?? 0) + learn;
       } else {
-        state.counts[t.id] = (state.counts[t.id] ?? 0) + n;
+        state.counts[t.id] = (state.counts[t.id] ?? 0) + learn;
       }
     }
     if (t.fade?.on === source && has(state, t.id)) state.counts[fadeKey(t.id)] = (state.counts[fadeKey(t.id)] ?? 0) + n;

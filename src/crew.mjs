@@ -7,6 +7,7 @@ const defaultId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.rando
 
 export function createCrew({ bus, model, elderModel, teachable = [], pickName, maxSlots, now = () => Date.now(), makeId = defaultId, rng = Math.random }) {
   const { createFolk, serializeRoot, parseRoot, normalizeReserve, normalizeFrozen, normalizeLost, normalizeMomentClock, normalizePlans, normalizeCairns } = model;
+  const normalizeTree = model.normalizeTree ?? ((raw) => raw ?? { replans: 0, nodes: [] });
   let reserve = {};
   let frozen = {};
   /** What a dead Folk's room lost, by its frozen slot (folk.mjs normalizeLost). */
@@ -29,6 +30,9 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
   let elderSkills = {};
   /** Each skill's chair bonus, rebuilt when an Elder retires, a chair changes hands and at load (elders-model chairTable). */
   let chairs = new Map();
+  /** The guild tree's own save part (v14): { replans, nodes }; `treeNodes` reads the bought nodes from the game when set. */
+  let tree = normalizeTree(null);
+  let treeNodes = null;
   const rebuildChairs = () => { chairs = elderModel === undefined ? new Map() : elderModel.chairTable(elders, elderSkills); };
   const cleanElders = (raw, folkIds) => (elderModel === undefined ? [] : elderModel.normalizeElders(raw, { folkIds, look: model.normalizeLook, marks: model.normalizeMarks }));
 
@@ -351,6 +355,17 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
       plans = normalizePlans(value);
     },
     /** The Guild Elders, in the order they retired. */
+    /** The guild tree's save part: the re-plan count and the bought nodes as last read from the game. */
+    get tree() {
+      return tree;
+    },
+    set tree(value) {
+      tree = normalizeTree(value);
+    },
+    /** Lets the tree slice hand the game's bought nodes to every save and backup (null: keep the saved copy). */
+    setTreeReader(fn) {
+      treeNodes = typeof fn === 'function' ? fn : null;
+    },
     get elders() {
       return elders.slice();
     },
@@ -405,7 +420,10 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
       return true;
     },
     serialize() {
-      return serializeRoot(folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills);
+      if (treeNodes !== null) {
+        try { tree = normalizeTree({ ...tree, nodes: treeNodes() }); } catch { /* keep the last copy */ }
+      }
+      return serializeRoot(folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills, tree);
     },
     /**
      * Replaces the crew from a serialised root. Returns the parse report. `restored` (a backup's Restore): every
@@ -427,6 +445,7 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
       cairns = normalizeCairns(report.root.cairns, frozen);
       elders = cleanElders(report.root.elders, folks.map((f) => f.id));
       elderSkills = elderModel === undefined ? {} : elderModel.normalizeElderSkills(report.root.elderSkills, elders, { teachable, resetAt: restored ? now() : null });
+      tree = normalizeTree(report.root.tree);
       rebuildChairs();
       report.dropped += report.root.folks.length - folks.length;
       emitChange();
@@ -446,6 +465,7 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
       elders = [];
       elderSkills = {};
       chairs = new Map();
+      tree = normalizeTree(null);
       emitChange();
     },
     /** Announces an in-place change to Folk fields (debt, cooldown...). */

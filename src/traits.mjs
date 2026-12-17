@@ -16,6 +16,9 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
   const fighting = () => game.activeAction !== undefined && game.activeAction === game.combat;
   const usesMaterials = (skill) => (typeof CraftingSkill !== 'undefined' && skill instanceof CraftingSkill)
     || (typeof AltMagic !== 'undefined' && skill instanceof AltMagic);
+  /** Progress toward traits, sped up by the guild tree's trait node (learning only; src/traits-model.mjs). */
+  const addProgress = (state, source, amount, opts = {}) =>
+    model.addProgress(state, source, amount, { ...opts, learnPercent: getHiring()?.playerModifier?.('folkTraitProgress') ?? 0 });
   const stateOf = (folk) => {
     if (folk.traitState === undefined) folk.traitState = model.emptyTraitState();
     return folk.traitState;
@@ -130,19 +133,19 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     const s = stateOf(folk);
     // Lazy counts idle time in a row: any work restarts it.
     model.resetProgress(s, 'work');
-    model.addProgress(s, 'work', intervalMs, { skillId: skill.id });
-    if (offline) model.addProgress(s, 'workAway', intervalMs);
-    if (fighting()) model.addProgress(s, 'workFighting', intervalMs);
+    addProgress(s, 'work', intervalMs, { skillId: skill.id });
+    if (offline) addProgress(s, 'workAway', intervalMs);
+    if (fighting()) addProgress(s, 'workFighting', intervalMs);
     // Frugal: wages paid on time, in a row. Wages off (No sweat) count for nothing either way.
     if (hiring.payroll?.enabled !== false) {
       if (hiring.owing(folk) || hiring.struck(folk)) model.resetProgress(s, 'debt');
-      else model.addProgress(s, 'workPaid', intervalMs);
+      else addProgress(s, 'workPaid', intervalMs);
     }
-    if (hiring.masteryLevelOf(folk) >= 99) model.addProgress(s, 'workMastered', intervalMs);
-    if (hiring.perksOf(folk).overtimeActive) model.addProgress(s, 'workOvertime', intervalMs);
+    if (hiring.masteryLevelOf(folk) >= 99) addProgress(s, 'workMastered', intervalMs);
+    if (hiring.perksOf(folk).overtimeActive) addProgress(s, 'workOvertime', intervalMs);
     const materials = usesMaterials(skill);
-    if (materials) model.addProgress(s, 'materialAction', 1);
-    if (outcome === 'bonus') model.addProgress(s, 'bonus', 1);
+    if (materials) addProgress(s, 'materialAction', 1);
+    if (outcome === 'bonus') addProgress(s, 'bonus', 1);
     // Guild Elders (round 7): time on this skill toward retiring, and the skill's lesson, by the work done on it.
     if (folk.onSkillId === skill.id) folk.onSkillMs = (folk.onSkillMs ?? 0) + intervalMs;
     const lesson = hiring.elders?.lessonFor(skill.id);
@@ -156,8 +159,8 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     }
     // A caught pickpocket is the NPC's doing, not clumsiness: only the Produce Rate's failures count.
     if (outcome === 'fail' && skill.id !== THIEVING_ID) {
-      model.addProgress(s, 'fail', 1);
-      if (materials) model.addProgress(s, 'materialFail', 1);
+      addProgress(s, 'fail', 1);
+      if (materials) addProgress(s, 'materialFail', 1);
     }
     settle(folk);
   };
@@ -171,15 +174,15 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     const ms = FLUSH_TICKS * TICK_INTERVAL;
     hiring.crew.all.forEach((folk) => {
       const s = stateOf(folk);
-      model.addProgress(s, 'hired', ms);
-      if (hiring.struck(folk)) model.addProgress(s, 'strikeOpen', ms);
+      addProgress(s, 'hired', ms);
+      if (hiring.struck(folk)) addProgress(s, 'strikeOpen', ms);
       else model.resetProgress(s, 'settled');
       const skill = hiring.skillOf(folk);
       const working = skill !== undefined && hiring.delegated.has(skill);
       // Idle by the player's choice only: not while striking, resting after one, or on the road (Voyage).
-      if (!working && !hiring.struck(folk) && folk.cooldownTicks === 0 && folk.travel === 'idle') model.addProgress(s, 'idle', ms);
+      if (!working && !hiring.struck(folk) && folk.cooldownTicks === 0 && folk.travel === 'idle') addProgress(s, 'idle', ms);
       const health = hiring.health;
-      if (health === undefined || health.hpOf(folk) >= health.maxHpOf(folk)) model.addProgress(s, 'fullHp', ms);
+      if (health === undefined || health.hpOf(folk) >= health.maxHpOf(folk)) addProgress(s, 'fullHp', ms);
       else model.resetProgress(s, 'hurt');
       settle(folk);
     });
@@ -231,7 +234,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     onHurt(folk, hp, max) {
       const s = stateOf(folk);
       model.resetProgress(s, 'hurt');
-      if (hp > 0 && hp <= max * LOW_HP_SHARE) model.addProgress(s, 'lowHp', 1);
+      if (hp > 0 && hp <= max * LOW_HP_SHARE) addProgress(s, 'lowHp', 1);
       settle(folk);
     },
     forgetUnlocked,
@@ -440,12 +443,12 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     // After payroll's listener: Frugal reads whether this action's wage was paid.
     hiring.events.on('folkActionDone', onAction);
     hiring.events.on('folkPromoted', ({ folk }) => {
-      model.addProgress(stateOf(folk), 'promotion', 1);
+      addProgress(stateOf(folk), 'promotion', 1);
       settle(folk);
     });
     hiring.events.on('folkStruck', ({ folk }) => {
       const s = stateOf(folk);
-      model.addProgress(s, 'strike', 1);
+      addProgress(s, 'strike', 1);
       model.resetProgress(s, 'strike');
       settle(folk);
     });

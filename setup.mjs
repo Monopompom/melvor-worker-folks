@@ -5,13 +5,13 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-16.369';
+export const BUILD = '2026-12-17.379';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
  * the zip). Set to true while developing from the unpacked folder.
  */
-const DEV = false;
+const DEV = true;
 
 export async function setup(ctx) {
   const log = DEV ? (...args) => console.log('[Worker Folks]', ...args) : () => {};
@@ -163,6 +163,8 @@ export async function setup(ctx) {
   const traits = await ctx.loadModule('src/traits.mjs');
   const elderRules = await ctx.loadModule('src/elders-model.mjs');
   const elders = await ctx.loadModule('src/elders.mjs');
+  const treeRules = await ctx.loadModule('src/skill-tree-model.mjs');
+  const skillTree = await ctx.loadModule('src/skill-tree.mjs');
   const pathsSlice = await ctx.loadModule('src/paths.mjs');
   const qualificationRules = await ctx.loadModule('src/qualification-model.mjs');
   const qualification = await ctx.loadModule('src/qualification.mjs');
@@ -201,11 +203,8 @@ export async function setup(ctx) {
   await ctx.gameData.addPackage('data/hiring.json');
   // With Into the Abyss, Hiring has abyssal levels 1 to 60 as the base skills do: Folk work on Abyssal-realm actions
   // and abyssal Work Orders earn abyssal Hiring XP. They count under Into the Abyss in the completion log, as theirs do.
-  if (game.registeredNamespaces.hasNamespace('melvorItA')) {
-    await ctx.gameData.addPackage({ $schema: '', namespace: 'worker_folks', data: { skillData: [{ skillID: 'worker_folks:Hiring', data: { hasAbyssalLevels: true } }] } });
-  }
-  // Dev builds only: a three-node test tree, to see how the game treats a skill tree on a mod skill.
-  if (dev !== null) await dev.addAbyssTest(ctx, log);
+  // Each abyssal level past the first is a point for the guild tree (data/guild-tree.json).
+  await skillTree.addData(ctx);
   // 3b. The API other mods read as mod.api.worker_folks (Voyage, phase 6): Folks, places, events, guards.
   // The backup's calls (v8) reach its module through `backupApi`, set in step 12.
   let backupApi;
@@ -561,6 +560,16 @@ export async function setup(ctx) {
     popupDidRender,
     titleName,
     numbers,
+    log,
+  });
+
+  // 9b. The guild tree (Into the Abyss): its window, the one-keystone rule and the re-plan.
+  skillTree.install(ctx, { swalClass,
+    getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
+    model: treeRules,
+    popupDidRender,
+    numbers,
+    tips,
     log,
   });
 

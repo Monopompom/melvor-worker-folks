@@ -93,3 +93,11 @@ test('pickPlan: free first pick, paid change, refusals', () => {
   assert.equal(pickPlan({ tier: 'Middle', path: null, onStrike: false }, 'Hustler').why, 'tier');
   assert.equal(pickPlan({ tier: 'Senior', path: null, onStrike: false }, 'Craftsman').why, 'unknown');
 });
+
+test('the guild tree halves the path change price; the discount stays between 0 and 100%', () => {
+  assert.equal(changeCost(40_000_000, 50), 5_000_000);
+  assert.equal(changeCost(10, 50), 2);
+  assert.equal(changeCost(40_000_000, 150), 0);
+  assert.equal(changeCost(40_000_000, -20), 10_000_000);
+  assert.equal(changeCost(40_000_000, 'x'), 10_000_000);
+});

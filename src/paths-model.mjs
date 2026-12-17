@@ -74,9 +74,10 @@ export function rateWithPath(baseRate, pathRate) {
   return pathRate < 0 ? Math.max(Math.min(baseRate, RATE_FLOOR), r) : r;
 }
 
-/** Change path's GP: CHANGE_PRICE_RATE of the tier's next hire price, rounded up. */
-export function changeCost(hirePrice) {
-  return Math.ceil(Math.max(0, Number(hirePrice) || 0) * CHANGE_PRICE_RATE);
+/** Change path's GP: CHANGE_PRICE_RATE of the tier's next hire price, rounded up; `discount` percent off (0 to 100). */
+export function changeCost(hirePrice, discount = 0) {
+  const off = Math.min(100, Math.max(0, Number(discount) || 0));
+  return Math.ceil(Math.max(0, Number(hirePrice) || 0) * CHANGE_PRICE_RATE * (1 - off / 100));
 }
 
 /**

@@ -200,3 +200,14 @@ test('an abyssal order keeps its realm and AP wages through a save, and pays its
   const old = normalizeOrder({ id: 'x', skillId: 'wc', itemId: 'Oak_Logs', qty: 10, size: 'Small' });
   assert.deepEqual([old.abyssal, old.apWages], [false, 0]);
 });
+
+test('the guild tree\'s reward node adds 15% to GP, AP and Hiring XP, not to tokens or the extra', () => {
+  const base = { size: 'Large', wages: 1000, apWages: 200, gpRate: 2, abyssal: true, extra: { kind: 'tokens', qty: 2 } };
+  const plain = rewardFor(base, { xpToNext: 1000 });
+  const more = rewardFor(base, { xpToNext: 1000, bonus: 15 });
+  assert.deepEqual([more.gp, more.ap, more.xp], [2300, 460, 460]);
+  assert.deepEqual([plain.gp, plain.ap, plain.xp], [2000, 400, 400]);
+  assert.equal(more.tokens, plain.tokens);
+  assert.equal(rewardFor(base, { xpToNext: 1000, bonus: -15 }).gp, 2000, 'no negative bonus');
+  assert.equal(rewardFor(base, { xpToNext: 1000, wagesOn: false, bonus: 15 }).gp, 0);
+});

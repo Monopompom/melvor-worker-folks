@@ -27,10 +27,20 @@ export const CHAIR_BONUS = Object.freeze({
 
 const NONE = Object.freeze({ interval: 0, wageRelief: 0, masteryXP: 0 });
 
-/** What a chair gives for an Elder of this path: { interval, wageRelief, masteryXP }, all zero for none. */
-export function bonusOf(path) {
+/**
+ * What a chair gives for an Elder of this path: { interval, wageRelief, masteryXP }, all zero for none. `percent`
+ * raises every part by that much (the guild tree's Council of Elders: 50 = ×1.5).
+ */
+export function bonusOf(path, percent = 0) {
   const b = CHAIR_BONUS[path];
-  return b === undefined ? { ...NONE } : { ...NONE, ...b };
+  return scaleBonus(b === undefined ? { ...NONE } : { ...NONE, ...b }, percent);
+}
+
+/** A chair bonus raised by `percent` (0 or less: unchanged). */
+export function scaleBonus(bonus, percent = 0) {
+  const f = 1 + Math.max(0, Number(percent) || 0) / 100;
+  if (f === 1 || bonus === undefined) return bonus;
+  return { ...bonus, interval: bonus.interval * f, wageRelief: bonus.wageRelief * f, masteryXP: bonus.masteryXP * f };
 }
 
 /**
@@ -40,11 +50,12 @@ export function bonusOf(path) {
  * `blocked` the first thing that stops it for now ('strike', 'debt', 'job', 'away', 'load', 'run') or null,
  * `leftMs` the work still wanted on its skill (0 when done).
  */
-export function retireCheck(folk, { level = 0, owing = false, struck = false, away = false, carrying = false, onRun = false } = {}) {
+export function retireCheck(folk, { level = 0, owing = false, struck = false, away = false, carrying = false, onRun = false, needMs = ON_SKILL_MS } = {}) {
   const onJob = typeof folk?.job === 'string' && folk.job !== '';
   const hasSkill = typeof folk?.skillId === 'string' && folk.skillId !== '';
   const worked = hasSkill && folk.onSkillId === folk.skillId ? Math.max(0, Number(folk.onSkillMs) || 0) : 0;
-  const leftMs = hasSkill ? Math.max(0, ON_SKILL_MS - worked) : ON_SKILL_MS;
+  const need = Number.isFinite(needMs) && needMs > 0 ? needMs : ON_SKILL_MS;
+  const leftMs = hasSkill ? Math.max(0, need - worked) : need;
   const needs = [
     { id: 'tier', ok: folk?.tier === RETIRE_TIER },
     { id: 'mastery', ok: Math.floor(Number(level) || 0) >= RETIRE_LEVEL },

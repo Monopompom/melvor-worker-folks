@@ -230,7 +230,7 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
   const payDelivered = (c, folk, credit = folk) => {
     const p = model.payout(c);
     const added = addResources(c.resourceId, p.resources);
-    const tiers = model.gainStanding(state.standing, p.standing);
+    const tiers = model.gainStanding(state.standing, Math.round(p.standing * (1 + Math.max(0, hiring.playerModifier?.('townStanding') ?? 0) / 100)));
     model.noteReached(state);
     const xp = Math.max(1, Math.ceil(p.xpLevels * xpToNext()));
     const turn = hiring.folkTurn;

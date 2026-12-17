@@ -1,0 +1,260 @@
+{
+  "$schema": "https://melvoridle.com/assets/schema/gameData.json",
+  "namespace": "worker_folks",
+  "data": {
+    "skillData": [
+      {
+        "skillID": "worker_folks:Hiring",
+        "data": {
+          "hasAbyssalLevels": true,
+          "skillTrees": [
+            {
+              "id": "Guild",
+              "name": "Guild",
+              "nameLang": "MOD_WF_TREE_NAME",
+              "media": "assets/guild_hall.webp",
+              "nodes": [
+                {
+                  "id": "L1",
+                  "name": "L1",
+                  "costs": {
+                    "points": 2
+                  },
+                  "modifiers": {
+                    "worker_folks:folkWageDiscount": 4
+                  }
+                },
+                {
+                  "id": "L2",
+                  "name": "L2",
+                  "costs": {
+                    "points": 3
+                  },
+                  "parents": [
+                    "worker_folks:L1"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkStrikeGrace": 10
+                  }
+                },
+                {
+                  "id": "L3",
+                  "name": "L3",
+                  "costs": {
+                    "points": 4
+                  },
+                  "parents": [
+                    "worker_folks:L2"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkReserveCapacity": 50
+                  }
+                },
+                {
+                  "id": "L4",
+                  "name": "L4",
+                  "costs": {
+                    "points": 5
+                  },
+                  "parents": [
+                    "worker_folks:L3"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkCooldown": -25
+                  }
+                },
+                {
+                  "id": "L5",
+                  "name": "L5",
+                  "costs": {
+                    "points": 6
+                  },
+                  "parents": [
+                    "worker_folks:L4"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkWageDiscount": 6
+                  }
+                },
+                {
+                  "id": "LK",
+                  "name": "LK",
+                  "costs": {
+                    "points": 12
+                  },
+                  "parents": [
+                    "worker_folks:L5"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkWageDiscount": 15,
+                    "worker_folks:folkUnionContract": 1
+                  }
+                },
+                {
+                  "id": "W1",
+                  "name": "W1",
+                  "costs": {
+                    "points": 2
+                  },
+                  "modifiers": {
+                    "worker_folks:folkOvertimeDiscount": 10
+                  }
+                },
+                {
+                  "id": "W2",
+                  "name": "W2",
+                  "costs": {
+                    "points": 3
+                  },
+                  "parents": [
+                    "worker_folks:W1"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkAbyssalProduceRate": 5
+                  }
+                },
+                {
+                  "id": "W3",
+                  "name": "W3",
+                  "costs": {
+                    "points": 4
+                  },
+                  "parents": [
+                    "worker_folks:W2"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkFreeShiftSlots": 1
+                  }
+                },
+                {
+                  "id": "W4",
+                  "name": "W4",
+                  "costs": {
+                    "points": 5
+                  },
+                  "parents": [
+                    "worker_folks:W3"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkRoomSize": 25
+                  }
+                },
+                {
+                  "id": "W5",
+                  "name": "W5",
+                  "costs": {
+                    "points": 6
+                  },
+                  "parents": [
+                    "worker_folks:W4"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkAbyssalProduceRate": 5
+                  }
+                },
+                {
+                  "id": "WK",
+                  "name": "WK",
+                  "costs": {
+                    "points": 12
+                  },
+                  "parents": [
+                    "worker_folks:W5"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkAbyssalProduceRate": 15,
+                    "worker_folks:folkAbyssalWage": 50
+                  }
+                },
+                {
+                  "id": "H1",
+                  "name": "H1",
+                  "costs": {
+                    "points": 2
+                  },
+                  "modifiers": {
+                    "worker_folks:folkMasteryXP": 5
+                  }
+                },
+                {
+                  "id": "H2",
+                  "name": "H2",
+                  "costs": {
+                    "points": 3
+                  },
+                  "parents": [
+                    "worker_folks:H1"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkPathChangeDiscount": 50
+                  }
+                },
+                {
+                  "id": "H3",
+                  "name": "H3",
+                  "costs": {
+                    "points": 4
+                  },
+                  "parents": [
+                    "worker_folks:H2"
+                  ],
+                  "modifiers": {
+                    "worker_folks:workOrderReward": 15
+                  }
+                },
+                {
+                  "id": "H4",
+                  "name": "H4",
+                  "costs": {
+                    "points": 5
+                  },
+                  "parents": [
+                    "worker_folks:H3"
+                  ],
+                  "modifiers": {
+                    "worker_folks:townStanding": 15
+                  }
+                },
+                {
+                  "id": "H5",
+                  "name": "H5",
+                  "costs": {
+                    "points": 6
+                  },
+                  "parents": [
+                    "worker_folks:H4"
+                  ],
+                  "modifiers": {
+                    "worker_folks:folkTraitProgress": 20
+                  }
+                },
+                {
+                  "id": "HK",
+                  "name": "HK",
+                  "costs": {
+                    "points": 12
+                  },
+                  "parents": [
+                    "worker_folks:H5"
+                  ],
+                  "modifiers": {
+                    "worker_folks:elderBonus": 50,
+                    "worker_folks:elderRetireHours": 24
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "skillTreesDisplayOrder": [
+      {
+        "insertAt": "End",
+        "ids": [
+          "worker_folks:Hiring"
+        ]
+      }
+    ]
+  }
+}

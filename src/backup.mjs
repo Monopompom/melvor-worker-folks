@@ -36,6 +36,11 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const num = (n) => { try { return numberWithCommas(Math.floor(n)); } catch { return `${Math.floor(n)}`; } };
   const level = (xp) => { try { return exp.xpToLevel(xp); } catch { return 1; } };
+  const abyssalLevel = (xp) => { try { return abyssalExp.xpToLevel(xp); } catch { return 1; } };
+  /** Whether a backup's crew record holds the guild tree's part (save v14 on). */
+  const hasTree = (record) => {
+    try { const r = typeof record === 'string' ? JSON.parse(record) : record; return r !== null && typeof r === 'object' && r.tree !== undefined; } catch { return false; }
+  };
   const when = (at) => { try { return new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch { return new Date(at).toISOString(); } };
   const ours = (o) => o?.namespace === NS;
   const voyageLoaded = () => { try { return game.registeredNamespaces.hasNamespace('voyage'); } catch { return false; } };
@@ -222,8 +227,11 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     const coinTaken = live ? B.currencyTakes(nowRecord, b.record, (id) => game.currencies.getObjectByID(id)?.amount ?? 0) : [];
     const boardNow = h.crew.board;
     const commissionsNow = h.crew.commissions;
+    // The guild tree's re-plan count never goes back: a restore is no way round its rising price.
+    const replansNow = h.crew.tree?.replans ?? 0;
     // The crew, as the save's own load does it (older records migrate); walking Folks stand still without Voyage.
     const report = h.crew.load(b.record, { restored: true });
+    if (h.crew.tree !== undefined) h.crew.tree = { ...h.crew.tree, replans: Math.max(replansNow, h.crew.tree.replans) };
     if (report.corrupt) throw new Error('backup record unreadable');
     if (live) {
       h.crew.board = boardNow;
@@ -274,6 +282,11 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     }
     for (const id of plan.pets) { try { const pet = game.pets.getObjectByID(id); if (pet !== undefined) game.petManager.unlocked.add(pet); } catch (e) { log(`backup: ${id} not found`, e); } }
     writeSettings(b.settings);
+    // The guild tree's nodes, when the backup holds them (from 1.17.0): bought again as far as the restored abyssal
+    // level's points reach. An older backup leaves the tree as it is.
+    try {
+      if (h.guildTree !== undefined && hasTree(b.record)) h.guildTree.restore(h.crew.tree, Math.min(abyssalLevel(b.abyssalXP), h.currentAbyssalLevelCap ?? 60));
+    } catch (e) { log('backup: guild tree not restored', e); }
     log(`backup restored: Hiring ${level(b.xp)}, ${h.crew.size} Folks, ${taken.length} kinds taken from the bank, ${back.items.length} kinds handed back, ${plan.add.length} items topped up, ${plan.buys.length} purchases, ${plan.buildings.length} buildings, ${plan.pets.length} pets`);
   };
   const apply = (b) => {

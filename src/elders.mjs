@@ -37,10 +37,11 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
     const s = skillOf(skillId);
     return s === undefined ? (skillId ?? '') : hiring.skillName(s);
   };
-  const pct = (n) => `${n > 0 ? '+' : n < 0 ? '\u2212' : ''}${formatPercent(Math.abs(n), 0)}`;
+  // The guild tree's chair node can leave a half (15% ×1.5 = 22.5%): shown as it is, never rounded up.
+  const pct = (n) => `${n > 0 ? '+' : n < 0 ? '\u2212' : ''}${formatPercent(Math.abs(n), Number.isInteger(n) ? 0 : 1)}`;
   /** What a chair of this path gives, in the card's effect words ("-4% action time"). */
   const bonusText = (path) => {
-    const b = model.bonusOf(path);
+    const b = model.bonusOf(path, hiring.playerModifier?.('elderBonus') ?? 0);
     if (b.interval !== 0) return templateLangString('MOD_WF_EFFECT_INTERVAL', { value: pct(b.interval) });
     if (b.wageRelief !== 0) return templateLangString('MOD_WF_EFFECT_RELIEF', { value: pct(b.wageRelief) });
     if (b.masteryXP !== 0) return templateLangString('MOD_WF_EFFECT_MASTERY_XP', { value: pct(b.masteryXP) });
@@ -64,7 +65,10 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
   const markDirty = () => { dirty = true; };
 
   /** What only the game knows about a Folk, for elders-model retireCheck. */
+  /** Hours on its skill before a Foreman may retire: 24, more under the guild tree's Council of Elders. */
+  const onSkillHours = () => model.ON_SKILL_MS / HOUR + Math.max(0, hiring.playerModifier?.('elderRetireHours') ?? 0);
   const facts = (folk) => ({
+    needMs: onSkillHours() * HOUR,
     level: hiring.masteryLevelOf(folk),
     owing: hiring.owing(folk) === true,
     struck: hiring.struck(folk) === true,
@@ -97,7 +101,7 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
     const timeRow = !need('skill')
       ? row(false, getLangString('MOD_WF_RETIRE_NO_SKILL'), 'time')
       : row(need('onSkill'), need('onSkill')
-        ? templateLangString('MOD_WF_RETIRE_TIME', { hours: `${model.ON_SKILL_MS / HOUR}`, skill: skillHtml })
+        ? templateLangString('MOD_WF_RETIRE_TIME', { hours: `${onSkillHours()}`, skill: skillHtml })
         : templateLangString('MOD_WF_RETIRE_TIME_LEFT', { time: esc(time.shortTime(c.leftMs)), skill: skillHtml }), 'time');
     const blocked = blockedText(folk, c.blocked);
 
@@ -161,7 +165,7 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
         hiring.room?.tipTiles(Swal.getHtmlContainer());
         const tip = {
           path: getLangString('MOD_WF_RETIRE_TIP_PATH'),
-          time: templateLangString('MOD_WF_RETIRE_TIP_TIME', { hours: `${model.ON_SKILL_MS / HOUR}` }),
+          time: templateLangString('MOD_WF_RETIRE_TIP_TIME', { hours: `${onSkillHours()}` }),
           price: getLangString('MOD_WF_RETIRE_TIP_PRICE'),
         };
         root.querySelectorAll('[data-wf-req]').forEach((r) => tips?.set(r, tip[r.dataset.wfReq] ?? ''));
@@ -383,7 +387,7 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
     const t = (k, v) => esc(v === undefined ? getLangString(k) : templateLangString(k, v));
     const rows = Object.keys(model.CHAIR_BONUS).map((p) => `<tr><td>${esc(pathName(p))}</td><td class="text-right font-w600">${esc(bonusText(p))}</td></tr>`).join('');
     const html = `<div class="wf-help-body">
-      ${band(getLangString('MOD_WF_HELP_ELDERS_RETIRE_HEAD'), [t('MOD_WF_HELP_ELDERS_RETIRE_1', { hours: `${model.ON_SKILL_MS / HOUR}` }), t('MOD_WF_HELP_ELDERS_RETIRE_2')])}
+      ${band(getLangString('MOD_WF_HELP_ELDERS_RETIRE_HEAD'), [t('MOD_WF_HELP_ELDERS_RETIRE_1', { hours: `${onSkillHours()}` }), t('MOD_WF_HELP_ELDERS_RETIRE_2')])}
       ${band(getLangString('MOD_WF_HELP_ELDERS_CHAIR_HEAD'), [t('MOD_WF_HELP_ELDERS_CHAIR_1'), `<table class="wf-help-table"><tbody>${rows}</tbody></table>`, t('MOD_WF_HELP_ELDERS_CHAIR_2', { hours: `${model.CHAIR_GAP_MS / HOUR}` })])}
       ${band(getLangString('MOD_WF_HELP_ELDERS_TEACH_HEAD'), [t('MOD_WF_HELP_ELDERS_TEACH_1', { hours: `${traitModel.LESSON_MS / HOUR}`, max: `${traitModel.LESSONS_MAX}` }), t('MOD_WF_HELP_ELDERS_TEACH_2')])}
     </div>`;

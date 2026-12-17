@@ -85,7 +85,7 @@ export function install(ctx, { getHiring, pricing, licencePurchase, hirePurchase
           ? templateLangString('MOD_WF_REQ_SLOT_CAP_SKILLS', { owned: `${owned}`, cap: `${cap}` })
           : templateLangString('MOD_WF_REQ_SLOT_CAP', { owned: `${owned}`, cap: `${cap}`, role: hiring.roleName(hiring.highestLicence) });
         // Free slots from Hiring levels count in "owned"; say so, or the count looks higher than what was bought.
-        const free = hiring.levels?.freeShiftSlots() ?? 0;
+        const free = hiring.freeShiftSlots?.() ?? hiring.levels?.freeShiftSlots() ?? 0;
         return free > 0 ? text + templateLangString('MOD_WF_REQ_SLOT_FREE', { free: `${free}` }) : text;
       },
     );

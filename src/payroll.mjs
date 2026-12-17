@@ -61,6 +61,10 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
     get enabled() {
       return multiplier() > 0;
     },
+    /** The guild tree's Union contract is bought, with wages on. */
+    get unionOn() {
+      return api.enabled && (hiring?.playerModifier?.('folkUnionContract') ?? 0) > 0;
+    },
     /** The general strike's switch, with wages on. */
     get generalOn() {
       return section.get('generalStrike') === true && api.enabled;
@@ -114,7 +118,8 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
     },
     /** `skillId`: the skill it would work (the Worker picker's preview; a Guild Elder's chair there is wage relief). */
     hourlyWageOf(folk, skillId = folk.skillId) {
-      return wages.hourlyWage(folk.tier, { multiplier: multiplier() * (hiring.wageFactor?.(folk) ?? 1), discount: hiring.wageDiscount?.(folk, skillId) ?? 0 });
+      const skill = typeof skillId === 'string' ? game.skills.getObjectByID(skillId) : undefined;
+      return wages.hourlyWage(folk.tier, { multiplier: multiplier() * (hiring.wageFactor?.(folk, skill) ?? 1), discount: hiring.wageDiscount?.(folk, skillId) ?? 0 });
     },
     /** Hourly cost of the working crew, per currency id; `all` counts idle Folks too (in GP). */
     crewPerHour({ all = false } = {}) {
@@ -135,7 +140,9 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
     },
     /** Reserve capacity in hours of the whole crew's wages (0 while the milestone is locked). */
     capacityHours() {
-      return hiring.levels?.reserveCapacityHours() ?? Infinity;
+      const hours = hiring.levels?.reserveCapacityHours() ?? Infinity;
+      // The guild tree's Payroll Reserve node: the same steps, each holding more.
+      return hours * (1 + Math.max(0, hiring.playerModifier?.('folkReserveCapacity') ?? 0) / 100);
     },
     /** The capacity written as the milestones write it: "24 h", "72 h", "7 days", "30 days" (build .136). */
     capacityText() {
@@ -270,10 +277,15 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
    * on; the ones swept up count no strike, so no Greedy or Resentful step and no demands. One notice names them.
    */
   const generalStrike = () => {
-    if (!api.generalOn || !api.generalView().due) return;
+    // The guild tree's Union contract: one strike is enough, switch or not, and the others wait until it is settled.
+    const union = api.unionOn;
+    if (!union && (!api.generalOn || !api.generalView().due)) return;
     const out = hiring.crew.all.filter((f) => !f.onStrike && hiring.isWorking(f) && !loyal(f) && f.travel !== 'walking');
     if (out.length === 0) return;
-    out.forEach((f) => pause(f, Math.floor(wages.cooldownAfterSettlement(f.tier) * (hiring.cooldownFactor?.(f) ?? 1))));
+    out.forEach((f) => {
+      pause(f, Math.floor(wages.cooldownAfterSettlement(f.tier) * (hiring.cooldownFactor?.(f) ?? 1)));
+      if (union) f.unionHold = true;
+    });
     const offline = !game._isInOnlineLoop;
     const names = out.map((f) => f.name).join(getLangString('MOD_WF_LIST_SEP'));
     log(`general strike: ${out.length} walked out`);
@@ -360,7 +372,7 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
   const charge = ({ skill, folk, intervalMs, run = false }) => {
     if (folk === undefined || !api.enabled || !(intervalMs > 0)) return;
     repayDebt(folk);
-    const { amount, carry } = wages.wholeCharge(wages.wageForAction(folk.tier, intervalMs, { multiplier: multiplier() * (hiring.wageFactor?.(folk) ?? 1), discount: hiring.wageDiscount?.(folk) ?? 0 }), folk.wageCarry);
+    const { amount, carry } = wages.wholeCharge(wages.wageForAction(folk.tier, intervalMs, { multiplier: multiplier() * (hiring.wageFactor?.(folk, skill) ?? 1), discount: hiring.wageDiscount?.(folk) ?? 0 }), folk.wageCarry);
     folk.wageCarry = carry;
     if (amount === 0) return;
     const id = api.currencyIdFor(skill);
@@ -519,9 +531,17 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
     if (wagesWereOn !== undefined && on !== wagesWereOn) wagesSwitched(on);
     wagesWereOn = on;
     let changed = false;
+    // A Folk the Union contract stopped stays out while anyone is still on strike, and comes back as soon as nobody is
+    // (or the contract is gone): its walkout ends there, cooldown and all.
+    const held = hiring.crew.all.some((f) => f.unionHold) && api.unionOn && hiring.crew.all.some((f) => f.onStrike);
     hiring.crew.all.forEach((folk) => {
       if (on && folk.onStrike && selfSettle(folk)) changed = true;
-      if (folk.cooldownTicks > 0) {
+      if (folk.unionHold && !held) {
+        folk.unionHold = false;
+        folk.cooldownTicks = 0;
+        changed = true;
+      }
+      if (folk.cooldownTicks > 0 && !folk.unionHold) {
         folk.cooldownTicks = wages.tickCooldown(folk.cooldownTicks, 1);
         if (folk.cooldownTicks === 0) changed = true;
       }

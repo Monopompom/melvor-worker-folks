@@ -280,6 +280,219 @@
             ]
           }
         ]
+      },
+      {
+        "id": "folkReserveCapacity",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value}% Payroll Reserve capacity",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_folkReserveCapacity"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "folkUnionContract",
+        "inverted": true,
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "Union contract: one Folk on strike stops them all",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_folkUnionContract"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "folkOvertimeDiscount",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "−${value}% Overtime wages",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_folkOvertimeDiscount"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "folkAbyssalProduceRate",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value}% Produce Rate on Abyssal Realm actions",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_folkAbyssalProduceRate"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "folkFreeShiftSlots",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value} free Shift Slot, within your Licence’s cap",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_folkFreeShiftSlots"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "folkRoomSize",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value}% room for every Folk",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_folkRoomSize"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "folkAbyssalWage",
+        "inverted": true,
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value}% Folk wages on Abyssal Realm actions",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_folkAbyssalWage"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "folkMasteryXP",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value}% Folk mastery XP",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_folkMasteryXP"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "folkPathChangeDiscount",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "−${value}% GP for Change path",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_folkPathChangeDiscount"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "workOrderReward",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value}% Work Order rewards",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_workOrderReward"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "townStanding",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value}% Town Standing",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_townStanding"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "folkTraitProgress",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value}% trait learning for every Folk",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_folkTraitProgress"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "elderBonus",
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value}% Guild Elder chair bonus",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_elderBonus"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "elderRetireHours",
+        "inverted": true,
+        "allowedScopes": [
+          {
+            "scopes": {},
+            "descriptions": [
+              {
+                "text": "+${value} h on its skill before a Foreman may retire",
+                "includeSign": false,
+                "lang": "MOD_WF_MODIFIER_elderRetireHours"
+              }
+            ]
+          }
+        ]
       }
     ],
     "items": [

@@ -371,3 +371,14 @@ test('Specialist lessons belong to the skill taught and add to that skill\'s own
   assert.deepEqual(change.trait, { id: 'Specialist', skillId: FISH });
   assert.equal(Object.keys(s.counts).some((k) => k.startsWith('Specialist:')), false, 'every Specialist count and lesson cleared');
 });
+
+test('the guild tree\'s trait node speeds learning by a fifth; fading is not sped up', () => {
+  const s = fresh();
+  addProgress(s, 'bonus', 1000, { learnPercent: 20 });
+  assert.equal(s.counts.Lucky, 1200);
+  addProgress(s, 'bonus', 1000, { learnPercent: -20 });
+  assert.equal(s.counts.Lucky, 2200, 'no negative learning');
+  const plain = fresh();
+  addProgress(plain, 'bonus', 1000);
+  assert.equal(plain.counts.Lucky, 1000);
+});
