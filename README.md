@@ -404,6 +404,18 @@ times its tier's rate (a Foreman 24,000), and abyssal Work Orders pay abyssal Hi
 every skill's, Hiring's abyssal levels count under Into the Abyss in the Completion Log. In
 Ancient Relics they join the Abyss's random cap increases and reach 60 with the final depth.
 
+From Abyssal Level 2, each abyssal Hiring level gives a point for Hiring's **skill tree** (the
+tree button at the top of the Hiring page): 59 points in all for 18 nodes in three wings.
+Wages and strikes: wages −4% and −6%, strike grace +10 min, the Payroll Reserve holds +50%,
+strike cooldown −25%. The work: overtime wage −10%, Abyssal Realm Produce Rate +5 twice, a free
+Shift Slot, the Room holds +25%. The crew: Folk mastery XP +5%, a path change at half price,
+Work Order rewards +15%, Town Standing +15%, trait progress +20%. Each wing ends in a
+**keystone**, and you may own only one: **Union contract** (wages −15%, but one Folk on strike
+stops the whole crew until it is settled), **Abyssal crews** (Abyssal Realm Produce Rate +15,
+but their wages there ×1.5) or **Council of Elders** (each Elder's bonus ×1.5, but retiring
+needs 48 hours on the skill). **Re-plan** un-buys every node and gives the points back for
+500,000 Abyssal Pieces, and the price doubles each time. Backups carry the tree.
+
 ## Work Orders
 
 From Hiring 8 the Hiring page has a **Work Orders** board: orders for items your Folks make.

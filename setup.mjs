@@ -11,7 +11,7 @@ export const BUILD = '2026-12-17.392';
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
  * the zip). Set to true while developing from the unpacked folder.
  */
-const DEV = true;
+const DEV = false;
 
 export async function setup(ctx) {
   const log = DEV ? (...args) => console.log('[Worker Folks]', ...args) : () => {};
