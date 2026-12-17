@@ -3,7 +3,7 @@
 // where and who can't first, then moves each Folk as a click on its card would. Folks the plan doesn't list are left
 // alone. Game-facing; the rules are in crew-plans-model.mjs.
 
-export function install(ctx, { swalClass, getHiring, model, resume, popupDidRender, tips, log }) {
+export function install(ctx, { swalClass, popupParts, getHiring, model, resume, popupDidRender, tips, log }) {
   let hiring;
   let api;
   ctx.onModsLoaded(() => { hiring = getHiring(); hiring.plans = api; });
@@ -223,8 +223,11 @@ export function install(ctx, { swalClass, getHiring, model, resume, popupDidRend
     const body = el('div', 'text-center wf-help-body wf-bulk');
     const byFolk = new Map(plan.entries.map((e) => [e.folkId, e]));
     const changing = rows.filter((r) => r.kind !== 'same' && r.kind !== 'skip');
+    // What changes in one band, a Folk a row beside its portrait; who stays as it is, a quiet line; what is left out, an
+    // amber-edged band under its own head.
     if (changing.length === 0) body.append(line(getLangString('MOD_WF_PLANS_NOTHING'), 'wf-subtle'));
-    else body.append(line(getLangString('MOD_WF_PLANS_HEAD_CHANGE'), 'font-w600'));
+    else body.append(popupParts.head(getLangString('MOD_WF_PLANS_HEAD_CHANGE')));
+    const changes = popupParts.band('wf-part-list');
     for (const r of changing) {
       const folk = hiring.crew.byId(r.folkId);
       const to = entryText(byFolk.get(r.folkId));
@@ -232,24 +235,27 @@ export function install(ctx, { swalClass, getHiring, model, resume, popupDidRend
         // An idle Folk on its skill starts (with the plan's recipe and queue); one at work switches or takes the queue.
         : r.kind === 'recipe' ? (!working(folk) ? 'MOD_WF_PLANS_LINE_START' : r.queueOnly ? 'MOD_WF_PLANS_LINE_QUEUE' : 'MOD_WF_PLANS_LINE_RECIPE')
           : r.idle ? 'MOD_WF_PLANS_LINE_IDLE' : 'MOD_WF_PLANS_LINE_MOVE';
-      body.append(line(templateLangString(key, { name: r.name, from: nowText(folk), to })));
+      changes.append(popupParts.faceRow(hiring.portraitOf?.(folk), line(templateLangString(key, { name: r.name, from: nowText(folk), to })), { small: true }));
     }
+    if (changing.length > 0) body.append(changes);
     const same = rows.filter((r) => r.kind === 'same');
-    if (same.length > 0) body.append(line(templateLangString('MOD_WF_PLANS_SAME', { names: same.map((r) => r.name).join(sep()) }), 'wf-subtle wf-bulk-head'));
+    if (same.length > 0) body.append(line(templateLangString('MOD_WF_PLANS_SAME', { names: same.map((r) => r.name).join(sep()) }), 'wf-subtle wf-part-note'));
     const skips = rows.filter((r) => r.kind === 'skip');
     if (skips.length > 0) {
-      body.append(line(getLangString('MOD_WF_PLANS_HEAD_SKIP'), 'font-w600 wf-bulk-head'));
+      body.append(popupParts.head(getLangString('MOD_WF_PLANS_HEAD_SKIP')));
+      const left = popupParts.band('wf-band-warn');
+      body.append(left);
       const gone = skips.filter((r) => r.why === 'gone').length;
       const grouped = (why) => skips.filter((r) => r.why === why).map((r) => r.name).join(sep());
       for (const why of ['walking', 'unavailable']) {
         const names = grouped(why);
-        if (names !== '') body.append(line(templateLangString(`MOD_WF_PLANS_SKIP_${why}`, { names }), 'text-warning'));
+        if (names !== '') left.append(line(templateLangString(`MOD_WF_PLANS_SKIP_${why}`, { names }), 'text-warning'));
       }
       for (const r of skips) {
-        if (r.why === 'held') body.append(line(templateLangString(r.holderInPlan ? 'MOD_WF_PLANS_SKIP_held_PLAN' : 'MOD_WF_PLANS_SKIP_held', { name: r.name, holder: r.holder, what: entryText(byFolk.get(r.folkId)) }), 'text-warning'));
-        if (r.why === 'refused') body.append(line(templateLangString('MOD_WF_PLANS_SKIP_refused', { name: r.name, reason: r.reason }), 'text-warning'));
+        if (r.why === 'held') left.append(line(templateLangString(r.holderInPlan ? 'MOD_WF_PLANS_SKIP_held_PLAN' : 'MOD_WF_PLANS_SKIP_held', { name: r.name, holder: r.holder, what: entryText(byFolk.get(r.folkId)) }), 'text-warning'));
+        if (r.why === 'refused') left.append(line(templateLangString('MOD_WF_PLANS_SKIP_refused', { name: r.name, reason: r.reason }), 'text-warning'));
       }
-      if (gone > 0) body.append(line(gone === 1 ? getLangString('MOD_WF_PLANS_SKIP_gone_ONE') : templateLangString('MOD_WF_PLANS_SKIP_gone', { count: numberWithCommas(gone) }), 'wf-subtle'));
+      if (gone > 0) left.append(line(gone === 1 ? getLangString('MOD_WF_PLANS_SKIP_gone_ONE') : templateLangString('MOD_WF_PLANS_SKIP_gone', { count: numberWithCommas(gone) }), 'wf-subtle'));
     }
     return body;
   };
@@ -260,7 +266,7 @@ export function install(ctx, { swalClass, getHiring, model, resume, popupDidRend
     SwalLocale.fire({
       didRender: popupDidRender,
       title: templateLangString('MOD_WF_PLANS_APPLY_TITLE', { name: plan.name }),
-      width: '32rem',
+      width: '38rem',
       html: previewBody(plan, rows),
       showCancelButton: true,
       focusCancel: !ok,
@@ -341,12 +347,15 @@ export function install(ctx, { swalClass, getHiring, model, resume, popupDidRend
     const byWhy = new Map();
     misses.forEach(({ why, name }) => byWhy.set(why, [...(byWhy.get(why) ?? []), name]));
     const body = el('div', 'text-center wf-help-body wf-bulk');
-    if (done > 0) body.append(line(head, 'font-w600 text-success'));
-    [...byWhy].forEach(([why, names], i) => body.append(line(templateLangString(`MOD_WF_BULK_WHY_${why}`, { names: names.join(sep()) }), i > 0 || done > 0 ? 'wf-bulk-head' : '')));
+    if (done > 0) body.append(line(head, 'font-w600 text-success wf-part-note'));
+    // Who stayed idle, one line a reason, in one amber-edged band (as Restart all's "Not started").
+    const left = popupParts.band('wf-band-warn');
+    [...byWhy].forEach(([why, names]) => left.append(line(templateLangString(`MOD_WF_BULK_WHY_${why}`, { names: names.join(sep()) }))));
+    body.append(left);
     SwalLocale.fire({
       didRender: popupDidRender,
       title: plan.name,
-      width: '32rem',
+      width: '38rem',
       html: body,
       confirmButtonText: getLangString('MOD_WF_BUTTON_CLOSE'),
       customClass: swalClass(),

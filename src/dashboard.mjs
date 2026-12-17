@@ -169,16 +169,20 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
 
   /** One paragraph per sentence (scan A-28, C-07, build .112). */
   const paragraphs = (text) => text.split(/(?<=[.!?])\s+/).filter(Boolean).map((line) => el('p', 'wf-help-p', line));
-  /** The reserve's capacity steps as a small table, from the code's own numbers (TIP_12; scan A-28, C-07). */
+  /**
+   * The reserve's capacity steps as a small table, from the code's own numbers (TIP_12; scan A-28, C-07), each as it
+   * holds now: the guild tree's Payroll Reserve node makes every step larger.
+   */
   const capacityTable = () => {
     const table = el('table', 'wf-help-table');
     const head = el('tr');
     head.append(el('th', '', getLangString('MOD_WF_TIP_12_LEVEL')), el('th', 'wf-num', getLangString('MOD_WF_TIP_12_HOLDS')));
     table.append(head);
+    const factor = hiring?.payroll?.capacityFactor?.() ?? 1;
     for (const [level, hours] of [...milestones.RESERVE_STEPS].sort((a, b) => a[0] - b[0])) {
       const row = el('tr');
       // Written as the milestones and the reserve help write it (build .136).
-      row.append(el('td', '', `${level}`), el('td', 'font-w600 wf-num', milestones.capacityText(hours, templateLangString)));
+      row.append(el('td', '', `${level}`), el('td', 'font-w600 wf-num', milestones.capacityText(hours * factor, templateLangString, formatFixed)));
       table.append(row);
     }
     return table;

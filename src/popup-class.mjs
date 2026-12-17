@@ -7,6 +7,44 @@ export const swalClass = (extra = {}) => {
   return typeof createSwalCustomClass === 'function' ? createSwalCustomClass(cls) : cls;
 };
 
+/**
+ * The parts of a popup that lists things (build .383, the While you were away look the user liked): a head above each
+ * grey band, one band a part, and a Folk's portrait beside a line about it.
+ */
+const make = (tag, cls) => {
+  const e = document.createElement(tag);
+  e.className = cls;
+  return e;
+};
+export const popupParts = {
+  head(text) {
+    const h = make('div', 'wf-band-head wf-part-head');
+    h.textContent = text;
+    return h;
+  },
+  band(...extra) {
+    return make('div', ['wf-band', ...extra].join(' '));
+  },
+  /** The portrait, 48px (32px small) in a well; null without a picture. */
+  face(url, { small = false } = {}) {
+    if (typeof url !== 'string' || url === '') return null;
+    const img = make('img', small ? 'wf-face wf-face-sm' : 'wf-face');
+    img.src = url;
+    img.alt = '';
+    return img;
+  },
+  /** A line (a node or text) beside a portrait. */
+  faceRow(url, content, { small = false } = {}) {
+    const row = make('div', small ? 'wf-face-row wf-face-row-sm' : 'wf-face-row');
+    const pic = popupParts.face(url, { small });
+    if (pic !== null) row.append(pic);
+    const text = make('div', 'wf-face-text');
+    text.append(content);
+    row.append(text);
+    return row;
+  },
+};
+
 let steadyWatch = null;
 
 /** The reserved scrollbar width stays for as long as any popup is up: one that replaces ours adds no padding of its own. */

@@ -82,12 +82,14 @@ export const CAPACITY_DAYS_FROM = 168;
 /**
  * One way to write a reserve capacity wherever it is printed (the help popup, the Tips table), so they all agree
  * with the milestone names (build .136). `t(key, vars)` is the language template; the hours and days keys carry
- * the unit.
+ * the unit. A step the guild tree makes larger can fall on a half day or hour (252 h, 10.5 days): one decimal then,
+ * written by `fmt(value, decimals)` (the game's locale formatter in the mod).
  */
-export function capacityText(hours, t) {
+export function capacityText(hours, t, fmt = (v, d) => v.toFixed(d)) {
+  const one = (v) => { const r = Math.round(v * 10) / 10; return Number.isInteger(r) ? `${r}` : fmt(r, 1); };
   return hours >= CAPACITY_DAYS_FROM
-    ? t('MOD_WF_CAPACITY_DAYS', { days: `${Math.floor(hours / 24)}` })
-    : t('MOD_WF_CAPACITY_HOURS', { hours: `${hours}` });
+    ? t('MOD_WF_CAPACITY_DAYS', { days: one(hours / 24) })
+    : t('MOD_WF_CAPACITY_HOURS', { hours: one(hours) });
 }
 
 export function promotionsUnlocked(level) {

@@ -361,7 +361,7 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
     if (state === null || !model.canDecline(c)) return;
     const price = model.declinePrice(state, c);
     const body = `<div class="text-center">${templateLangString('MOD_WF_COMM_DECLINE_TEXT', { figure: `<span class="font-w600">${figureName(c.figure)}</span>`, what: askHtml(c) })}</div>`
-      + `<div class="text-center mt-2">${templateLangString('MOD_WF_COMM_DECLINE_COST', { points: `<span class="font-w600 text-warning">${standingText(price)}</span>` })}</div>`;
+      + `<div class="wf-band text-center mt-3">${templateLangString('MOD_WF_COMM_DECLINE_COST', { points: `<span class="font-w600 text-warning">${standingText(price)}</span>` })}</div>`;
     SwalLocale.fire({
       didRender: popupDidRender,
       title: getLangString('MOD_WF_COMM_DECLINE_TITLE'),

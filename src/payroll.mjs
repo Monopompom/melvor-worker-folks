@@ -141,12 +141,15 @@ export function install(ctx, { getHiring, wages, pricing, milestones, resume, lo
     /** Reserve capacity in hours of the whole crew's wages (0 while the milestone is locked). */
     capacityHours() {
       const hours = hiring.levels?.reserveCapacityHours() ?? Infinity;
-      // The guild tree's Payroll Reserve node: the same steps, each holding more.
-      return hours * (1 + Math.max(0, hiring.playerModifier?.('folkReserveCapacity') ?? 0) / 100);
+      return hours * api.capacityFactor();
+    },
+    /** The guild tree's Payroll Reserve node: the same steps, each holding more (×1.5 with it, ×1 without). */
+    capacityFactor() {
+      return 1 + Math.max(0, hiring.playerModifier?.('folkReserveCapacity') ?? 0) / 100;
     },
     /** The capacity written as the milestones write it: "24 h", "72 h", "7 days", "30 days" (build .136). */
     capacityText() {
-      return milestones.capacityText(api.capacityHours(), templateLangString);
+      return milestones.capacityText(api.capacityHours(), templateLangString, formatFixed);
     },
     capacityOf(currencyId) {
       const hours = api.capacityHours();

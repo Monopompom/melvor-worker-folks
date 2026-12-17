@@ -41,6 +41,10 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
   const hasTree = (record) => {
     try { const r = typeof record === 'string' ? JSON.parse(record) : record; return r !== null && typeof r === 'object' && r.tree !== undefined; } catch { return false; }
   };
+  /** The guild tree's bought nodes a backup holds, or undefined when it holds no tree part. */
+  const treeNodesIn = (record) => {
+    try { const r = typeof record === 'string' ? JSON.parse(record) : record; return Array.isArray(r?.tree?.nodes) ? r.tree.nodes.length : undefined; } catch { return undefined; }
+  };
   const when = (at) => { try { return new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch { return new Date(at).toISOString(); } };
   const ours = (o) => o?.namespace === NS;
   const voyageLoaded = () => { try { return game.registeredNamespaces.hasNamespace('voyage'); } catch { return false; } };
@@ -153,6 +157,9 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
       [t('MOD_WF_BACKUP_ROW_BUYS'), num(Object.keys(b.buys).length)],
     ];
     if (built > 0) rows.push([t('MOD_WF_BACKUP_ROW_BUILDINGS'), num(built)]);
+    // The guild tree, with Into the Abyss only: how many of its nodes come back.
+    const nodes = getHiring()?.guildTree === undefined ? undefined : treeNodesIn(b.record);
+    if (nodes !== undefined) rows.push([t('MOD_WF_BACKUP_ROW_TREE'), num(nodes)]);
     return { rows };
   };
 

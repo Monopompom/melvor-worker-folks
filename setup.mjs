@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-17.381';
+export const BUILD = '2026-12-17.387';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -31,7 +31,7 @@ export async function setup(ctx) {
   const settingTexts = (await ctx.loadModule('src/setting-texts.mjs')).install(ctx, {
     model: await ctx.loadModule('src/setting-texts-model.mjs'), log,
   });
-  const { swalClass, fireQuick } = await ctx.loadModule('src/popup-class.mjs');
+  const { swalClass, fireQuick, popupParts } = await ctx.loadModule('src/popup-class.mjs');
   const state = { disabled: false };
   const loadedNames = () => { try { return mod.manager.getLoadedModList(); } catch { return []; } };
   const hasNamespace = (ns) => { try { return game.registeredNamespaces.hasNamespace(ns); } catch { return false; } };
@@ -88,7 +88,7 @@ export async function setup(ctx) {
   const layoutModel = await ctx.loadModule('src/layout-model.mjs');
   const layout = (await ctx.loadModule('src/layout.mjs')).install(ctx, { log, tips, model: layoutModel });
   // Stop / Restart / Restock / Settle all under the Overview's At work list (build .218).
-  const bulk = (await ctx.loadModule('src/bulk.mjs')).install(ctx, { swalClass, numbers,
+  const bulk = (await ctx.loadModule('src/bulk.mjs')).install(ctx, { swalClass, popupParts, numbers,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: await ctx.loadModule('src/bulk-model.mjs'),
     time,
@@ -97,7 +97,7 @@ export async function setup(ctx) {
     log,
   });
   // Saved crew plans, the Plans button beside them (round 5).
-  const plans = (await ctx.loadModule('src/crew-plans.mjs')).install(ctx, { swalClass,
+  const plans = (await ctx.loadModule('src/crew-plans.mjs')).install(ctx, { swalClass, popupParts,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: await ctx.loadModule('src/crew-plans-model.mjs'),
     resume: await ctx.loadModule('src/resume.mjs'),
@@ -444,7 +444,7 @@ export async function setup(ctx) {
   });
 
   // 5d3'''''. Folk moments and the "While you were away" queue (joint order round 5, API v13).
-  (await ctx.loadModule('src/moments.mjs')).install(ctx, { swalClass,
+  (await ctx.loadModule('src/moments.mjs')).install(ctx, { swalClass, popupParts,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: await ctx.loadModule('src/moments-model.mjs'),
     time,

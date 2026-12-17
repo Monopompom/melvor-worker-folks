@@ -10,8 +10,8 @@
           "skillTrees": [
             {
               "id": "Guild",
-              "name": "Guild",
-              "nameLang": "MOD_WF_TREE_NAME",
+              "name": "Abyssal",
+              "nameLang": "SPELL_CATEGORY_Abyssal",
               "media": "assets/guild_hall.webp",
               "nodes": [
                 {

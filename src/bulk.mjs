@@ -4,7 +4,7 @@
 // all: each skill starts again on what its Folk last started on); Restock all and Settle all show their bill first.
 // Nothing goes in the save. Game-facing; the rules are in bulk-model.mjs.
 
-export function install(ctx, { swalClass, getHiring, model, time, popupDidRender, tips, log, numbers }) {
+export function install(ctx, { swalClass, popupParts, getHiring, model, time, popupDidRender, tips, log, numbers }) {
   let hiring;
   /** Called once a bulk action has run (the Overview redraws). */
   let after = () => {};
@@ -28,6 +28,32 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
     : templateLangString(key, { count: `${folks.length}` }));
   const names = (folks) => folks.map((f) => f.name).join(getLangString('MOD_WF_LIST_SEP'));
   const room = () => hiring.room;
+  /**
+   * A bill's rows in a band, read from the left as the While you were away popup (the user, 17 Dec 2026: centred rows
+   * put each portrait somewhere else): the portrait, the name, then the amount or reason, all starting in one column
+   * across the full band, a rule between rows. `rows` are { folk, value (a node or text), cls }; a row with no Folk
+   * (the total) leaves the portrait cell empty.
+   */
+  const rowsTable = (rows) => {
+    const table = el('table', 'wf-bulk-table wf-bulk-rows');
+    for (const { folk, label, value, cls = '', valueCls = '' } of rows) {
+      const tr = el('tr', cls);
+      const pic = el('td', 'wf-bulk-face');
+      const face = folk === undefined ? null : popupParts.face(hiring.portraitOf?.(folk), { small: true });
+      if (face !== null) pic.append(face);
+      const value_ = el('td', `wf-bulk-value ${valueCls}`.trim());
+      value_.append(value);
+      tr.append(pic, el('td', 'wf-bulk-name', label ?? folk.name), value_);
+      table.append(tr);
+    }
+    return table;
+  };
+  /** The "can't" part of a bill: a Folk and its reason a row, in an amber-edged band. */
+  const whyBand = (rowsOf) => {
+    const band = popupParts.band('wf-band-warn');
+    band.append(rowsTable(rowsOf.map(({ folk, why }) => ({ folk, value: why, valueCls: 'wf-subtle' }))));
+    return band;
+  };
 
   const rowOf = (folk) => {
     const skill = hiring.skillOf(folk);
@@ -80,29 +106,22 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
       if (r.working || !r.hasSkill || !hiring.folkAvailable(r.folk)) continue;
       const why = room()?.startFolk(r.folk, hiring.lastPick?.(r.skill) ?? null) ?? 'notStarted';
       if (why === '') started.push(r.folk);
-      else misses.push({ why, name: r.folk.name });
+      else misses.push({ why, name: r.folk.name, folk: r.folk });
     }
     if (misses.length === 0) {
       if (started.length > 0) notify('success', done('MOD_WF_BULK_STARTED', started));
     } else {
       // Some stayed idle: who and why in a popup, never a toast that goes by unread (round 2). Laid out as Settle all's
-      // "Can't settle:": a heading, then one row a Folk, the name flush right and its reason flush left.
+      // "Can't settle:": a head, then a band of one row a Folk, the name flush right and its reason flush left.
       const body = el('div', 'text-center wf-help-body wf-bulk');
-      if (started.length > 0) body.append(line(done('MOD_WF_BULK_STARTED', started), 'font-w600 text-success'));
-      body.append(line(getLangString('MOD_WF_BULK_RESTART_LEFT_HEAD'), `font-w600${started.length > 0 ? ' wf-bulk-head' : ''}`));
-      const table = el('table', 'wf-bulk-table');
-      for (const [why, list] of model.byReason(misses)) {
-        for (const name of list) {
-          const tr = el('tr');
-          tr.append(el('td', 'wf-bulk-name', name), el('td', 'wf-bulk-why wf-subtle', getLangString(`MOD_WF_BULK_RESTART_WHY_${why}`)));
-          table.append(tr);
-        }
-      }
-      body.append(table);
+      if (started.length > 0) body.append(line(done('MOD_WF_BULK_STARTED', started), 'font-w600 text-success wf-part-note'));
+      body.append(popupParts.head(getLangString('MOD_WF_BULK_RESTART_LEFT_HEAD')));
+      const grouped = model.byReason(misses).flatMap(([why]) => misses.filter((m) => m.why === why));
+      body.append(whyBand(grouped.map((m) => ({ folk: m.folk, why: getLangString(`MOD_WF_BULK_RESTART_WHY_${m.why}`) }))));
       SwalLocale.fire({
         didRender: popupDidRender,
         title: getLangString('MOD_WF_BULK_RESTART'),
-        width: '32rem',
+        width: '38rem',
         html: body,
         // A popup that only tells: closed with the help popups' "Got it".
         confirmButtonText: getLangString('MOD_WF_BUTTON_GOT_IT'),
@@ -149,7 +168,7 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
     SwalLocale.fire({
       didRender: popupDidRender,
       title,
-      width: '32rem',
+      width: '38rem',
       html: body,
       showCancelButton: true,
       focusCancel: !ok,
@@ -196,18 +215,23 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
     const body = el('div', 'text-center wf-help-body wf-bulk');
     if (bill.fill.length === 0) body.append(line(getLangString('MOD_WF_BULK_RESTOCK_NOTHING'), 'wf-subtle'));
     else {
-      body.append(line(getLangString('MOD_WF_BULK_RESTOCK_HEAD'), 'font-w600'));
-      const tiles = el('div');
+      // What leaves the bank in one band, then each Folk's share of work beside its portrait in another.
+      body.append(popupParts.head(getLangString('MOD_WF_BULK_RESTOCK_HEAD')));
+      const tiles = popupParts.band();
       tiles.innerHTML = room().itemTiles(bill.total, { small: true });
       body.append(tiles);
+      const work = popupParts.band('wf-part-list');
       // A name bold, a time bold blue, as message popups write them.
       for (const f of bill.fill) {
         const time = esc(workTime(f.ms));
-        body.append(richLine('MOD_WF_BULK_RESTOCK_LINE', { name: `<span class="font-w600">${esc(f.folk.name)}</span>`, time: `<span class="font-w600 text-info">${time}</span>` }));
+        const text = richLine('MOD_WF_BULK_RESTOCK_LINE', { name: `<span class="font-w600">${esc(f.folk.name)}</span>`, time: `<span class="font-w600 text-info">${time}</span>` });
+        work.append(popupParts.faceRow(hiring.portraitOf?.(f.folk), text, { small: true }));
       }
+      body.append(work);
     }
-    if (bill.nothing.length > 0) body.append(line(templateLangString('MOD_WF_BULK_RESTOCK_SKIP', { names: names(bill.nothing) }), 'wf-subtle'));
-    for (const r of bill.noInputs) body.append(line(templateLangString('MOD_WF_BULK_RESTOCK_NO_INPUTS', { name: r.folk.name, skill: hiring.skillName(r.skill) }), 'wf-subtle'));
+    // Who is left out stays a quiet line under the bands: nothing to do there.
+    if (bill.nothing.length > 0) body.append(line(templateLangString('MOD_WF_BULK_RESTOCK_SKIP', { names: names(bill.nothing) }), 'wf-subtle wf-part-note'));
+    for (const r of bill.noInputs) body.append(line(templateLangString('MOD_WF_BULK_RESTOCK_NO_INPUTS', { name: r.folk.name, skill: hiring.skillName(r.skill) }), 'wf-subtle wf-part-note'));
     confirm({
       title: getLangString('MOD_WF_BULK_RESTOCK'),
       body,
@@ -237,7 +261,7 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
     const short = numbers?.shortNumber(whole) ?? numberWithCommas(whole);
     const exact = numberWithCommas(whole);
     const tip = short === exact ? '' : ` data-wf-exact="${esc(exact)}" tabindex="0"`;
-    return `${icon}<span class="font-w600 text-warning"${tip}>${esc(short)}</span>${c?.media ? '' : ` ${esc(c?.name ?? id)}`}`;
+    return `<span class="text-nowrap">${icon}<span class="font-w600 text-warning"${tip}>${esc(short)}</span>${c?.media ? '' : ` ${esc(c?.name ?? id)}`}</span>`;
   }).join(' + ');
   /** The exact sum as the tooltip of every short amount under `box`. */
   const tipExact = (box) => box?.querySelectorAll('[data-wf-exact]').forEach((e) => tips?.set(e, e.dataset.wfExact));
@@ -278,38 +302,28 @@ export function install(ctx, { swalClass, getHiring, model, time, popupDidRender
     // With someone left out, its heading and reasons say it all; the "can't pay any" line only for a bill of nothing.
     if (pay.length === 0 && left.length === 0) body.append(line(getLangString('MOD_WF_BULK_SETTLE_NOTHING'), 'wf-subtle'));
     else if (pay.length > 0) {
-      body.append(line(getLangString('MOD_WF_BULK_SETTLE_HEAD'), 'font-w600'));
-      // A table centred on its middle line (the user, 10 Nov 2026): names flush right against the amounts, amounts flush
-      // left, so the amounts start in one column however long the names are.
-      const table = el('table', 'wf-bulk-table');
-      const row = (nameHtml, amount, cls = '') => {
-        const tr = el('tr', cls);
-        const name = el('td', 'wf-bulk-name');
-        name.innerHTML = nameHtml;
-        const pays = el('td', 'wf-bulk-amount');
-        pays.innerHTML = amount;
-        tr.append(name, pays);
-        table.append(tr);
+      body.append(popupParts.head(getLangString('MOD_WF_BULK_SETTLE_HEAD')));
+      // The amounts start in one column however long the names are (the user, 10 Nov 2026), now read from the left.
+      const band = popupParts.band();
+      const amount = (html) => {
+        const s = el('span');
+        s.innerHTML = html;
+        return s;
       };
-      for (const f of pay) {
+      const rows = pay.map((f) => {
         const demands = (f.demand?.length ?? 0) > 0 ? ` ${esc(getLangString('MOD_WF_BULK_SETTLE_DEMANDS'))}` : '';
-        row(esc(f.name), `${amountHtml(parts.get(f))}${demands}`);
-      }
+        return { folk: f, value: amount(`${amountHtml(parts.get(f))}${demands}`), valueCls: 'wf-bulk-amount' };
+      });
       const total = model.payable(pay.map((f) => ({ key: f, parts: parts.get(f) })), () => Infinity).total;
-      if (pay.length > 1) row(esc(getLangString('MOD_WF_BULK_SETTLE_TOTAL')), amountHtml(total), 'wf-bulk-total');
-      body.append(table);
+      if (pay.length > 1) rows.push({ label: getLangString('MOD_WF_BULK_SETTLE_TOTAL'), value: amount(amountHtml(total)), cls: 'wf-bulk-total', valueCls: 'wf-bulk-amount' });
+      band.append(rowsTable(rows));
+      body.append(band);
     }
     // Who it leaves out, under a heading like "You pay:" (the user, 10 Nov 2026): one row a Folk, the name flush right
     // and its reason flush left, as the table above.
     if (left.length > 0) {
-      body.append(line(getLangString('MOD_WF_BULK_SETTLE_LEFT_HEAD'), 'font-w600 wf-bulk-head'));
-      const table = el('table', 'wf-bulk-table');
-      for (const { folk, why } of left) {
-        const tr = el('tr');
-        tr.append(el('td', 'wf-bulk-name', folk.name), el('td', 'wf-bulk-why wf-subtle', getLangString(`MOD_WF_BULK_SETTLE_WHY_${why}`)));
-        table.append(tr);
-      }
-      body.append(table);
+      body.append(popupParts.head(getLangString('MOD_WF_BULK_SETTLE_LEFT_HEAD')));
+      body.append(whyBand(left.map(({ folk, why }) => ({ folk, why: getLangString(`MOD_WF_BULK_SETTLE_WHY_${why}`) }))));
     }
     return body;
   };

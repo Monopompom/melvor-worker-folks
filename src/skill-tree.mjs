@@ -88,58 +88,52 @@ export function install(ctx, { model, getHiring, swalClass, popupDidRender, numb
     game.queueRequirementRenders();
     if (skillTreeMenu.currentSkillTree === tree) skillTreeMenu.setSkillTree(tree, game);
     changed();
-    log(`guild tree re-planned (${nodes.length} nodes, ${spent} points back, ${price} AP)`);
+    log(`tree re-planned (${nodes.length} nodes, ${spent} points back, ${price} AP)`);
     game.notifications.createSuccessNotification('worker_folks:replan', templateLangString('MOD_WF_TREE_REPLANNED', { points: `${tree.points}` }), hiring.media);
     return true;
   };
 
-  /** An Abyssal Pieces amount as the game's icon and a short number, amber, red when the bank is short. */
+  /** An Abyssal Pieces amount in full: the game's icon, the number bold amber (red when the bank is short), the name. */
   const apNode = (amount, short) => {
-    const span = el('span', 'text-nowrap');
-    const img = el('img', 'skill-icon-xs mr-1');
+    const span = el('span', 'wf-price-cost');
+    const img = el('img', 'skill-icon-xs');
     img.src = ap()?.media ?? '';
     img.alt = '';
-    span.append(img, el('span', `font-w600 ${short ? 'text-danger' : 'text-warning'}`, numbers.shortNumber(amount)));
+    span.append(img, el('span', `font-w600 ${short ? 'text-danger' : 'text-warning'}`, numberWithCommas(amount)), el('span', '', ap()?.name ?? ''));
     return span;
   };
+  const apText = (amount) => `${numberWithCommas(amount)} ${ap()?.name ?? ''}`.trim();
 
+  // Laid out as Voyage's re-plan and the shop's own confirm (the user, 17 Dec 2026: one look for the same act in both
+  // mods): what it does in one centred line, the price in a grey band, then the next price (and what you have, red,
+  // when short). Re-plan green and only when it can go; Keep it blue outline.
   const openReplan = () => {
     if (tree === undefined) return;
     const count = tree.unlockedNodes.length;
     const spent = tree.getTotalPointsSpent();
     const price = model.replanPrice(replans(), REPLAN_BASE);
     const next = model.replanPrice(replans() + 1, REPLAN_BASE);
+    const have = ap()?.amount ?? 0;
     const can = ap()?.canAfford(price) === true;
     const ok = count > 0 && can;
-    const root = el('div', 'wf-help-body');
-    const what = el('div', 'wf-band');
-    what.append(
-      el('p', 'wf-help-p', count === 0 ? getLangString('MOD_WF_TREE_REPLAN_NOTHING') : templateLangString('MOD_WF_TREE_REPLAN_BODY', { nodes: `${count}`, points: `${spent}` })),
-      el('p', 'wf-help-p', getLangString('MOD_WF_TREE_REPLAN_KEEPS')),
-    );
-    const cost = el('div', 'wf-band text-left wf-path-cost');
-    const row = el('div', 'wf-req');
-    row.tabIndex = 0;
-    const text = el('span', 'wf-req-text');
-    const [before, after = ''] = templateLangString('MOD_WF_TREE_REPLAN_COST', { cost: '\u0001' }).split('\u0001');
-    text.append(before, apNode(price, !can), after);
-    row.append(el('span', `wf-req-mark ${can ? 'text-success' : 'text-danger'}`, can ? '✓' : '✗'), text);
-    cost.append(row, el('p', 'wf-help-p wf-subtle mt-1', templateLangString('MOD_WF_TREE_REPLAN_NEXT', { cost: numbers.shortNumber(next) })));
-    tips?.set(row, templateLangString('MOD_WF_TREE_REPLAN_TIP', { cost: numberWithCommas(price) }));
-    root.append(what, cost);
-    if (!ok) root.append(el('div', 'text-warning mt-2', getLangString(count === 0 ? 'MOD_WF_TREE_REPLAN_NONE' : 'MOD_WF_TREE_REPLAN_SHORT')));
+    const root = el('div', 'text-center wf-replan');
+    root.append(el('div', '', count === 0 ? getLangString('MOD_WF_TREE_REPLAN_NOTHING') : templateLangString('MOD_WF_TREE_REPLAN_BODY', { points: numberWithCommas(spent) })));
+    if (count > 0) {
+      const band = el('div', 'wf-band wf-price-band');
+      band.append(el('span', 'wf-band-head', getLangString('MOD_WF_TREE_REPLAN_PRICE')), apNode(price, !can));
+      root.append(band, el('div', '', templateLangString('MOD_WF_TREE_REPLAN_NEXT', { cost: apText(next) })));
+      if (!can) root.append(el('div', 'text-danger', templateLangString('MOD_WF_TREE_REPLAN_HAVE', { have: apText(have) })));
+    }
     SwalLocale.fire({
       didRender: popupDidRender,
       title: getLangString('MOD_WF_TREE_REPLAN_TITLE'),
       width: '38rem',
       html: root,
-      // Going ahead with a known loss of the nodes and the Pieces: amber, as Retire.
-      customClass: swalClass({ popup: 'wf-ui', confirmButton: 'btn btn-warning m-1' }),
+      customClass: swalClass(),
+      showConfirmButton: ok,
       showCancelButton: true,
-      cancelButtonText: getLangString('MOD_WF_BUTTON_CANCEL'),
+      cancelButtonText: getLangString('MOD_WF_TREE_REPLAN_KEEP'),
       confirmButtonText: getLangString('MOD_WF_TREE_REPLAN'),
-      focusCancel: true,
-      didOpen: () => { const b = Swal.getConfirmButton(); if (b) b.disabled = !ok; },
       didDestroy: () => tips?.sweep(),
     }).then((result) => {
       if (result.isConfirmed) replan();

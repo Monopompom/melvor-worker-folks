@@ -56,7 +56,8 @@ test('every modifier the tree gives has its text in English; inverted are the th
   }
   const inverted = hiringData.data.modifiers.filter((m) => m.inverted === true).map((m) => m.id).sort();
   assert.deepEqual(inverted, ['elderRetireHours', 'folkAbyssalWage', 'folkCooldown', 'folkUnionContract']);
-  assert.equal(typeof en[treeData.nameLang], 'string');
+  // The tree is named with the game's own "Abyssal", as the game's skills name theirs, so the game translates it.
+  assert.equal(treeData.nameLang, 'SPELL_CATEGORY_Abyssal');
 });
 
 test('one keystone at a time: free while none or the same one is bought', () => {

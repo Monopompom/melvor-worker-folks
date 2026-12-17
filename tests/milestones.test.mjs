@@ -40,6 +40,11 @@ test('capacityText: hours under a week, days from one; the same words as the mil
   assert.equal(capacityText(72, t), '72 h');
   assert.equal(capacityText(168, t), '7 days');
   assert.equal(capacityText(720, t), '30 days');
+  // The guild tree's ×1.5: half days and hours get one decimal, whole ones none.
+  assert.equal(capacityText(24 * 1.5, t), '36 h');
+  assert.equal(capacityText(168 * 1.5, t), '10.5 days');
+  assert.equal(capacityText(720 * 1.5, t), '45 days');
+  assert.equal(capacityText(168 * 1.5, t, (v, d) => v.toFixed(d).replace('.', ',')), '10,5 days');
   // Every reserve step's milestone name ends with the same text the helper writes.
   for (const [level, hours] of RESERVE_STEPS) {
     const m = MILESTONES.find((x) => x.level === level);

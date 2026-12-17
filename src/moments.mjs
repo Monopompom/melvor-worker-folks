@@ -12,7 +12,7 @@ const TICK_MS = 50;
 const AWAY_ID = 'worker_folks:moments';
 const BUTTON_CLASS = { go: 'btn-success', risk: 'btn-warning', no: 'btn-outline-info' };
 
-export function install(ctx, { getHiring, model, time, tips, swalClass, popupDidRender, rand = Math.random, log }) {
+export function install(ctx, { getHiring, model, time, tips, swalClass, popupParts, popupDidRender, rand = Math.random, log }) {
   let hiring;
   /** Ticks since the last look (each CHECK_MS of game time). */
   let ticks = 0;
@@ -182,7 +182,7 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
     }
     const { def } = found;
     const a = def.answers.find((x) => x.id === def.defaultAnswer);
-    const line = { name: folk.name, text: safeText(def.text, folk), label: safeText(a.label, folk), price: a.price === undefined ? '' : safeText(a.price, folk), hint: safeText(a.hint, folk) };
+    const line = { id: folk.id, name: folk.name, text: safeText(def.text, folk), label: safeText(a.label, folk), price: a.price === undefined ? '' : safeText(a.price, folk), hint: safeText(a.hint, folk) };
     if (!answer(folk, def.defaultAnswer, { expired: true })) return;
     if (!game._isInOnlineLoop) awayLog.push(line);
     else notify('createInfoNotification', templateLangString('MOD_WF_MOMENT_RAN_OUT', { name: line.name, answer: line.label }), folk, 'worker_folks:momentRanOut');
@@ -282,17 +282,16 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
   const awayBody = (lines, rerender) => {
     const box = document.createElement('div');
     box.className = 'text-left wf-moments-away';
-    const head = (key) => {
-      const h = document.createElement('div');
-      h.className = 'font-w600 wf-subtle mt-2 mb-1';
-      h.textContent = getLangString(key);
-      return h;
-    };
+    const head = (key) => popupParts.head(getLangString(key));
+    // The Folk's portrait beside its question, so each moment reads as that Folk speaking; none for a Folk gone since.
+    const face = (folk) => (folk === undefined ? null : popupParts.face(hiring.portraitOf?.(folk)));
     // A moment's text names the Folk already ("Hald asks for an afternoon off"): the name is bolded where it stands,
     // and only a text without it gets the name as its own head line.
-    const row = (name, text) => {
+    const row = (name, text, folk) => {
       const r = document.createElement('div');
-      r.className = 'wf-alert-row';
+      r.className = 'wf-alert-row wf-face-row';
+      const pic = face(folk);
+      if (pic !== null) r.append(pic);
       const q = document.createElement('div');
       const at = name ? text.indexOf(name) : -1;
       if (at >= 0) {
@@ -300,26 +299,27 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
         b.className = 'font-w600';
         b.textContent = name;
         q.append(text.slice(0, at), b, text.slice(at + name.length));
-        r.append(q);
       } else {
         const who = document.createElement('div');
         who.className = 'font-w600';
         who.textContent = name;
-        q.textContent = text;
-        r.append(who, q);
+        q.append(who, text);
       }
+      q.className = 'wf-face-text';
+      r.append(q);
       return r;
     };
     if (lines.length > 0) {
       box.append(head('MOD_WF_MOMENTS_ANSWERED'));
-      const list = document.createElement('div');
+      // Answered ones share one band, a rule between rows: a long time away can hold many.
+      const list = popupParts.band();
       lines.forEach((l) => {
-        const r = row(l.name, l.text);
+        const r = row(l.name, l.text, l.id === undefined ? undefined : hiring.crew.byId(l.id));
         const took = document.createElement('small');
         took.className = 'd-block text-warning';
         const detail = [l.price, l.hint].filter((x) => x !== '' && x !== undefined).join(getLangString('MOD_WF_LIST_SEP'));
         took.textContent = templateLangString('MOD_WF_MOMENT_TOOK', { answer: detail === '' ? l.label : templateLangString('MOD_WF_NAME_PAREN', { name: l.label, detail }) });
-        r.append(took);
+        r.querySelector('.wf-face-text').append(took);
         list.append(r);
       });
       box.append(list);
@@ -327,18 +327,17 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
     const waiting = hiring.crew.all.filter((f) => openOf(f) !== undefined);
     if (waiting.length > 0) {
       box.append(head('MOD_WF_MOMENTS_WAITING'));
-      const list = document.createElement('div');
+      // Each waiting moment is its own band: the Folk and its question, then the answers across the band.
       waiting.forEach((folk) => {
         const { def } = openOf(folk);
-        const r = row(folk.name, safeText(def.text, folk));
+        const band = popupParts.band('wf-moment-band');
         const answers = answersOf(folk, def);
         const buttons = document.createElement('div');
-        buttons.className = 'wf-pay-row mt-2';
+        buttons.className = 'wf-pay-row wf-moment-answers';
         fillAnswers(buttons, folk, answers, rerender);
-        r.append(buttons);
-        list.append(r);
+        band.append(row(folk.name, safeText(def.text, folk), folk), buttons);
+        box.append(band);
       });
-      box.append(list);
     }
     return box;
   };
@@ -359,7 +358,7 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupDid
       SwalLocale.fire({
         title: getLangString('MOD_WF_MOMENTS_AWAY_TITLE'),
         html: shown,
-        width: '32rem',
+        width: '38rem',
         confirmButtonText: getLangString(away.length > 0 ? 'MOD_WF_BUTTON_NEXT' : 'MOD_WF_BUTTON_CLOSE'),
         customClass: swalClass?.(),
         didRender: popupDidRender,
