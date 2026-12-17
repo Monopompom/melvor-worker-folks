@@ -1523,7 +1523,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
           case 'licence': return templateLangString('MOD_WF_PROMO_NEED_licence', { role: this.roleName(plan.nextTier) });
           case 'mastery': return templateLangString('MOD_WF_PROMO_NEED_mastery', { gate: `${plan.gate}` });
           case 'diploma': return templateLangString('MOD_WF_PROMO_NEED_diploma', { item: plan.diploma?.name ?? '?' });
-          case 'gp': return templateLangString('MOD_WF_PROMO_NEED_gp', { cost: numberWithCommas(plan.cost) });
+          case 'gp': return templateLangString('MOD_WF_PROMO_NEED_gp', { cost: numbers.shortNumber(plan.cost) });
           default: return b;
         }
       });
@@ -1554,7 +1554,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       const fee = `<img class="skill-icon-xs mr-1" src="${this.game.gp.media}" alt="GP"><span class="font-w600 ${short ? 'text-danger' : 'text-warning'}">${numbers.shortNumber(severance)}</span>`;
       const severanceBand = severance > 0
         ? `<div class="wf-band text-left mt-2"><span class="${short ? 'text-danger' : 'text-success'}">${short ? '✗' : '✓'}</span> ${templateLangString('MOD_WF_FIRE_SEVERANCE', { cost: fee, percent: `${Math.round((this.levels?.firingSeveranceRate() ?? 0) * 100)}`, paid: numbers.shortNumber(this.costOf(folk)) })}</div>`
-          + (short ? `<div class="text-danger mt-2">${templateLangString('MOD_WF_FIRE_SHORT', { cost: numberWithCommas(severance) })}</div>` : '')
+          + (short ? `<div class="text-danger mt-2">${templateLangString('MOD_WF_FIRE_SHORT', { cost: numbers.shortNumber(severance) })}</div>` : '')
         : '';
       // Its gear and room on the same grey band (build .151): what reaches the bank, and in red what its free slots
       // can't take, each item with its own icon.
@@ -1590,7 +1590,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         // Asked again: the GP may have gone while the popup was open.
         const due = this.severanceOf(folk);
         if (due > this.game.gp.amount) {
-          this.game.notifications.createErrorNotification('worker_folks:fire', templateLangString('MOD_WF_FIRE_SHORT', { cost: numberWithCommas(due) }));
+          this.game.notifications.createErrorNotification('worker_folks:fire', templateLangString('MOD_WF_FIRE_SHORT', { cost: numbers.shortNumber(due) }));
           return;
         }
         if (due > 0) this.game.gp.remove(due);

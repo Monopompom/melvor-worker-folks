@@ -201,7 +201,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     SwalLocale.fire({
       didRender: popupDidRender,
       title: templateLangString('MOD_WF_FORGET_TITLE', { trait: nameOf(trait) }),
-      html: `<div class="text-center">${templateLangString('MOD_WF_FORGET_TEXT', { name: folk.name, amount: numberWithCommas(cost) })}</div>`,
+      html: `<div class="text-center">${templateLangString('MOD_WF_FORGET_TEXT', { name: folk.name, amount: numbers?.shortNumber(cost) ?? numberWithCommas(cost) })}</div>`,
       imageUrl: mediaOf(trait),
       imageWidth: 64,
       imageHeight: 64,

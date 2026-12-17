@@ -93,16 +93,22 @@ export function install(ctx, { model, getHiring, swalClass, popupDidRender, numb
     return true;
   };
 
-  /** An Abyssal Pieces amount in full: the game's icon, the number bold amber (red when the bank is short), the name. */
+  // Amounts in the game's short form (536T, 4.7M), as the shop and the other popups write money: the price doubles up
+  // to 30 times and in full ran to fifteen digits. The band's figure keeps the full amount on hover.
+  const shortAp = (amount) => numbers.shortNumber(Math.floor(amount));
+  /** An Abyssal Pieces amount: the game's icon, the short number bold amber (red when the bank is short), the name. */
   const apNode = (amount, short) => {
     const span = el('span', 'wf-price-cost');
     const img = el('img', 'skill-icon-xs');
     img.src = ap()?.media ?? '';
     img.alt = '';
-    span.append(img, el('span', `font-w600 ${short ? 'text-danger' : 'text-warning'}`, numberWithCommas(amount)), el('span', '', ap()?.name ?? ''));
+    const figure = el('span', `font-w600 ${short ? 'text-danger' : 'text-warning'}`, shortAp(amount));
+    const exact = numberWithCommas(Math.floor(amount));
+    if (exact !== figure.textContent) { figure.tabIndex = 0; tips?.set(figure, exact); }
+    span.append(img, figure, el('span', '', ap()?.name ?? ''));
     return span;
   };
-  const apText = (amount) => `${numberWithCommas(amount)} ${ap()?.name ?? ''}`.trim();
+  const apText = (amount) => `${shortAp(amount)} ${ap()?.name ?? ''}`.trim();
 
   // Laid out as Voyage's re-plan and the shop's own confirm (the user, 17 Dec 2026: one look for the same act in both
   // mods): what it does in one centred line, the price in a grey band, then the next price (and what you have, red,
@@ -121,7 +127,9 @@ export function install(ctx, { model, getHiring, swalClass, popupDidRender, numb
     if (count > 0) {
       const band = el('div', 'wf-band wf-price-band');
       band.append(el('span', 'wf-band-head', getLangString('MOD_WF_TREE_REPLAN_PRICE')), apNode(price, !can));
-      root.append(band, el('div', '', templateLangString('MOD_WF_TREE_REPLAN_NEXT', { cost: apText(next) })));
+      root.append(band);
+      // At the cap the next re-plan costs the same: the line would only repeat the price.
+      if (next > price) root.append(el('div', '', templateLangString('MOD_WF_TREE_REPLAN_NEXT', { cost: apText(next) })));
       if (!can) root.append(el('div', 'text-danger', templateLangString('MOD_WF_TREE_REPLAN_HAVE', { have: apText(have) })));
     }
     SwalLocale.fire({
