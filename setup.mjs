@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-17.390';
+export const BUILD = '2026-12-17.391';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -97,7 +97,7 @@ export async function setup(ctx) {
     log,
   });
   // Saved crew plans, the Plans button beside them (round 5).
-  const plans = (await ctx.loadModule('src/crew-plans.mjs')).install(ctx, { swalClass, popupParts,
+  const plans = (await ctx.loadModule('src/crew-plans.mjs')).install(ctx, { swalClass, popupParts, titleName,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: await ctx.loadModule('src/crew-plans-model.mjs'),
     resume: await ctx.loadModule('src/resume.mjs'),

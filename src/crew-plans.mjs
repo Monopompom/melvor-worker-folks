@@ -3,7 +3,7 @@
 // where and who can't first, then moves each Folk as a click on its card would. Folks the plan doesn't list are left
 // alone. Game-facing; the rules are in crew-plans-model.mjs.
 
-export function install(ctx, { swalClass, popupParts, getHiring, model, resume, popupDidRender, tips, log }) {
+export function install(ctx, { swalClass, popupParts, getHiring, model, resume, popupDidRender, titleName = (s) => s, tips, log }) {
   let hiring;
   let api;
   ctx.onModsLoaded(() => { hiring = getHiring(); hiring.plans = api; });
@@ -200,7 +200,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
   const confirmDelete = (plan, after) => {
     SwalLocale.fire({
       didRender: popupDidRender,
-      title: templateLangString('MOD_WF_PLANS_DELETE_TITLE', { name: plan.name }),
+      title: templateLangString('MOD_WF_PLANS_DELETE_TITLE', { name: titleName(plan.name) }),
       html: el('div', 'text-center wf-help-body', getLangString('MOD_WF_PLANS_DELETE_BODY')),
       showCancelButton: true,
       focusCancel: true,
@@ -265,7 +265,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     const ok = model.planDoesSomething(rows);
     SwalLocale.fire({
       didRender: popupDidRender,
-      title: templateLangString('MOD_WF_PLANS_APPLY_TITLE', { name: plan.name }),
+      title: templateLangString('MOD_WF_PLANS_APPLY_TITLE', { name: titleName(plan.name) }),
       width: '38rem',
       html: previewBody(plan, rows),
       showCancelButton: true,
@@ -354,7 +354,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     body.append(left);
     SwalLocale.fire({
       didRender: popupDidRender,
-      title: plan.name,
+      title: titleName(plan.name),
       width: '38rem',
       html: body,
       confirmButtonText: getLangString('MOD_WF_BUTTON_CLOSE'),

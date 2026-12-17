@@ -201,9 +201,11 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
     else game.notifications.createSuccessNotification('worker_folks:commission', text, icon);
   };
   const line = (c, kind, index) => getLangString(`MOD_WF_FIGURE_${c.figure}_${kind}_${index}`);
-  const askText = (c) => templateLangString('MOD_WF_COMM_ASK', { qty: n(c.qty), item: itemOf(c.itemId)?.name ?? c.itemId });
+  // The amount never ends a line apart from its item ("60 / Golden Potion I"): the space after it does not break.
+  const tieQty = (text) => text.replace('\u0001 ', '\u00a0').replace('\u0001', '');
+  const askText = (c) => tieQty(templateLangString('MOD_WF_COMM_ASK', { qty: `${n(c.qty)}\u0001`, item: itemOf(c.itemId)?.name ?? c.itemId }));
   // The same for a popup: the item's name is kept from the skill chips ("Crafting Potion I" is no Crafting skill).
-  const askHtml = (c) => templateLangString('MOD_WF_COMM_ASK', { qty: n(c.qty), item: `<span class="wf-item-name">${itemOf(c.itemId)?.name ?? c.itemId}</span>` });
+  const askHtml = (c) => tieQty(templateLangString('MOD_WF_COMM_ASK', { qty: `${n(c.qty)}\u0001`, item: `<span class="wf-item-name">${itemOf(c.itemId)?.name ?? c.itemId}</span>` }));
 
   /** Room left in the town's storage (all resources share it); Infinity when it can't be read. */
   const storageFree = () => {

@@ -55,6 +55,8 @@ export function startAgain(skill, pick) {
   // Woodcutting with no tree has no interval (the largest of none is -Infinity) and its start() throws half-way,
   // leaving the skill `isActive` with no timer: nothing to start on, so nothing is started.
   else if (skill.activeTrees instanceof Set && skill.activeTrees.size === 0) return;
+  // Thieving with no NPC has no interval either: its timer refuses a 0 tick and start() throws (Restart all, Apply plan).
+  else if (typeof skill.startThieving === 'function' && skill.currentNPC === undefined) return;
   else if (typeof skill.start === 'function') skill.start();
 }
 

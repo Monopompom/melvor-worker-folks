@@ -56,6 +56,16 @@ test('Woodcutting with no tree to go back to is not started', () => {
   assert.equal(started, 1, 'a tree still selected: a plain start()');
 });
 
+test('Thieving with no NPC to go back to is not started', () => {
+  let started = 0;
+  const thieving = { currentNPC: undefined, currentArea: undefined, startThieving() { started += 10; }, start() { started += 1; } };
+  startAgain(thieving, null);
+  assert.equal(started, 0);
+  thieving.currentNPC = 'man';
+  startAgain(thieving, null);
+  assert.equal(started, 1, 'an NPC still chosen: a plain start()');
+});
+
 test('a skill that keeps its own pick gets a plain start()', () => {
   let started = 0;
   const fishing = { selectedFish: 'shrimp', start() { started += 1; } };
