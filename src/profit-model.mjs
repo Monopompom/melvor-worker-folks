@@ -72,6 +72,15 @@ export function netPerHour({ intervalMs, outputs = [], inputs = [], preservation
 }
 
 /**
+ * Whether a reading in another currency stands in for the GP one: nothing the recipe makes or uses has a GP value, and
+ * something in the other currency does (abyssal goods sell for AP). Each reading is { outputs, inputs }.
+ */
+export function prefersOtherCurrency(gpRead, otherRead) {
+  const worth = (r) => (r === null || r === undefined ? 0 : sum(r.outputs) + sum(r.inputs));
+  return worth(gpRead) === 0 && worth(otherRead) > 0;
+}
+
+/**
  * A served Folk's part of its couriers, in GP per hour. Each line is one courier: `share` (0 to 1) of its whole
  * `wagePerHour` and `faresPerHour`.
  */

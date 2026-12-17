@@ -1,4 +1,5 @@
-// Net GP per hour for a Folk on the recipe open on a skill page, for the Worker popup's tiles. Game-facing: it reads
+// Net GP per hour for a Folk on the recipe open on a skill page, for the Worker popup's tiles (in AP for an abyssal
+// recipe: what it makes and uses sells for AP, not GP). Game-facing: it reads
 // the recipe's product, inputs and time as the Folk (its modifiers swapped in, src/acting.mjs) and leaves the sums to
 // src/profit-model.mjs. Nothing is rolled or recorded: the game's own reward getters also count stats, mastery XP and
 // pet rolls, so only the side-effect-free parts they are built from are read.
@@ -8,13 +9,18 @@
 // Anything else, or a page with nothing selected, gives no estimate.
 
 const GP_ID = 'melvorD:GP';
+const AP_ID = 'melvorItA:AbyssalPieces';
 const pctOf = (v) => Math.min(100, Math.max(0, Number(v) || 0)) / 100;
 
 export function install(ctx, { getHiring, model, rate, log }) {
   let hiring;
 
-  const gpValue = (item) => (item?.sellsFor?.currency?.id === GP_ID ? Math.max(0, item.sellsFor.quantity ?? 0) : 0);
-  const out = (item, qty) => ({ item, qty, value: gpValue(item) });
+  /** The currency this reading counts in: GP, or AP for an abyssal recipe (set by each reading in profitOf). */
+  let cur = GP_ID;
+  const saleValue = (item) => (item?.sellsFor?.currency?.id === cur ? Math.max(0, item.sellsFor.quantity ?? 0) : 0);
+  const out = (item, qty) => ({ item, qty, value: saleValue(item) });
+  /** The game's average-drop tables are keyed by the currency object. */
+  const curObj = (skill) => skill.game.currencies.getObjectByID(cur);
 
   /** The expected primary quantity of one action, from the same modifier reads as the game's roll. */
   const primary = (skill, item, base, action) => {
@@ -41,13 +47,13 @@ export function install(ctx, { getHiring, model, rate, log }) {
     });
   };
 
-  /** One action's inputs as [{ item, qty, value }], GP costs at 1 GP. */
+  /** One action's inputs as [{ item, qty, value }], costs in the reading's currency at 1. */
   const inputsFrom = (costs) => {
     if (costs === undefined || costs === null) return [];
     const list = costs.getItemQuantityArray().filter(({ quantity }) => quantity > 0).map(({ item, quantity }) => out(item, quantity));
     if (typeof costs.getCurrencyQuantityArray === 'function') {
       costs.getCurrencyQuantityArray().forEach(({ currency, quantity }) => {
-        if (currency?.id === GP_ID && quantity > 0) list.push({ qty: quantity, value: 1 });
+        if (currency?.id === cur && quantity > 0) list.push({ qty: quantity, value: 1 });
       });
     }
     return list;
@@ -66,12 +72,12 @@ export function install(ctx, { getHiring, model, rate, log }) {
       if (npc === undefined) return null;
       let gp = 0;
       (npc.currencyDrops ?? []).forEach(({ currency, quantity }) => {
-        if (currency?.id !== GP_ID) return;
+        if (currency?.id !== cur) return;
         const { min, max } = skill.getNPCCurrencyRange(npc, currency, quantity);
         gp += (min + max) / 2;
       });
       if (npc.lootTable?.size > 0 && typeof npc.lootTable.getAverageDropValue === 'function') {
-        const drop = npc.lootTable.getAverageDropValue().get(skill.game.gp) ?? 0;
+        const drop = npc.lootTable.getAverageDropValue().get(curObj(skill)) ?? 0;
         gp += (pctOf(skill.itemChance ?? 75)) * drop * (1 + pctOf(skill.getDoublingChance(npc)));
       }
       const stunMs = typeof skill.getStunInterval === 'function' ? skill.getStunInterval(npc) * (1 - pctOf(skill.stunAvoidanceChance ?? 0)) : 0;
@@ -102,7 +108,7 @@ export function install(ctx, { getHiring, model, rate, log }) {
       if (recipe === undefined) return null;
       const perfect = pctOf(skill.getRecipePerfectChance(recipe));
       const qty = primary(skill, recipe.product, recipe.baseQuantity ?? 1, recipe);
-      const value = (1 - perfect) * gpValue(recipe.product) + perfect * gpValue(recipe.perfectItem);
+      const value = (1 - perfect) * saleValue(recipe.product) + perfect * saleValue(recipe.perfectItem);
       return {
         intervalMs: skill.getRecipeCookingInterval(recipe),
         outputs: [{ qty, value }],
@@ -121,7 +127,7 @@ export function install(ctx, { getHiring, model, rate, log }) {
       let outputs;
       if (spell.produces === P.GP) {
         if (skill.selectedConversionItem === undefined) return null;
-        outputs = [{ qty: skill.getAlchemyGP(skill.selectedConversionItem, ratio), value: 1 }];
+        outputs = [{ qty: skill.getAlchemyGP(skill.selectedConversionItem, ratio), value: cur === GP_ID ? 1 : 0 }];
       } else if (spell.produces === P.Bar) {
         const product = skill.selectedSmithingRecipe?.product;
         if (product === undefined) return null;
@@ -132,7 +138,7 @@ export function install(ctx, { getHiring, model, rate, log }) {
         outputs = [out(recipe.perfectItem, ratio * doubled)];
       } else if (spell.produces === P.RandomGem || spell.produces === P.RandomSuperiorGem) {
         const table = spell.produces === P.RandomGem ? skill.game.randomGemTable : skill.game.randomSuperiorGemTable;
-        const avg = table?.getAverageDropValue?.().get(skill.game.gp);
+        const avg = table?.getAverageDropValue?.().get(curObj(skill));
         if (!(avg > 0)) return null;
         outputs = [{ qty: ratio * doubled, value: avg }];
       } else if (typeof spell.produces === 'object' && spell.produces?.sellsFor !== undefined) {
@@ -211,7 +217,8 @@ export function install(ctx, { getHiring, model, rate, log }) {
 
   /**
    * The estimate for `folk` on the recipe open on `skill`'s page:
-   * { actionsPerHour, makes, spends, wage, courier, net, wageCounted } per hour in GP, or null when there is none.
+   * { actionsPerHour, makes, spends, wage, courier, net, wageCounted, otherWage, courierApart, currencyId } per hour
+   * in `currencyId` (GP, or AP for an abyssal recipe), or null when there is none.
    */
   const profitOf = (folk, skill) => {
     if (folk === undefined || skill === undefined || typeof hiring?.asFolk !== 'function') return null;
@@ -220,20 +227,32 @@ export function install(ctx, { getHiring, model, rate, log }) {
     if (lockedAction(skill) !== null) return null;
     let read;
     try {
-      read = hiring.asFolk(folk, skill, () => readRecipe(skill));
+      // Read in GP; when nothing it makes or uses has a GP value (an abyssal recipe), read it again in AP.
+      read = hiring.asFolk(folk, skill, () => {
+        cur = GP_ID;
+        const gp = readRecipe(skill);
+        if (gp === null || gp === undefined || skill.game.currencies.getObjectByID(AP_ID) === undefined) return gp && { ...gp, currencyId: GP_ID };
+        cur = AP_ID;
+        const ap = readRecipe(skill);
+        return model.prefersOtherCurrency(gp, ap) ? { ...ap, currencyId: AP_ID } : { ...gp, currencyId: GP_ID };
+      });
     } catch (err) {
+      cur = GP_ID;
       // A recipe skill with nothing selected throws on its getters: no estimate.
       log('no GP/h estimate', skill?.id, err?.message ?? err);
       return null;
     }
+    cur = GP_ID;
     if (read === null || read === undefined) return null;
+    const { currencyId } = read;
     const { chance, batches } = read.yieldOf(folk);
     // Thieving: the Folk's own roll, then the NPC's (src/produce-rate.mjs folkSuccessRate). Cooking: a burn gives nothing.
     const success = chance * (read.npcRate === undefined ? 1 : pctOf(read.npcRate)) * (read.cookChance ?? 1);
     const payroll = hiring.payroll;
     const wageCurrencyId = payroll !== undefined && payroll.enabled ? payroll.currencyIdFor(skill) : null;
-    const wageCounted = wageCurrencyId === GP_ID;
-    // A wage in another currency (AP, abyssal work) can't go into a GP sum: the tooltip names it apart (build .338).
+    const wageCounted = wageCurrencyId === currencyId;
+    // A wage in another currency than the estimate's (AP wages on GP work, or GP wages on an AP recipe) can't go into
+    // its sum: the tooltip names it apart (build .338).
     const otherWage = wageCurrencyId !== null && !wageCounted ? { currencyId: wageCurrencyId, perHour: payroll.hourlyWageOf(folk, skill.id) } : null;
     const result = model.netPerHour({
       intervalMs: read.intervalMs,
@@ -244,9 +263,11 @@ export function install(ctx, { getHiring, model, rate, log }) {
       batches,
       failExtraMs: read.failExtraMs ?? 0,
       wagePerHour: wageCounted ? payroll.hourlyWageOf(folk, skill.id) : 0,
-      courierPerHour: courierCost(folk),
+      courierPerHour: currencyId === GP_ID ? courierCost(folk) : 0,
     });
-    return result === null ? null : { ...result, wageCounted, otherWage };
+    // Couriers are paid in GP: on an AP estimate they are named apart, like a wage in the other currency.
+    const courierApart = currencyId === GP_ID ? 0 : courierCost(folk);
+    return result === null ? null : { ...result, wageCounted, otherWage, courierApart, currencyId };
   };
 
   ctx.onModsLoaded(() => {

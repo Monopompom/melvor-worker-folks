@@ -1470,6 +1470,7 @@
   "MOD_WF_TIP_13": "晋升为师傅的帮工要选一条道路：拼搏者（产出率更高，工资更贵）、稳健者（工资更便宜，动作更慢）或学者（经验值和精通经验值更多，产出率更低）。成为工头后保留这条道路，并且更强。在它卡片上的道路处可以更换，花费该阶位的文凭和该阶位下次雇用价格的四分之一。",
   "MOD_WF_CTRL_NET_PATH": "已计入它的道路：${path}",
   "MOD_WF_CTRL_NET_WAGE_APART": "工资${amount} ${currency}/小时，未计入净收益",
+  "MOD_WF_CTRL_NET_COURIER_APART": "信使${amount} ${currency}/小时，未计入净收益",
   "MOD_WF_CTRL_NET_ELDER": "长老${name}：${bonus}",
   "MOD_WF_DASH_NEXT_ELDER": "让精通99级的工头退休，成为公会长老",
   "MOD_WF_TRAITS_LESSON": "${elder}的课程：${trait}，${n}/${max}",

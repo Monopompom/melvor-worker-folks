@@ -246,6 +246,16 @@ export function install(ctx, { model, getHiring, swalClass, popupDidRender, numb
     return r;
   });
   $('#modal-skill-tree').on('shown.bs.modal', () => { if (typeof skillTreeMenu !== 'undefined') fitSoon(skillTreeMenu); });
+  // The window reuses its node boxes for every tree, and a box keeps the requirement lines it built for the node it
+  // showed last. The keystones carry one requirement more than most nodes, so going to the guild tree from another
+  // tree ran past those lines and threw, which stopped the switch halfway (no re-plan button, no node fit). A box
+  // shown a new node builds its lines afresh. Another mod may add the same guard: clearing twice is harmless.
+  const shownNode = new WeakMap();
+  ctx.patch(SkillTreeNodeInfoElement, 'setNode').before(function (_tree, node) {
+    try {
+      if (shownNode.get(this) !== node) { this.clearRequirements(); shownNode.set(this, node); }
+    } catch (e) { log('node box requirements', e); }
+  });
 
   const api = {
     get tree() {

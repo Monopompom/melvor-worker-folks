@@ -1470,6 +1470,7 @@
   "MOD_WF_TIP_13": "親方に昇進した助っ人は進路を選びます：猛進（生産率が高く、賃金も高い）、堅実（賃金が安く、アクションが遅い）、学究（XPと熟練経験値が多く、生産率が低い）。頭領になっても強化された形で進路を続けます。カードの進路から、そのランクの修了証と、そのランクの次の雇い入れ価格の4分の1で変更できます。",
   "MOD_WF_CTRL_NET_PATH": "進路を反映：${path}",
   "MOD_WF_CTRL_NET_WAGE_APART": "賃金${amount}${currency}/時間（純益には含まない）",
+  "MOD_WF_CTRL_NET_COURIER_APART": "運び屋${amount}${currency}/時間（純益には含まない）",
   "MOD_WF_CTRL_NET_ELDER": "長老${name}：${bonus}",
   "MOD_WF_DASH_NEXT_ELDER": "熟練99の頭領を引退させ、ギルドの長老に",
   "MOD_WF_TRAITS_LESSON": "${elder}の授業：${trait}、${n}/${max}",

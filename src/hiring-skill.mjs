@@ -388,14 +388,14 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
     }
 
     /**
-     * The tile line "Net +412K GP/h" for a Folk on the recipe open on `skill`'s page (src/profit.mjs), green when it
+     * The tile line "Net +412K GP/h" (AP/h on an abyssal recipe) for a Folk on the recipe open on `skill`'s page, green when it
      * pays and red when it costs, with the sums in its tooltip; null when there is no estimate.
      */
     netLine(folk, skill) {
       const p = this.profitOf?.(folk, skill);
       if (p === null || p === undefined) return null;
-      const gp = this.game.currencies.getObjectByID('melvorD:GP');
-      const currency = gp?.name ?? 'GP';
+      const own = this.game.currencies.getObjectByID(p.currencyId ?? 'melvorD:GP');
+      const currency = own?.name ?? 'GP';
       // Rounded before the sign, so a net of -0.4 reads "+0", never "-0". The tile's line is short (412K); its tooltip
       // gives every sum in full, all in one format (round 2: "+9818" beside "-32.7K").
       const signed = (n, form = numbers.shortNumber) => { const r = Math.round(n); return `${r < 0 ? '\u2212' : '+'}${form(Math.abs(r))}`; };
@@ -408,6 +408,10 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         tip.push(templateLangString('MOD_WF_CTRL_NET_WAGE_APART', { amount: full(-p.otherWage.perHour), currency: other?.name ?? p.otherWage.currencyId }));
       }
       if (p.courier > 0) tip.push(templateLangString('MOD_WF_CTRL_NET_COURIER', { amount: full(-p.courier), currency }));
+      if (p.courierApart > 0) {
+        const gp = this.game.currencies.getObjectByID('melvorD:GP');
+        tip.push(templateLangString('MOD_WF_CTRL_NET_COURIER_APART', { amount: full(-p.courierApart), currency: gp?.name ?? 'GP' }));
+      }
       // The path is already in these sums (its Produce Rate, action time and wage); named so a change is explained.
       if (paths.isPath(folk.path) && paths.holdsPath(folk.tier) && this.paths !== undefined) {
         tip.push(templateLangString('MOD_WF_CTRL_NET_PATH', { path: this.paths.nameOf(folk.path, folk.tier) }));
@@ -420,7 +424,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       tip.push({ text: templateLangString('MOD_WF_CTRL_NET', { amount: full(p.net), currency }), cls: 'font-w600' });
       tip.push({ text: getLangString('MOD_WF_CTRL_NET_LEFT_OUT'), cls: 'text-muted' });
       return {
-        segments: [{ icon: gp?.media, text: templateLangString('MOD_WF_CTRL_NET', { amount: signed(p.net), currency }) }],
+        segments: [{ icon: own?.media, text: templateLangString('MOD_WF_CTRL_NET', { amount: signed(p.net), currency }) }],
         // Coloured by the rounded net like its sign, so a net of -0.4 reads "+0" in green, never in red. wf-worker-net:
         // on a tile you can't pick it fades with the portrait and badges.
         cls: `wf-worker-net ${Math.round(p.net) < 0 ? 'text-danger' : 'text-success'} font-w600`,

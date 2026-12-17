@@ -1470,6 +1470,7 @@
   "MOD_WF_TIP_13": "晉升為師傅的幫工要選一條道路：拼搏者（產出率更高，工資更貴）、穩健者（工資更便宜，動作更慢）或學者（經驗值和專精經驗值更多，產出率更低）。成為工頭後保留這條道路，而且更強。在它卡片上的道路處可以更換，花費該階級的文憑和該階級下一次僱用價格的四分之一。",
   "MOD_WF_CTRL_NET_PATH": "已計入它的道路：${path}",
   "MOD_WF_CTRL_NET_WAGE_APART": "工資 ${amount} ${currency}/小時，未計入淨利",
+  "MOD_WF_CTRL_NET_COURIER_APART": "信使 ${amount} ${currency}/小時，未計入淨利",
   "MOD_WF_CTRL_NET_ELDER": "長老${name}：${bonus}",
   "MOD_WF_DASH_NEXT_ELDER": "讓專精 99 的工頭退休，成為公會長老",
   "MOD_WF_TRAITS_LESSON": "${elder}的課程：${trait}，${n}/${max}",

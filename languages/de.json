@@ -1470,6 +1470,7 @@
   "MOD_WF_TIP_13": "Ein zum Meister beförderter Helfer wählt einen Pfad: Macher (höhere Produktionsrate, teurerer Lohn), Bedächtiger (billigerer Lohn, langsamere Aktionen) oder Gelehrter (mehr EP und Meisterungs-EP, niedrigere Produktionsrate). Als Vorarbeiter behält er den Pfad, stärker. Wechseln kannst du ihn über den Pfad auf seiner Karte, für das Diplom des Rangs und ein Viertel des nächsten Einstellungspreises dieses Rangs.",
   "MOD_WF_CTRL_NET_PATH": "Mit seinem Pfad gerechnet: ${path}",
   "MOD_WF_CTRL_NET_WAGE_APART": "Lohn ${amount} ${currency}/h, nicht im Netto gerechnet",
+  "MOD_WF_CTRL_NET_COURIER_APART": "Kurier ${amount} ${currency}/h, nicht im Netto gerechnet",
   "MOD_WF_CTRL_NET_ELDER": "Ältester ${name}: ${bonus}",
   "MOD_WF_DASH_NEXT_ELDER": "Einen Vorarbeiter mit Meisterung 99 zum Gildenältesten machen",
   "MOD_WF_TRAITS_LESSON": "Lektionen von ${elder}: ${trait}, ${n} von ${max}",

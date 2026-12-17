@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MS_PER_HOUR, courierPerHour, expectedPrimaryQuantity, folkYield, netPerHour } from '../src/profit-model.mjs';
+import { MS_PER_HOUR, courierPerHour, expectedPrimaryQuantity, folkYield, netPerHour, prefersOtherCurrency } from '../src/profit-model.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
 
@@ -126,4 +126,19 @@ test('Produce Rate as odds at the edges: 0 never succeeds, exactly 100 is one su
 test('primary quantity: a cut base percent still gives at least one item', () => {
   assert.equal(expectedPrimaryQuantity({ base: 1, basePercent: -90 }), 1);
   close(expectedPrimaryQuantity({ base: 1, basePercent: -90, flatAdditional: 2 }), 2);
+});
+
+test('currency: an abyssal recipe, worth nothing in GP and something in AP, is read in AP', () => {
+  const gp = { outputs: [{ qty: 1, value: 0 }], inputs: [{ qty: 2, value: 0 }] };
+  const ap = { outputs: [{ qty: 1, value: 40 }], inputs: [{ qty: 2, value: 5 }] };
+  assert.equal(prefersOtherCurrency(gp, ap), true);
+  // Inputs alone in AP count too (a recipe that makes nothing to sell).
+  assert.equal(prefersOtherCurrency({ outputs: [], inputs: [] }, { outputs: [], inputs: [{ qty: 1, value: 3 }] }), true);
+});
+
+test('currency: anything worth GP keeps the GP reading, and nothing in either keeps it too', () => {
+  assert.equal(prefersOtherCurrency({ outputs: [{ qty: 1, value: 10 }] }, { outputs: [{ qty: 1, value: 40 }] }), false);
+  assert.equal(prefersOtherCurrency({ outputs: [], inputs: [{ qty: 1, value: 1 }] }, { outputs: [{ qty: 1, value: 40 }] }), false);
+  assert.equal(prefersOtherCurrency({ outputs: [] }, { outputs: [] }), false);
+  assert.equal(prefersOtherCurrency({ outputs: [] }, null), false);
 });

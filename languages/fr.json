@@ -1470,6 +1470,7 @@
   "MOD_WF_TIP_13": "Un commis promu maître choisit une voie : Fonceur (taux de production plus haut, salaire plus cher), Posé (salaire moins cher, actions plus lentes) ou Érudit (plus d'XP et d'XP de maîtrise, taux de production plus bas). Devenu contremaître, il garde sa voie, renforcée. Changez-la depuis la voie sur sa carte, pour le diplôme du rang et un quart du prochain prix de recrutement de ce rang.",
   "MOD_WF_CTRL_NET_PATH": "Sa voie est comptée : ${path}",
   "MOD_WF_CTRL_NET_WAGE_APART": "Salaire ${amount} ${currency}/h, non compté dans le net",
+  "MOD_WF_CTRL_NET_COURIER_APART": "Coursier ${amount} ${currency}/h, non compté dans le net",
   "MOD_WF_CTRL_NET_ELDER": "Ancien ${name} : ${bonus}",
   "MOD_WF_DASH_NEXT_ELDER": "Faire d'un Contremaître à la maîtrise 99 un Ancien de la guilde",
   "MOD_WF_TRAITS_LESSON": "Leçons avec ${elder} : ${trait}, ${n} sur ${max}",
