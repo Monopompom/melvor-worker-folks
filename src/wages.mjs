@@ -4,6 +4,14 @@
 // each tier's wage is roughly a quarter of what that tier's Folk earns on the best money skill
 // of the stage its licence unlocks at, and more than it earns on an ordinary skill.
 export const WAGE_PER_HOUR = { Newbie: 75000, Junior: 300000, Middle: 1000000, Senior: 3000000, Expert: 8000000 };
+/**
+ * Wages paid in Abyssal Pieces (work on an Abyssal-realm action, with that option on) have their own table (the user,
+ * 17 Dec 2026). Abyssal goods sell for far fewer AP than Melvor goods sell for GP: paid at the GP figures, a Folk on
+ * the best abyssal action cost one to twenty times what it made from Journeyman up. Each tier's AP wage is about a
+ * third of what a Folk of that tier makes an hour on the best abyssal action at its abyssal qualification level
+ * (5 / 15 / 30 / 45 / 55), at base sale prices: about a twenty-fifth of the GP figures.
+ */
+export const AP_WAGE_PER_HOUR = { Newbie: 3000, Junior: 10000, Middle: 40000, Senior: 150000, Expert: 450000 };
 /** Wage difficulty presets (Mod Settings): key → multiplier on WAGE_PER_HOUR. 0 disables wages and strikes. */
 export const WAGE_PRESETS = [
   { key: 'nosweat', multiplier: 0 },
@@ -39,9 +47,9 @@ export const COOLDOWN_TICKS = {
   Expert: (8 * 60 * 60 * 1000) / TICK_MS,
 };
 
-/** Hourly wage of a tier after the global multiplier and a mastery discount (0–1). */
-export function hourlyWage(tier, { multiplier = 1, discount = 0 } = {}) {
-  const base = WAGE_PER_HOUR[tier];
+/** Hourly wage of a tier after the global multiplier and a mastery discount (0–1); `ap`: from the Abyssal Pieces table. */
+export function hourlyWage(tier, { multiplier = 1, discount = 0, ap = false } = {}) {
+  const base = (ap === true ? AP_WAGE_PER_HOUR : WAGE_PER_HOUR)[tier];
   if (base === undefined) throw new Error(`Unknown tier: ${tier}`);
   return base * Math.max(0, multiplier) * (1 - Math.min(Math.max(discount, 0), 1));
 }

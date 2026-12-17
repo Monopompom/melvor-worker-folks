@@ -272,7 +272,7 @@
   "MOD_WF_WAGE_PRESET_brutal": "Brutal · Lohn ×3",
   "MOD_WF_WAGE_PRESET_evil": "Höllisch hart · Lohn ×5",
   "MOD_WF_SETTING_AP_WAGES": "Löhne im Reich des Abgrunds in Abgrundmünzen",
-  "MOD_WF_SETTING_AP_WAGES_HINT": "Helfer an Aktionen im Reich des Abgrunds werden in Abgrundmünzen statt GM bezahlt, egal in welchem Reich du gerade bist.",
+  "MOD_WF_SETTING_AP_WAGES_HINT": "Helfer an Aktionen im Reich des Abgrunds werden in Abgrundmünzen statt GM bezahlt, zu eigenen, niedrigeren Sätzen, egal in welchem Reich du gerade bist.",
   "MOD_WF_SETTING_XP_RATE": "Anwerbungs-EP-Rate (%)",
   "MOD_WF_SETTING_XP_RATE_HINT": "Prozent der Anwerbungs-EP pro Arbeitsstunde (60 bis 600 je nach Rang). 100 ist die Voreinstellung, 200 verdoppelt; 0 bis 1000.",
   "MOD_WF_SETTING_QUIET_POPUPS": "Gewinn-Popups der Helfer ausblenden",

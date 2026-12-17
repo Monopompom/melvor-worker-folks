@@ -116,10 +116,14 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
         apId: AP_ID,
       });
     },
-    /** `skillId`: the skill it would work (the Worker picker's preview; a Guild Elder's chair there is wage relief). */
-    hourlyWageOf(folk, skillId = folk.skillId) {
+    /**
+     * `skillId`: the skill it would work (the Worker picker's preview; a Guild Elder's chair there is wage relief).
+     * `currencyId`: the currency to price it in, by default the one that skill's work is paid in (AP has its own table).
+     */
+    hourlyWageOf(folk, skillId = folk.skillId, { currencyId } = {}) {
       const skill = typeof skillId === 'string' ? game.skills.getObjectByID(skillId) : undefined;
-      return wages.hourlyWage(folk.tier, { multiplier: multiplier() * (hiring.wageFactor?.(folk, skill) ?? 1), discount: hiring.wageDiscount?.(folk, skillId) ?? 0 });
+      const id = currencyId ?? (skill !== undefined ? api.currencyIdFor(skill) : GP_ID);
+      return wages.hourlyWage(folk.tier, { multiplier: multiplier() * (hiring.wageFactor?.(folk, skill) ?? 1), discount: hiring.wageDiscount?.(folk, skillId) ?? 0, ap: id === AP_ID });
     },
     /** Hourly cost of the working crew, per currency id; `all` counts idle Folks too (in GP). */
     crewPerHour({ all = false } = {}) {
@@ -131,7 +135,7 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
         const working = job || (skill !== undefined && hiring.delegated.has(skill));
         if (!working && !all) return;
         const id = working && !job ? api.currencyIdFor(skill) : GP_ID;
-        out[id] = (out[id] ?? 0) + api.hourlyWageOf(folk);
+        out[id] = (out[id] ?? 0) + api.hourlyWageOf(folk, folk.skillId, { currencyId: id });
       });
       return out;
     },
@@ -375,10 +379,10 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
   const charge = ({ skill, folk, intervalMs, run = false }) => {
     if (folk === undefined || !api.enabled || !(intervalMs > 0)) return;
     repayDebt(folk);
-    const { amount, carry } = wages.wholeCharge(wages.wageForAction(folk.tier, intervalMs, { multiplier: multiplier() * (hiring.wageFactor?.(folk, skill) ?? 1), discount: hiring.wageDiscount?.(folk) ?? 0 }), folk.wageCarry);
+    const id = api.currencyIdFor(skill);
+    const { amount, carry } = wages.wholeCharge(wages.wageForAction(folk.tier, intervalMs, { multiplier: multiplier() * (hiring.wageFactor?.(folk, skill) ?? 1), discount: hiring.wageDiscount?.(folk) ?? 0, ap: id === AP_ID }), folk.wageCarry);
     folk.wageCarry = carry;
     if (amount === 0) return;
-    const id = api.currencyIdFor(skill);
     const cur = currency(id);
     const bank = cur === undefined ? 0 : cur.amount;
     const split = wages.splitPayment(amount, hiring.crew.reserveOf(id), bank);

@@ -272,7 +272,7 @@
   "MOD_WF_WAGE_PRESET_brutal": "残酷 · ×3工资",
   "MOD_WF_WAGE_PRESET_evil": "邪恶硬核 · ×5工资",
   "MOD_WF_SETTING_AP_WAGES": "深渊国度工资用深渊币支付",
-  "MOD_WF_SETTING_AP_WAGES_HINT": "从事深渊国度动作的帮工用深渊币而非金币领工资，无论你身在哪个国度。",
+  "MOD_WF_SETTING_AP_WAGES_HINT": "从事深渊国度动作的帮工用深渊币而非金币领工资，按深渊币自己的较低标准，无论你身在哪个国度。",
   "MOD_WF_SETTING_XP_RATE": "​招募​经验值倍率（%）",
   "MOD_WF_SETTING_XP_RATE_HINT": "每小时工作所得​招募​经验值的百分比（按阶位60到600）。默认100，200为翻倍；范围0到1000。",
   "MOD_WF_SETTING_QUIET_POPUPS": "隐藏帮工的收益弹窗",

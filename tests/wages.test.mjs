@@ -4,7 +4,7 @@ import {
   depositPlan, hourlyWage, wageForAction, wholeCharge, splitPayment, hoursCovered, onUnpaid,
   severance, settlement, cooldownAfterSettlement, tickCooldown, COOLDOWN_TICKS,
   WAGE_PRESETS, DEFAULT_WAGE_PRESET, presetMultiplier, repayDebt, graceLeftMs, reserveLow, STRIKE_GRACE_MS,
-  wageCurrencyId,
+  wageCurrencyId, WAGE_PER_HOUR, AP_WAGE_PER_HOUR,
 } from '../src/wages.mjs';
 
 test('wages follow the realm of the work, not the realm the player has open', () => {
@@ -45,6 +45,23 @@ test('wages are prorated by interval: 10 s and 3 s actions cost the same per hou
   assert.equal(hourlyWage('Junior', { multiplier: 2 }), 600000);
   assert.equal(hourlyWage('Junior', { multiplier: 0 }), 0);
   assert.equal(hourlyWage('Junior', { discount: 0.5 }), 150000);
+});
+
+test('wages paid in Abyssal Pieces come from their own, smaller table', () => {
+  const tiers = ['Newbie', 'Junior', 'Middle', 'Senior', 'Expert'];
+  assert.deepEqual(Object.keys(AP_WAGE_PER_HOUR), tiers);
+  assert.deepEqual(tiers.map((t) => hourlyWage(t, { ap: true })), [3000, 10000, 40000, 150000, 450000]);
+  tiers.forEach((t, i) => {
+    // Between a fortieth and a fifteenth of the GP figure, rising with the tier.
+    const share = AP_WAGE_PER_HOUR[t] / WAGE_PER_HOUR[t];
+    assert.ok(share >= 1 / 40 && share <= 1 / 15, `${t}: ${share}`);
+    if (i > 0) assert.ok(AP_WAGE_PER_HOUR[t] > AP_WAGE_PER_HOUR[tiers[i - 1]]);
+  });
+  // Presets, discounts and the per-action split work the same on either table.
+  assert.equal(hourlyWage('Expert', { ap: true, multiplier: presetMultiplier('evil') }), 2250000);
+  assert.equal(hourlyWage('Middle', { ap: true, discount: 0.5 }), 20000);
+  assert.equal(wageForAction('Expert', 3600, { ap: true }), 450);
+  assert.equal(hourlyWage('Expert'), 8000000);
 });
 
 test('wholeCharge carries fractions so totals stay exact', () => {

@@ -272,7 +272,7 @@
   "MOD_WF_WAGE_PRESET_brutal": "殘酷 · ×3 工資",
   "MOD_WF_WAGE_PRESET_evil": "邪惡硬核 · ×5 工資",
   "MOD_WF_SETTING_AP_WAGES": "深淵領域的工資以深淵幣支付",
-  "MOD_WF_SETTING_AP_WAGES_HINT": "進行深淵領域動作的幫工改領深淵幣而非金幣，不論你身在哪個領域。",
+  "MOD_WF_SETTING_AP_WAGES_HINT": "進行深淵領域動作的幫工改領深淵幣而非金幣，按深淵幣自己的較低標準，不論你身在哪個領域。",
   "MOD_WF_SETTING_XP_RATE": "​招募​經驗值倍率（%）",
   "MOD_WF_SETTING_XP_RATE_HINT": "每小時工作所得​招募​經驗值的百分比（依階級 60 到 600）。預設 100，200 為兩倍；範圍 0 到 1000。",
   "MOD_WF_SETTING_QUIET_POPUPS": "隱藏幫工的獲得提示",

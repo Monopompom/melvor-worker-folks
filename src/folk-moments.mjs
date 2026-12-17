@@ -35,7 +35,8 @@ export function install(ctx, { getHiring, bulk, numbers, rand = Math.random, log
   const trait = (id) => templateLangString(`MOD_WF_TRAIT_${id}`, { skill: '' }).trim();
   const hours = (h) => (typeof numberWithCommas === 'function' ? numberWithCommas(h) : `${h}`);
   const gp = () => game.currencies.getObjectByID(GP_ID);
-  const costOf = (folk) => Math.max(1, Math.round(PAY_HOURS * (hiring.payroll?.hourlyWageOf(folk) ?? 0)));
+  // Paid in GP, so priced from the GP wages even for a Folk on abyssal work.
+  const costOf = (folk) => Math.max(1, Math.round(PAY_HOURS * (hiring.payroll?.hourlyWageOf(folk, folk.skillId, { currencyId: GP_ID }) ?? 0)));
   const needsGp = (folk) => {
     const cost = costOf(folk);
     return gp()?.canAfford(cost) === true ? '' : templateLangString('MOD_WF_MOMENT_NEEDS_GP', { cost: numbers?.shortNumber(cost) ?? numberWithCommas(cost) });

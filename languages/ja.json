@@ -272,7 +272,7 @@
   "MOD_WF_WAGE_PRESET_brutal": "過酷（賃金×3）",
   "MOD_WF_WAGE_PRESET_evil": "鬼畜ハードコア（賃金×5）",
   "MOD_WF_SETTING_AP_WAGES": "深淵領域の賃金を深淵コインで支払う",
-  "MOD_WF_SETTING_AP_WAGES_HINT": "深淵領域のアクションで働く助っ人には、あなたがどちらの領域にいても、GPではなく深淵コインで支払います。",
+  "MOD_WF_SETTING_AP_WAGES_HINT": "深淵領域のアクションで働く助っ人には、あなたがどちらの領域にいても、GPではなく深淵コインで、深淵コイン用の低い賃金で支払います。",
   "MOD_WF_SETTING_XP_RATE": "​雇用​XPの割合（%）",
   "MOD_WF_SETTING_XP_RATE_HINT": "1時間の作業で得られる​雇用​XP（ランクにより60〜600）に対する割合です。100がデフォルトで、200で2倍になります。0〜1000。",
   "MOD_WF_SETTING_QUIET_POPUPS": "助っ人の獲得ポップアップを隠す",

@@ -272,7 +272,7 @@
   "MOD_WF_WAGE_PRESET_brutal": "Brutal · salaires ×3",
   "MOD_WF_WAGE_PRESET_evil": "Hardcore diabolique · salaires ×5",
   "MOD_WF_SETTING_AP_WAGES": "Salaires du Royaume abyssal en Pièces abyssales",
-  "MOD_WF_SETTING_AP_WAGES_HINT": "Les commis travaillant sur des actions du Royaume abyssal sont payés en Pièces abyssales et non en PO, quel que soit votre royaume.",
+  "MOD_WF_SETTING_AP_WAGES_HINT": "Les commis travaillant sur des actions du Royaume abyssal sont payés en Pièces abyssales et non en PO, à des tarifs propres plus bas, quel que soit votre royaume.",
   "MOD_WF_SETTING_XP_RATE": "Taux d'XP de Recrutement (%)",
   "MOD_WF_SETTING_XP_RATE_HINT": "Pourcentage de l'XP de Recrutement par heure de travail (60 à 600 selon le rang). 100 par défaut, 200 la double ; de 0 à 1000.",
   "MOD_WF_SETTING_QUIET_POPUPS": "Masquer les gains des commis",

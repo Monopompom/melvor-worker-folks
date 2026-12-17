@@ -42,11 +42,19 @@ export async function install(ctx, { mergeLang }) {
     globalThis.fetchLanguageJSON = async (lang) => {
       const json = await original(lang);
       markLang(lang);
-      const merged = mergeLang(json, await load(lang));
-      // Once the game has put the new strings in place, every card is drawn again: a card that had nothing new to
-      // show kept the old language until then.
-      setTimeout(() => document.dispatchEvent(new CustomEvent('worker-folks-language')), 0);
-      return merged;
+      return mergeLang(json, await load(lang));
+    };
+  }
+
+  // Names set once on game objects, shop texts and the cards keep the language they were made in: setLanguage()
+  // switches in place, without a reload. setLanguage stores the new strings, then calls updateUIForLanguageChange(),
+  // so the event goes out first thing in that call. A timer started after fetchLanguageJSON can fire too early, while
+  // another mod's wrapper of that function still awaits, and the old names would stay.
+  const uiUpdate = globalThis.updateUIForLanguageChange;
+  if (typeof uiUpdate === 'function') {
+    globalThis.updateUIForLanguageChange = function (...args) {
+      try { document.dispatchEvent(new CustomEvent('worker-folks-language')); } catch {}
+      return uiUpdate.apply(this, args);
     };
   }
 

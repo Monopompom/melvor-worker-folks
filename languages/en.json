@@ -272,7 +272,7 @@
   "MOD_WF_WAGE_PRESET_brutal": "Brutal · ×3 wages",
   "MOD_WF_WAGE_PRESET_evil": "Evil hardcore · ×5 wages",
   "MOD_WF_SETTING_AP_WAGES": "Abyssal Realm wages in Abyssal Pieces",
-  "MOD_WF_SETTING_AP_WAGES_HINT": "Folks working on Abyssal Realm actions are paid in AP instead of GP, whichever realm you are in.",
+  "MOD_WF_SETTING_AP_WAGES_HINT": "Folks working on Abyssal Realm actions are paid in AP instead of GP, at AP's own lower rates, whichever realm you are in.",
   "MOD_WF_SETTING_XP_RATE": "Hiring XP rate (%)",
   "MOD_WF_SETTING_XP_RATE_HINT": "Percent of the Hiring XP an hour of work gives (60 to 600 by tier). 100 is the default, 200 doubles it; 0 to 1000.",
   "MOD_WF_SETTING_QUIET_POPUPS": "Hide Folks’ gain popups",
