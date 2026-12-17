@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-17.392';
+export const BUILD = '2026-12-17.394';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -173,6 +173,7 @@ export async function setup(ctx) {
   const workOrderRules = await ctx.loadModule('src/work-orders-model.mjs');
   const workOrders = await ctx.loadModule('src/work-orders.mjs');
   const commissionRules = await ctx.loadModule('src/commissions-model.mjs');
+  const labelsModel = await ctx.loadModule('src/labels-model.mjs');
   const commissions = await ctx.loadModule('src/commissions.mjs');
   const daydreamRules = await ctx.loadModule('src/daydream-model.mjs');
   const daydream = (await ctx.loadModule('src/daydream.mjs')).install({ model: daydreamRules });
@@ -224,12 +225,14 @@ export async function setup(ctx) {
     hasItA: game.registeredNamespaces.hasNamespace('melvorItA'),
   };
   const t = (key, vars = {}) => templateLangString(key, vars);
-  await ctx.gameData.addPackage({ $schema: '', namespace: 'worker_folks', data: shopData.buildShopData(expansions, t) });
-  // Names that live in data/hiring.json come from the language file too.
-  const category = game.shop.categories.getObjectByID('worker_folks:WorkerFolks');
-  if (category !== undefined) category._name = getLangString('MOD_WF_SHOP_CATEGORY');
-  const token = game.items.getObjectByID('worker_folks:Mastery_Token_Hiring');
-  if (token !== undefined) token._name = getLangString('MOD_WF_ITEM_MASTERY_TOKEN');
+  // The packages whose names come from the language file. The game keeps a modded object's name from the package and
+  // never reads the language file again, so each one is built again when the language changes (relabel, below).
+  const labelled = [];
+  const addLabelled = async (build) => {
+    labelled.push(build);
+    await ctx.gameData.addPackage({ $schema: '', namespace: 'worker_folks', data: build() });
+  };
+  await addLabelled(() => shopData.buildShopData(expansions, t));
   // Overseer's Outfit, Hiring Skillcape(s), the pet Bruno and the Ancient Relics set. Added after
   // the shop package so the outfit lands after the licences in the Worker Folks category.
   await ctx.gameData.addPackage('data/extras.json');
@@ -241,31 +244,31 @@ export async function setup(ctx) {
   await ctx.gameData.addPackage({ $schema: '', namespace: 'worker_folks', data: stewardRules.stewardPackage() });
   // The bags a Folk wears in its Cape slot for a bigger room (build .152): Crafting recipes among the game's Bags.
   const hasFull = game.registeredNamespaces.hasNamespace('melvorF');
-  await ctx.gameData.addPackage({ $schema: '', namespace: 'worker_folks', data: roomRules.bagPackage({ hasFull }, (id) => ({
+  await addLabelled(() => roomRules.bagPackage({ hasFull }, (id) => ({
     name: getLangString(`MOD_WF_ITEM_${id}`),
     description: templateLangString('MOD_WF_BAG_DESC', roomRules.bagRange(id)),
-  })) });
+  })));
   // Guild Heirlooms: six rare pieces of Folk gear, found by Folk actions once a Guild Hall stands. No game modifiers on
   // the items: the mod reads the Folk's slot, so they do nothing for the player. Only with the full game: without
   // Township's Grasslands no Hall stands, and items no one can find would bar the item log's completion.
   if (hasFull) {
-    await ctx.gameData.addPackage({ $schema: '', namespace: 'worker_folks', data: heirloomRules.heirloomPackage((id) => ({
+    await addLabelled(() => heirloomRules.heirloomPackage((id) => ({
       name: getLangString(`MOD_WF_ITEM_${id}`),
       description: getLangString(`MOD_WF_ITEM_${id}_DESC`),
-    })) });
+    })));
   }
   // Township Commissions at Known and Honoured: the Guild Charter and Freedom of the Town, and Township's Guild Hall and
   // Guild Square, which ask for them (Township's biomes come with the full game).
   if (hasFull) {
-    const guildText = {
+    const guildText = () => ({
       charter: getLangString('MOD_WF_ITEM_Guild_Charter'),
       charterDesc: getLangString('MOD_WF_ITEM_Guild_Charter_DESC'),
       hall: getLangString('MOD_WF_BUILDING_Guild_Hall'),
       freedom: getLangString('MOD_WF_ITEM_Freedom_of_the_Town'),
       freedomDesc: getLangString('MOD_WF_ITEM_Freedom_of_the_Town_DESC'),
       square: getLangString('MOD_WF_BUILDING_Guild_Square'),
-    };
-    await ctx.gameData.addPackage({ $schema: '', namespace: 'worker_folks', data: commissionRules.guildPackage(guildText) });
+    });
+    await addLabelled(() => commissionRules.guildPackage(guildText()));
   }
   // Stories (Honoured): the town's projects in three commissions; each finished one hands over a deed that builds its
   // decoration in Township.
@@ -274,29 +277,50 @@ export async function setup(ctx) {
     stories = commissionRules.storiesFrom(await ctx.loadData('data/commissions.json'));
   } catch (err) { log('stories not loaded', err); }
   if (hasFull && stories.length > 0) {
-    const storyText = Object.fromEntries(stories.map((st) => [st.id, {
+    const storyText = () => Object.fromEntries(stories.map((st) => [st.id, {
       deed: getLangString(`MOD_WF_STORY_${st.id}_DEED`),
       deedDesc: getLangString(`MOD_WF_STORY_${st.id}_DEED_DESC`),
       building: getLangString(`MOD_WF_STORY_${st.id}_BUILDING`),
     }]));
-    await ctx.gameData.addPackage({ $schema: '', namespace: 'worker_folks', data: commissionRules.storyPackage(stories, storyText) });
+    await addLabelled(() => commissionRules.storyPackage(stories, storyText()));
   }
-  Object.entries(gearData.LANG.items).forEach(([id, keys]) => {
-    const item = game.items.getObjectByID(`worker_folks:${id}`);
-    if (item === undefined) return;
-    item._name = getLangString(keys.name);
-    if (keys.description !== undefined) item._customDescription = getLangString(keys.description);
-  });
-  Object.entries(gearData.LANG.pet).forEach(([id, keys]) => {
-    const pet = game.pets.getObjectByID(`worker_folks:${id}`);
-    if (pet === undefined) return;
-    pet._name = getLangString(keys.name);
-    pet._hint = getLangString(keys.hint);
-  });
-  Object.entries(gearData.LANG.relics).forEach(([id, key]) => {
-    const relic = game.ancientRelics.getObjectByID(`worker_folks:${id}`);
-    if (relic !== undefined) relic._name = getLangString(key);
-  });
+  // Every name the mod gives a game object, from the language file in use: at load, and again when the language
+  // changes without a reload (the character screen's language picker does that).
+  const findLabelled = (kind, id) => {
+    if (kind === 'item') return game.items.getObjectByID(id);
+    if (kind === 'purchase') return game.shop.purchases.getObjectByID(id);
+    if (kind === 'building') return game.township?.buildings?.getObjectByID(id);
+    return undefined;
+  };
+  const relabel = () => {
+    // Names that live in data/hiring.json and data/extras.json.
+    const category = game.shop.categories.getObjectByID('worker_folks:WorkerFolks');
+    if (category !== undefined) category._name = getLangString('MOD_WF_SHOP_CATEGORY');
+    const token = game.items.getObjectByID('worker_folks:Mastery_Token_Hiring');
+    if (token !== undefined) token._name = getLangString('MOD_WF_ITEM_MASTERY_TOKEN');
+    Object.entries(gearData.LANG.items).forEach(([id, keys]) => {
+      const item = game.items.getObjectByID(`worker_folks:${id}`);
+      if (item === undefined) return;
+      item._name = getLangString(keys.name);
+      if (keys.description !== undefined) item._customDescription = getLangString(keys.description);
+    });
+    Object.entries(gearData.LANG.pet).forEach(([id, keys]) => {
+      const pet = game.pets.getObjectByID(`worker_folks:${id}`);
+      if (pet === undefined) return;
+      pet._name = getLangString(keys.name);
+      pet._hint = getLangString(keys.hint);
+    });
+    Object.entries(gearData.LANG.relics).forEach(([id, key]) => {
+      const relic = game.ancientRelics.getObjectByID(`worker_folks:${id}`);
+      if (relic !== undefined) relic._name = getLangString(key);
+    });
+    for (const build of labelled) {
+      try { labelsModel.applyLabels(labelsModel.labelsOf(build()), findLabelled); } catch (e) { log('names not set again', e); }
+    }
+  };
+  relabel();
+  // The Shop's hire and Shift Slot texts follow in tuning (its listener comes later, so it runs after this one).
+  document.addEventListener('worker-folks-language', () => { try { relabel(); } catch (e) { log('names not set again', e); } });
   // Ancient Relics: Hiring joins the random level-cap increase picks of the expansions' cap tables.
   const capMods = milestones.capIncreaseModifications(expansions);
   if (capMods !== undefined) await ctx.gameData.addPackage({ $schema: '', namespace: 'worker_folks', modifications: capMods });

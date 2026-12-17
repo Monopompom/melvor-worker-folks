@@ -189,13 +189,20 @@ export function reserveRoom({ hours, perHour, reserve }) {
 }
 
 /**
- * Data modifications that offer Hiring in the random level-cap increase picks of the
- * expansions' Ancient Relics cap tables (standard levels only; Hiring has no abyssal levels).
+ * Data modifications that put Hiring into the expansions' Ancient Relics level-cap tables the
+ * way the game's own non-combat skills are: among the dungeons' random picks, and in the fixed
+ * raises to 100 (Impending Darkness) and 120 (Throne of the Herald), with Woodcutting's values.
  */
 export function capIncreaseModifications({ hasAoD = false, hasTotH = false, hasItA = false } = {}, skillID = 'worker_folks:Hiring') {
   const list = [];
-  if (hasAoD) list.push({ id: 'melvorAoD:Pre99Dungeons', randomIncreases: { add: [{ skillID, increase: 15, maximum: 99 }] } });
-  if (hasTotH) list.push({ id: 'melvorTotH:Post99Dungeons', randomIncreases: { add: [{ skillID, increase: 8, maximum: 120 }] } });
+  if (hasAoD) {
+    list.push({ id: 'melvorAoD:Pre99Dungeons', randomIncreases: { add: [{ skillID, increase: 15, maximum: 99 }] } });
+    list.push({ id: 'melvorAoD:ImpendingDarknessSet100', setIncreases: { add: [{ skillID, value: 100 }] } });
+  }
+  if (hasTotH) {
+    list.push({ id: 'melvorTotH:Post99Dungeons', randomIncreases: { add: [{ skillID, increase: 8, maximum: 120 }] } });
+    list.push({ id: 'melvorTotH:ThroneOfTheHeraldSet120', setIncreases: { add: [{ skillID, value: 120 }] } });
+  }
   // Abyssal levels: among the Abyss depths' random picks as the base skills are, and to 60 with the final depth.
   if (hasItA) {
     list.push({ id: 'melvorItA:TheAbyss', randomIncreases: { add: [{ skillID, increase: 15, maximum: 60 }] } });

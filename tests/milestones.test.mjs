@@ -108,8 +108,14 @@ test('reserve room', () => {
 test('cap increase modifications only for loaded expansions', () => {
   assert.equal(capIncreaseModifications({}), undefined);
   const both = capIncreaseModifications({ hasAoD: true, hasTotH: true });
-  assert.equal(both.skillLevelCapIncreases.length, 2);
+  assert.deepEqual(both.skillLevelCapIncreases.map((c) => c.id), [
+    'melvorAoD:Pre99Dungeons', 'melvorAoD:ImpendingDarknessSet100', 'melvorTotH:Post99Dungeons', 'melvorTotH:ThroneOfTheHeraldSet120',
+  ]);
   assert.equal(both.skillLevelCapIncreases[0].randomIncreases.add[0].skillID, 'worker_folks:Hiring');
+  assert.deepEqual(both.skillLevelCapIncreases[1].setIncreases.add[0], { skillID: 'worker_folks:Hiring', value: 100 });
+  assert.deepEqual(both.skillLevelCapIncreases[3].setIncreases.add[0], { skillID: 'worker_folks:Hiring', value: 120 });
+  const aodOnly = capIncreaseModifications({ hasAoD: true }).skillLevelCapIncreases;
+  assert.deepEqual(aodOnly.map((c) => c.id), ['melvorAoD:Pre99Dungeons', 'melvorAoD:ImpendingDarknessSet100']);
   const ita = capIncreaseModifications({ hasItA: true }).skillLevelCapIncreases;
   assert.deepEqual(ita.map((c) => c.id), ['melvorItA:TheAbyss', 'melvorItA:FinalDepthSetAbyssal60']);
   assert.deepEqual(ita[0].randomIncreases.add[0], { skillID: 'worker_folks:Hiring', increase: 15, maximum: 60 });

@@ -172,6 +172,8 @@ export function create(ctx, { model, settingTexts, log }) {
         hiring.ownGuards.register('work', ({ skill }) => refuse(skill));
         hiring.ownGuards.register('staff', ({ action, skill }) => (action === 'assign' ? refuse(skill) : undefined));
       });
+      // A language change sets the Shop's names again with the default rises; the tuned ones go back on after.
+      document.addEventListener('worker-folks-language', () => refreshShopTexts());
       ctx.onCharacterLoaded(() => {
         if (hiring === undefined) return;
         // A stored value outside the limits (an older save, a backup code) comes back to the one in use.
