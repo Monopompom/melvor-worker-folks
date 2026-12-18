@@ -274,7 +274,9 @@ change hands once every 24 hours. The Elder in the chair gives every Folk workin
 | Scholar | +15% Folk mastery XP |
 
 An Elder of the skill can also **teach** one of its traits (not Loyal or Veteran; Specialist only in its own skill).
-Every 8 hours a Folk works that skill is one lesson toward the trait, up to three. A Folk that already has the trait,
+Every 8 hours a Folk works that skill is one lesson toward the trait, up to three. From
+Hiring 106 the skill can have a **second lesson**, another of the teacher's traits, on its
+own clock. A Folk that already has the trait,
 or waits for a slot for it, takes none. The **Guild Elders** block on the Hiring page shows each skill's chair,
 teacher, lesson, pupil and gallery.
 
@@ -319,8 +321,10 @@ can out-eat even a fully built Township. A fresh Folk earns 40% of its tier wage
 raises with mastery: 55% at 50, 74% at 90 and the full wage at 99, so the crew costs more
 as it gets better.
 Wages come from the **Payroll Reserve** on the Hiring page first, then from your bank. Work
-on Abyssal Realm actions is paid in Abyssal Pieces, everything else in GP, whichever realm
-you have open: switching realms changes nothing for a Folk at work.
+on Abyssal Realm actions is paid in Abyssal Pieces (Trainee 3,000, Apprentice 10,000,
+Journeyman 40,000, Master 150,000, Foreman 450,000 an hour, with the same raises),
+everything else in GP, whichever realm you have open: switching realms changes nothing for a
+Folk at work.
 
 If neither can pay, the Folk keeps working unpaid for a grace of **15 minutes of work** (30
 from Folk mastery 25, 15 more from the 25% mastery pool checkpoint) and then **strikes**.
@@ -383,9 +387,11 @@ before it, a Folk warns you (**Strike talk**): Settle now opens the Settle all b
 ## Hiring levels
 
 Hiring gains XP for every hour your Folks work, by tier: Trainee 60, Apprentice 140,
-Journeyman 220, Master 380, Foreman 600 (failed actions count, as they do for wages; the rate
-is a setting). It shows as a "+N Hiring XP" notification like any other skill; delivered Work
-Orders pay more, Township Commissions a little. Open
+Journeyman 220, Master 380, Foreman 600 at the start, more as your Hiring level grows (failed
+actions count, as they do for wages; the rate is a setting). It shows as a "+N Hiring XP"
+notification like any other skill; delivered Work Orders pay more, Township Commissions a
+little. The pace follows Fishing played nonstop, a little slower: a full crew that delivers
+every Work Order reaches 99 in about 40 days and 120 in about 140. Open
 **View Milestones** on the Hiring page for the full list. The levels unlock management
 features: the Payroll Reserve at 5 (24 h of the whole crew's wages, growing to 72 h at 35,
 7 days at 65 and 30 days at 95), the Work Orders board at 8 (more orders at 30 and 70, the
@@ -394,7 +400,9 @@ apology bonus at 25, Township Commissions at 30, the Quartermaster job and half 
 automatic restart of a Folk's skill after a settlement at 55, supply lines at 60, Auto-restock at 75, cheaper Overtime (×1.5 wages)
 at 85, no firing severance at 90, a free Shift Slot and a +20% Foreman crew bonus cap at 99
 and, with Throne of the Herald, -10%
-wages at 100, a second free Shift Slot at 110 and 50% promotion fees at 120. Locked
+wages at 100, a fifth Work Order at 103, Guild Elders teaching two traits at once at 106, a
+second free Shift Slot at 110, Guild orders at 114, a third free Shift Slot at 117 and 50%
+promotion fees at 120. Without the expansion the levels past 99 and their unlocks don't show. Locked
 buttons show the level they need. In Ancient Relics the milestones above your level cap
 are marked "raise level cap", and Hiring can appear among the random cap increases.
 
@@ -421,7 +429,7 @@ needs 48 hours on the skill). **Re-plan** un-buys every node and gives the point
 From Hiring 8 the Hiring page has a **Work Orders** board: orders for items your Folks make.
 Only what a Folk's work puts in your bank counts, from the moment the order appears; what you
 make yourself doesn't, and selling or using the items later changes nothing. An order asks for
-about 2 (Small), 6 (Medium) or 16 (Large) hours of work on a recipe you have unlocked, picked
+about 2 (Small), 6 (Medium), 16 (Large) or, from Hiring 114, 24 (Guild) hours of work on a recipe you have unlocked, picked
 from the newest recipes of the skills a Folk can work, Abyssal Realm ones included (by your
 Abyssal Level; nothing that needs an abyssal gem).
 The hours count the whole chain from raw materials at base speed: gathering the logs, ore or
@@ -436,17 +444,19 @@ A delivered order pays at once:
   shown on its card. A failed action's wage counts toward the order the Folk is filling. With
   wages off (No sweat) orders pay no GP. Wages paid in Abyssal Pieces (the Abyssal Realm
   wages option) are paid back the same way in AP.
-- **Hiring XP**: a tenth of a level's worth (Small), a fifth (Medium) or two fifths (Large), at
-  your Hiring level when it's delivered. An abyssal order pays abyssal Hiring XP, by your
-  Hiring Abyssal Level, and its gems are abyssal ones.
+- **Hiring XP**: about an hour of the Hiring pace (see Hiring levels) for a Small order, twice
+  that for a Medium, four times for a Large and eight times for a Guild order, at your Hiring
+  level when it's delivered. An abyssal order pays abyssal Hiring XP, by your Hiring Abyssal
+  Level, and its gems are abyssal ones.
 - **Items**: a Medium order adds a Hiring mastery token. A Large one adds one extra shown on
   its card: 1–2 tokens, a diploma (an item your highest Licence's promotion asks for), a stack
-  of fishing junk or a handful of random gems.
+  of fishing junk or a handful of random gems. A Guild order adds two tokens and a Large
+  order's extra, doubled.
 
 Every 24 hours of game time, offline included, the board refreshes: delivered orders and ones
 nobody started go, and an order in progress gets one more day before it goes undelivered. A
 delivered order's place stays empty until the refresh. Hiring 8 gives 2 Small orders, 30 three
-with Medium ones, 70 four with Large ones; from 50 a **Reroll** (1,000,000 GP) replaces every
+with Medium ones, 70 four with Large ones, 103 five and 114 Guild ones; from 50 a **Reroll** (1,000,000 GP) replaces every
 order nobody has started. Delivered and expired orders while you were away show in the Welcome
 Back summary. The board is a block on the Hiring page you can move and fold like the Overview.
 
@@ -473,8 +483,8 @@ A delivered commission pays, never in GP:
   for every 8 hours asked. Only what your town's storage takes is kept; the card warns you
   first when the storage is too full.
 - **Town Standing**, one point per hour of work asked.
-- **Hiring XP**: a fortieth of a level's worth per 8 hours, at your Hiring level when it is
-  delivered.
+- **Hiring XP**: about a quarter of an hour of the Hiring pace per 8 hours asked, at your
+  Hiring level when it is delivered.
 
 **Decline** turns down a commission no Folk is on, for a quarter of its Standing (taken from
 what you hold). The figure withdraws it and pays for what came, without the bonus; its place
