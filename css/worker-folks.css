@@ -733,9 +733,12 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
    count; then one reward a line. A delivered one dims under its green badge. */
 #worker-folks-orders > .wf-dash-content { padding: 16px !important; }
 .wf-orders-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 12px; }
-/* Four columns at most (build .176): a board holds four cards at most, so on a wide screen the cards grow to fill the
-   row instead of leaving a fifth column empty. 36px: the three gaps. */
+/* Four columns at most (build .176): a board holds four cards up to Hiring 103, so on a wide screen the cards grow to
+   fill the row instead of leaving a fifth column empty. 36px: the three gaps. */
 .wf-orders-grid { grid-template-columns: repeat(auto-fill, minmax(max(15rem, calc((100% - 36px) / 4)), 1fr)); }
+/* Five cards from Hiring 103 (Throne of the Herald): five columns where 15rem each fits, else the cards wrap as before.
+   48px: the four gaps. */
+.wf-orders-grid.wf-orders-5 { grid-template-columns: repeat(auto-fill, minmax(max(15rem, calc((100% - 48px) / 5)), 1fr)); }
 /* A band with only text in it (the board before Hiring 8) takes the whole row, not one card's width. */
 .wf-orders-locked { grid-column: 1 / -1; }
 .wf-orders-clock { font-size: 0.9rem; white-space: nowrap; }
@@ -1124,10 +1127,11 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-elder-title-icon { width: 40px; height: 40px; }
 .wf-elder-portrait { display: block; width: 56px; height: 56px; border-radius: 50%; }
 .wf-elder-bonus { font-size: 0.875rem; text-wrap: balance; }
-/* Teacher and Lesson: the label at the left, the picker a fixed share of the row, so both line up and a long name
-   shows more before its ellipsis (the user, 8 Dec 2026). */
-.wf-elder .wf-job > span { flex: none; }
-.wf-elder .wf-job-pick { flex: 0 1 65%; }
+/* Teacher, Lesson and Second lesson: the label at the left, the picker a fixed share of the row, so all of them line
+   up and a long name shows more before its ellipsis (the user, 8 Dec 2026). A label too long for its share wraps
+   instead of narrowing its picker (build .399: "Second lesson" pushed its picker out of line). */
+.wf-elder .wf-job > span { flex: 1 1 0; min-width: 0; overflow-wrap: break-word; }
+.wf-elder .wf-job-pick { flex: 0 0 60%; }
 .wf-elder .wf-job-pick .dropdown-toggle { width: 100%; }
 .wf-elder-skill, .wf-elder-name { overflow-wrap: break-word; text-wrap: balance; min-width: 0; }
 .wf-elder-pupil { text-wrap: pretty; }

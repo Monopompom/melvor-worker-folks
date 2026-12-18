@@ -90,8 +90,8 @@ export const LESSONS_MAX = 3;
  * Folk moments read): `<id>.lesson`, and `Specialist:<skill>.lesson` for the skill it was taught in.
  */
 export const lessonKey = (id, skillId = null) => (id === 'Specialist' ? `${specialistPrefix}${skillId}.lesson` : `${id}.lesson`);
-/** Work toward the next lesson on a skill, in ms. */
-const lessonWorkKey = (skillId) => `lessonWork:${skillId}`;
+/** Work toward the next lesson on a skill, in ms; the second lesson (Hiring 106) counts on its own clock. */
+const lessonWorkKey = (skillId, slot = 1) => (slot === 2 ? `lessonWork:${skillId}:2` : `lessonWork:${skillId}`);
 const isLessonKey = (k) => k.endsWith('.lesson');
 
 /** Sends a trait's learning count back to zero (Forget, fading). */
@@ -148,9 +148,9 @@ export function lessonsOf(state, id, skillId = null) {
 /**
  * Counts `ms` of work on `skillId` toward lessons in trait `id` (the skill's teacher's lesson) and gives every lesson
  * now due. Nothing counts toward a trait the Folk holds or waits on, one that isn't teachable, or one it had every
- * lesson in. Returns the lessons given (0 mostly).
+ * lesson in. `slot` 2: the skill's second lesson, on its own clock. Returns the lessons given (0 mostly).
  */
-export function addLessonWork(state, id, { skillId, ms, lessonMs = LESSON_MS } = {}) {
+export function addLessonWork(state, id, { skillId, ms, lessonMs = LESSON_MS, slot = 1 } = {}) {
   const def = BY_ID.get(id);
   const n = Number(ms);
   if (def === undefined || !TEACHABLE.includes(id) || typeof skillId !== 'string' || !(n > 0) || has(state, id)) return 0;
@@ -158,7 +158,7 @@ export function addLessonWork(state, id, { skillId, ms, lessonMs = LESSON_MS } =
   const per = def.learn.target * LESSON_SHARE;
   const had = lessonsOf(state, id, skillId);
   if (had >= LESSONS_MAX) return 0;
-  const workKey = lessonWorkKey(skillId);
+  const workKey = lessonWorkKey(skillId, slot);
   const work = (state.counts[workKey] ?? 0) + n;
   const due = Math.min(LESSONS_MAX - had, Math.floor(work / lessonMs));
   const left = work - due * lessonMs;
@@ -168,9 +168,9 @@ export function addLessonWork(state, id, { skillId, ms, lessonMs = LESSON_MS } =
   return due;
 }
 
-/** Work counted toward the next lesson on a skill, in ms. */
-export function lessonWorkOf(state, skillId) {
-  return state.counts[lessonWorkKey(skillId)] ?? 0;
+/** Work counted toward the next lesson on a skill, in ms (`slot` 2: the second lesson's). */
+export function lessonWorkOf(state, skillId, slot = 1) {
+  return state.counts[lessonWorkKey(skillId, slot)] ?? 0;
 }
 
 /** True when the Folk holds the trait or waits on a slot for it. */

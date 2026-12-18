@@ -148,9 +148,8 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     if (outcome === 'bonus') addProgress(s, 'bonus', 1);
     // Guild Elders (round 7): time on this skill toward retiring, and the skill's lesson, by the work done on it.
     if (folk.onSkillId === skill.id) folk.onSkillMs = (folk.onSkillMs ?? 0) + intervalMs;
-    const lesson = hiring.elders?.lessonFor(skill.id);
-    if (lesson !== null && lesson !== undefined) {
-      const given = model.addLessonWork(s, lesson.trait, { skillId: skill.id, ms: intervalMs });
+    for (const lesson of hiring.elders?.lessonsFor(skill.id) ?? []) {
+      const given = model.addLessonWork(s, lesson.trait, { skillId: skill.id, ms: intervalMs, slot: lesson.slot });
       if (given > 0) {
         hiring.events.emit('elderLesson', {
           folk, elder: lesson.teacher, skillId: skill.id, trait: lesson.trait, lessons: model.lessonsOf(s, lesson.trait, skill.id), offline,
@@ -391,8 +390,9 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
         root.append(text('div', 'wf-trait-waiting', templateLangString('MOD_WF_TRAITS_WAITING', { traits: s.waiting.map(nameOf).join(getLangString('MOD_WF_LIST_SEP')) })));
       }
       // A Guild Elder's lesson on the skill it works (round 7), while there is one to give or one was given.
-      const lesson = folk.skillId === null ? null : hiring.elders?.lessonFor(folk.skillId) ?? null;
-      if (lesson !== null && !model.hasTrait(s, lesson.trait)) {
+      const lessons = folk.skillId === null ? [] : hiring.elders?.lessonsFor(folk.skillId) ?? [];
+      for (const lesson of lessons) {
+        if (model.hasTrait(s, lesson.trait)) continue;
         const had = model.lessonsOf(s, lesson.trait, folk.skillId);
         const trait = nameOf({ id: lesson.trait, skillId: folk.skillId });
         root.append(text('div', 'wf-trait-waiting', templateLangString('MOD_WF_TRAITS_LESSON', {

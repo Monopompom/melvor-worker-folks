@@ -255,10 +255,10 @@ export function install({ hiring, log, tiers, masteryIndex }) {
     chair(skillId, elderId) {
       return hiring.crew.takeChair(skillId, elderId);
     },
-    /** workerFolksDev.lesson('melvorD:Fishing', 'Frugal', elderId?): sets the skill's teacher (optional) and lesson. */
-    lesson(skillId, traitId, elderId) {
-      if (elderId !== undefined && !hiring.crew.setTeacher(skillId, elderId)) return false;
-      return hiring.crew.setLesson(skillId, traitId);
+    /** workerFolksDev.lesson('melvorD:Fishing', 'Frugal', elderId?, slot?): sets the teacher (optional) and a lesson. */
+    lesson(skillId, traitId, elderId, slot = 1) {
+      if (elderId !== undefined && elderId !== null && !hiring.crew.setTeacher(skillId, elderId)) return false;
+      return hiring.crew.setLesson(skillId, traitId, slot);
     },
     /** A Folk's traits: held, waiting for a slot, and the counts toward the others. */
     traits(id) {

@@ -80,7 +80,7 @@ test('the first Elder of a skill takes its chair and teaches; the next sits in t
   const b = E.makeElder(foreman({ id: 'f2', name: 'Bo', path: 'Steady', traitState: { traits: [{ id: 'Lucky' }], waiting: [], counts: {} } }), { now: 2 });
   assert.equal(E.seat(skills, a, { teachable: TEACHABLE }), 'chair');
   assert.equal(E.seat(skills, b, { teachable: TEACHABLE }), 'gallery');
-  assert.deepEqual(skills[FISH], { chair: 'f1', chairAt: null, teacher: 'f1', lesson: 'Frugal' });
+  assert.deepEqual(skills[FISH], { chair: 'f1', chairAt: null, teacher: 'f1', lesson: 'Frugal', lesson2: null });
   const table = E.chairTable([a, b], skills);
   assert.deepEqual(table.get(FISH), { elderId: 'f1', path: 'Hustler', interval: -4, wageRelief: 0, masteryXP: 0 });
   assert.equal(table.size, 1);
@@ -141,9 +141,9 @@ test('loading empties a chair or teacher naming no Elder of the skill, drops a l
   const b = { id: 'e2', name: 'B', skillId: FISH, path: 'Steady', traits: [], hiredAt: 0, retiredAt: 0 };
   const raw = { [FISH]: { chair: 'e2', chairAt: 500, teacher: 'gone', lesson: 'Frugal' }, [MINE]: { chair: 'e1' } };
   const skills = E.normalizeElderSkills(raw, [a, b], { teachable: TEACHABLE });
-  assert.deepEqual(skills, { [FISH]: { chair: 'e2', chairAt: 500, teacher: 'e2', lesson: null } }, 'Mining has no Elder: no entry');
+  assert.deepEqual(skills, { [FISH]: { chair: 'e2', chairAt: 500, teacher: 'e2', lesson: null, lesson2: null } }, 'Mining has no Elder: no entry');
   const missing = E.normalizeElderSkills({ [FISH]: { chair: 'gone', chairAt: 500, teacher: 'e1', lesson: 'Frugal' } }, [a, b], { teachable: TEACHABLE });
-  assert.deepEqual(missing[FISH], { chair: 'e1', chairAt: null, teacher: 'e1', lesson: 'Frugal' });
+  assert.deepEqual(missing[FISH], { chair: 'e1', chairAt: null, teacher: 'e1', lesson: 'Frugal', lesson2: null });
   const restored = E.normalizeElderSkills(raw, [a, b], { teachable: TEACHABLE, resetAt: 9999 });
   assert.equal(restored[FISH].chairAt, 9999);
   assert.equal(E.chairWaitMs(restored, FISH, 9999), 24 * HOUR);
@@ -164,4 +164,27 @@ test('the chair node also asks 24 h more on the skill before a Foreman retires',
   assert.equal(c.leftMs, 24 * HOUR);
   assert.equal(E.retireCheck(foreman({ onSkillMs: 48 * HOUR }), { ...ready, needMs: 48 * HOUR }).ok, true);
   assert.equal(E.retireCheck(foreman(), { ...ready, needMs: -1 }).ok, true, 'a bad need falls back to 24 h');
+});
+
+test('a second lesson (Hiring 106): any other trait the teacher gives; picking the same trait moves it', () => {
+  const skills = {};
+  const a = E.makeElder(foreman(), { now: 1 });
+  const b = E.makeElder(foreman({ id: 'f2', traitState: { traits: [{ id: 'Lucky' }], waiting: [], counts: {} } }), { now: 2 });
+  const elders = [a, b];
+  elders.forEach((e) => E.seat(skills, e, { teachable: TEACHABLE }));
+  assert.equal(skills[FISH].lesson, 'Frugal');
+  assert.equal(skills[FISH].lesson2, null);
+  assert.equal(E.setLesson(skills, elders, FISH, 'Specialist', { teachable: TEACHABLE, slot: 2 }), true);
+  assert.deepEqual([skills[FISH].lesson, skills[FISH].lesson2], ['Frugal', 'Specialist']);
+  assert.equal(E.setLesson(skills, elders, FISH, 'Specialist', { teachable: TEACHABLE }), true);
+  assert.deepEqual([skills[FISH].lesson, skills[FISH].lesson2], ['Specialist', null], 'moved to the first slot');
+  assert.equal(E.setLesson(skills, elders, FISH, 'Frugal', { teachable: TEACHABLE, slot: 2 }), true);
+  assert.equal(E.setLesson(skills, elders, FISH, 'Lucky', { teachable: TEACHABLE, slot: 2 }), false, 'f1 doesn\'t hold Lucky');
+  assert.equal(E.setTeacher(skills, elders, FISH, 'f2', { teachable: TEACHABLE }), true);
+  assert.deepEqual([skills[FISH].lesson, skills[FISH].lesson2], ['Lucky', null], 'f2 gives neither');
+  // A save: a second lesson the teacher can't give, or the same as the first, is dropped.
+  const back = E.normalizeElderSkills({ [FISH]: { chair: 'f1', teacher: 'f1', lesson: 'Frugal', lesson2: 'Frugal' } }, elders, { teachable: TEACHABLE });
+  assert.equal(back[FISH].lesson2, null);
+  const kept = E.normalizeElderSkills({ [FISH]: { chair: 'f1', teacher: 'f1', lesson: 'Frugal', lesson2: 'Loyal' } }, elders, { teachable: TEACHABLE });
+  assert.equal(kept[FISH].lesson2, TEACHABLE.includes('Loyal') ? 'Loyal' : null);
 });

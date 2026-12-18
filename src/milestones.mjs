@@ -29,7 +29,11 @@ export const MILESTONES = [
   { level: 99, key: 'FREE_SLOT_1', icon: 'hiring' },
   { level: 99, key: 'CREW_CAP', icon: 'Expert' },
   { level: 100, key: 'WAGES_10', icon: 'hiring' },
+  { level: 103, key: 'ORDERS_FIFTH', icon: 'hiring' },
+  { level: 106, key: 'ELDERS_TWO', icon: 'hiring' },
   { level: 110, key: 'FREE_SLOT_2', icon: 'hiring' },
+  { level: 114, key: 'ORDERS_GUILD', icon: 'hiring' },
+  { level: 117, key: 'FREE_SLOT_3', icon: 'hiring' },
   { level: 120, key: 'PROMO_COST', icon: 'hiring' },
 ];
 
@@ -45,6 +49,8 @@ export const SEVERANCE_HALF_LEVEL = 45;
 export const SEVERANCE_NONE_LEVEL = 90;
 export const MARKS_LEVEL = 50;
 export const CREW_CAP_LEVEL = 99;
+/** A Guild Elder teaches the Folk working its skill two traits at once from this level (Throne of the Herald only). */
+export const ELDERS_TWO_LEVEL = 106;
 /** Hiring XP for each hour a Folk works, by tier, at the default rate setting (100%). Per time worked, like wages. */
 export const HIRING_XP_PER_HOUR = { Newbie: 60, Junior: 140, Middle: 220, Senior: 380, Expert: 600 };
 export const DEFAULT_XP_RATE = 100;
@@ -54,6 +60,71 @@ export const DEFAULT_XP_RATE = 100;
  * many Folk hours as Hiring 120 (16 Dec 2026). Such an hour earns abyssal Hiring XP only, as a skill's abyssal actions do.
  */
 export const ABYSSAL_XP_FACTOR = 40;
+
+/**
+ * [BALANCE] Hiring's pace follows Fishing's, level by level (the user, 18 Dec 2026: "Match Fishing like Voyage, a bit
+ * slower", at ×6.5 so Hiring 99 stays near day 36). PACE_REF: Fishing's best catch at each level, in XP an hour (the
+ * game's fish, the best one the level allows, no bonuses), stepping where a better fish comes. At Hiring level L the
+ * account aims at PACE_REF(L) ÷ PACE_SLOWDOWN Hiring XP an hour for a full crew of the licence's tier that works
+ * nonstop and delivers every Work Order: the crew's work earns WORK_SHARE of it, Work Orders and commissions pay hours
+ * of the same pace. That crew reaches 60 in about 4 days, 80 in 12, 99 in 40 and 120 in about 140; Fishing nonstop is
+ * 99 in 6 and 120 in 22. Before, Work Orders and commissions paid a share of the current level, so every level past 80
+ * took about a day and 99 to 120 took less time than 1 to 99. Abyssal Hiring XP keeps its own pace (above).
+ */
+export const PACE_REF = [
+  [1, 3000], [5, 6000], [8, 7855], [10, 9000], [15, 13846], [35, 20571], [40, 24000], [45, 32727], [50, 42353],
+  [55, 61714], [75, 93913], [85, 104824], [95, 118286], [100, 150218], [101, 171491], [104, 188682], [105, 189257],
+  [106, 211418], [110, 227829], [115, 257040], [118, 261960],
+];
+export const PACE_SLOWDOWN = 6.5;
+/** The share of the pace a full crew's own work earns; Work Orders and commissions bring the rest. */
+export const WORK_SHARE = 0.6;
+/**
+ * A full crew's Hiring XP an hour at the tier rates, by the level its licence opens: 2 Trainees, 4 Apprentices,
+ * 7 Journeymen, 10 Masters, 15 Foremen. Eased between those levels so a crew's XP an hour never drops at a level-up.
+ */
+export const CREW_PACE = [[1, 120], [20, 560], [40, 1540], [60, 3800], [80, 9000]];
+/** Hiring XP of a Work Order, in hours of the pace: a Small order is 1 unit, Medium 2, Large 4, Guild 8. */
+export const ORDER_HOURS_PER_UNIT = 1.125;
+/** Hiring XP of a commission, in hours of the pace for every 8 hours of work it asks. */
+export const COMMISSION_HOURS_PER_8H = 0.267;
+
+const paceLevel = (level) => Math.min(120, Math.max(1, Math.floor(Number(level) || 1)));
+
+/** The Hiring XP an hour the pace aims at, at `level`. */
+export function hiringPace(level) {
+  const L = paceLevel(level);
+  let ref = PACE_REF[0][1];
+  for (const [at, rate] of PACE_REF) if (at <= L) ref = rate;
+  return ref / PACE_SLOWDOWN;
+}
+
+/** A full crew's tier XP an hour at `level`, eased between the licence levels (geometric), flat from the last. */
+export function crewPace(level) {
+  const L = paceLevel(level);
+  for (let i = 0; i < CREW_PACE.length - 1; i += 1) {
+    const [a, x] = CREW_PACE[i];
+    const [b, y] = CREW_PACE[i + 1];
+    if (L < b) return x * (y / x) ** ((L - a) / (b - a));
+  }
+  return CREW_PACE[CREW_PACE.length - 1][1];
+}
+
+/** What a Folk's tier XP an hour is multiplied by at Hiring `level` (about ×0.8 to ×3.4 along the curve). */
+export function workXPFactor(level) {
+  return (WORK_SHARE * hiringPace(level)) / crewPace(level);
+}
+
+/** Hiring XP of one Work Order unit at `level` (a Small order; Medium 2, Large 4, Guild 8). */
+export function orderXPPerUnit(level) {
+  return ORDER_HOURS_PER_UNIT * hiringPace(level);
+}
+
+/** Hiring XP of a commission that asks `hours` of work, at `level`. */
+export function commissionXP(hours, level) {
+  const h = Number(hours);
+  return h > 0 ? (h / 8) * COMMISSION_HOURS_PER_8H * hiringPace(level) : 0;
+}
 
 /** Reserve capacity steps, [Hiring level, hours]; the Tips popup draws them as a table (build .112). */
 export const RESERVE_STEPS = [[95, 720], [65, 168], [35, 72], [5, 24]];
@@ -116,6 +187,7 @@ export function overtimeWageFactor(level) {
 
 /** Free Shift Slots granted by level (still counted against the licence cap). */
 export function freeShiftSlots(level) {
+  if (level >= 117) return 3;
   if (level >= 110) return 2;
   if (level >= 99) return 1;
   return 0;
@@ -154,12 +226,16 @@ export function crewBonusMax(level) {
   return level >= CREW_CAP_LEVEL ? 20 : 15;
 }
 
-/** Hiring XP for one Folk action: the tier's hourly rate for the action's time, at the rate setting (percent). */
-export function hiringXPForWork(tier, intervalMs, ratePercent = DEFAULT_XP_RATE) {
+/**
+ * Hiring XP for one Folk action: the tier's hourly rate for the action's time, at the rate setting (percent), times
+ * the curve's factor at Hiring `level` (left out: the tier rate alone, as abyssal Hiring XP counts it).
+ */
+export function hiringXPForWork(tier, intervalMs, ratePercent = DEFAULT_XP_RATE, level = undefined) {
   const perHour = HIRING_XP_PER_HOUR[tier];
   const rate = Number(ratePercent);
   if (perHour === undefined || !(intervalMs > 0) || !Number.isFinite(rate) || rate <= 0) return 0;
-  return perHour * (intervalMs / 3600000) * rate / 100;
+  const factor = level === undefined ? 1 : workXPFactor(level);
+  return perHour * (intervalMs / 3600000) * rate / 100 * factor;
 }
 
 /** Abyssal Hiring XP for one Folk action on an Abyssal-realm action, at the same rate setting. */

@@ -435,6 +435,25 @@ test('api rules: the per-tier numbers and Hiring level steps, only when given (b
   assert.equal(r.qualificationLowering, 50);
   assert.ok(Object.isFrozen(r.hireBase) && Object.isFrozen(r.firingSeverance[0]), 'copies, frozen');
   assert.equal('hireBase' in createApi({ getHiring: () => hiring, model }).rules(), false, 'absent when not given');
+  assert.equal('hiringXPFactor' in r, false, 'no factor given: no level-paced figures');
+});
+
+test('api v18: Hiring XP an hour at your Hiring level, read fresh on every call', async () => {
+  const milestones = await import('../src/milestones.mjs');
+  const { hiring } = makeHiring();
+  let level = 50;
+  const api = createApi({ getHiring: () => hiring, model, rules: {
+    tiers: { hiringXPPerHour: milestones.HIRING_XP_PER_HOUR, get hiringXPFactor() { return milestones.workXPFactor(level); } },
+  } });
+  assert.ok(api.version >= 18);
+  const at50 = api.rules();
+  assert.equal(at50.hiringXPFactor, milestones.workXPFactor(50));
+  assert.deepEqual(at50.hiringXPPerHourNow, [60, 140, 220, 380, 600].map((xp) => xp * milestones.workXPFactor(50)));
+  assert.deepEqual(at50.hiringXPPerHour, [60, 140, 220, 380, 600], 'the base table stays as it was');
+  assert.ok(Object.isFrozen(at50.hiringXPPerHourNow));
+  level = 110;
+  assert.equal(api.rules().hiringXPFactor, milestones.workXPFactor(110));
+  assert.ok(api.rules().hiringXPPerHourNow[0] > at50.hiringXPPerHourNow[0], 'more at a higher level');
 });
 
 test('api v7: canHire says why a hire would be refused, and at what price', async () => {
@@ -555,10 +574,10 @@ test('api v10: mastery in the view, qualifies, and the haul calls go to the room
   assert.deepEqual(calls.at(-1), ['refresh', undefined], 'removing the hook asks every Folk again');
 });
 
-test('api v17: version is still a plain property, now 17', () => {
+test('api v18: version is still a plain property, now 18', () => {
   const { hiring } = makeHiring();
   const api = createApi({ getHiring: () => hiring, model });
-  assert.equal(API_VERSION, 17);
+  assert.equal(API_VERSION, 18);
   assert.equal(typeof api.version, 'number');
   assert.ok(api.version >= 12, 'what released Voyage reads');
 });

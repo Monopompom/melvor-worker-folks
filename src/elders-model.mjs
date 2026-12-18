@@ -158,8 +158,9 @@ export function lessonsOffered(elder, teachable) {
 
 /**
  * The chairs, teachers and lessons by skill, cleaned against the Elders: { [skillId]: { chair, chairAt, teacher,
- * lesson } }. A chair or teacher naming no Elder of that skill is emptied (the skill's first Elder takes an empty
- * chair), a lesson the teacher can't give is dropped. `resetAt` (a restore): every chair's clock starts again then.
+ * lesson, lesson2 } }. A chair or teacher naming no Elder of that skill is emptied (the skill's first Elder takes an
+ * empty chair), a lesson the teacher can't give is dropped, and so is a second lesson (Hiring 106) that repeats the
+ * first. `resetAt` (a restore): every chair's clock starts again then.
  */
 export function normalizeElderSkills(raw, elders, { teachable = [], resetAt = null } = {}) {
   const src = isObj(raw) ? raw : {};
@@ -175,7 +176,8 @@ export function normalizeElderSkills(raw, elders, { teachable = [], resetAt = nu
     const teacher = known(s.teacher) ?? chair;
     const offered = lessonsOffered(mine.find((e) => e.id === teacher), teachable);
     const lesson = typeof s.lesson === 'string' && offered.includes(s.lesson) ? s.lesson : null;
-    out[skillId] = { chair, chairAt, teacher, lesson };
+    const lesson2 = typeof s.lesson2 === 'string' && offered.includes(s.lesson2) && s.lesson2 !== lesson ? s.lesson2 : null;
+    out[skillId] = { chair, chairAt, teacher, lesson, lesson2 };
   }
   return out;
 }
@@ -188,7 +190,7 @@ export function normalizeElderSkills(raw, elders, { teachable = [], resetAt = nu
 export function seat(skills, elder, { teachable = [] } = {}) {
   const s = skills[elder.skillId];
   if (s !== undefined && typeof s.chair === 'string') return 'gallery';
-  skills[elder.skillId] = { chair: elder.id, chairAt: null, teacher: elder.id, lesson: lessonsOffered(elder, teachable)[0] ?? null };
+  skills[elder.skillId] = { chair: elder.id, chairAt: null, teacher: elder.id, lesson: lessonsOffered(elder, teachable)[0] ?? null, lesson2: null };
   return 'chair';
 }
 
@@ -215,7 +217,8 @@ export function takeChair(skills, elders, skillId, elderId, now) {
 
 /**
  * Picks a skill's teacher, one of its Elders; its lesson becomes the teacher's first teachable trait, or stays when
- * the new teacher can give it too. False for an Elder not of this skill.
+ * the new teacher can give it too; the second lesson stays only when the new teacher can give it. False for an Elder
+ * not of this skill.
  */
 export function setTeacher(skills, elders, skillId, elderId, { teachable = [] } = {}) {
   const s = skills[skillId];
@@ -224,16 +227,23 @@ export function setTeacher(skills, elders, skillId, elderId, { teachable = [] } 
   const offered = lessonsOffered(elder, teachable);
   s.teacher = elderId;
   if (!offered.includes(s.lesson)) s.lesson = offered[0] ?? null;
+  if (!offered.includes(s.lesson2) || s.lesson2 === s.lesson) s.lesson2 = null;
   return true;
 }
 
-/** Picks the lesson a skill's teacher gives (null: none). False when the teacher can't give it. */
-export function setLesson(skills, elders, skillId, lesson, { teachable = [] } = {}) {
+/**
+ * Picks the lesson a skill's teacher gives (null: none); `slot` 2 the second one (Hiring 106). Picking for one slot the
+ * trait the other slot teaches moves it: the other slot is emptied. False when the teacher can't give it.
+ */
+export function setLesson(skills, elders, skillId, lesson, { teachable = [], slot = 1 } = {}) {
   const s = skills[skillId];
   if (s === undefined) return false;
-  if (lesson === null) { s.lesson = null; return true; }
+  const key = slot === 2 ? 'lesson2' : 'lesson';
+  const other = slot === 2 ? 'lesson' : 'lesson2';
+  if (lesson === null) { s[key] = null; return true; }
   if (!lessonsOffered(elders.find((e) => e.id === s.teacher), teachable).includes(lesson)) return false;
-  s.lesson = lesson;
+  s[key] = lesson;
+  if (s[other] === lesson) s[other] = null;
   return true;
 }
 

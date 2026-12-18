@@ -25,9 +25,6 @@ export const OVERDUE_TICKS = DAY_TICKS;
 export const BONUS = 1.25;
 export const LATE_RESOURCES = 0.5;
 export const LATE_STANDING = 0.8;
-/** Hiring XP, in levels' worth at delivery, for 8 hours of work (build .175: halved from 0.05, so a day of commissions
- * is a quarter to a third of a day of Work Orders late on and Hiring 99 comes about four days early, not eight). */
-export const XP_LEVELS_PER_8H = 0.025;
 /** Per skill, the newest recipes you have unlocked are the candidates, as for Work Orders. */
 export const RECENT_RECIPES = 5;
 /** Standing fades 2% a day once three days pass with no delivery. */
@@ -197,12 +194,11 @@ export function decline(state, c) {
   return { price, resources: proRata(c).resources };
 }
 
-/** What a commission pays when delivered on time: resources, Standing points and Hiring XP in levels' worth. */
+/** What a commission pays when delivered on time: resources and Standing points (its Hiring XP follows the Hiring pace). */
 export function rewardFor({ hours, townshipLevel }) {
   return {
     resources: niceQuantity(resourceScale(townshipLevel) * (hours / 8) * BONUS),
     standing: hours,
-    xpLevels: (hours / 8) * XP_LEVELS_PER_8H,
   };
 }
 
@@ -283,7 +279,6 @@ function makeCommission({ figure, c, townshipLevel, rng, makeId, story = null })
     resourceId: figure.resource,
     resources: reward.resources,
     standing: reward.standing,
-    xpLevels: reward.xpLevels,
     line: 1 + Math.min(LINES.ask - 1, Math.floor(rng() * LINES.ask)),
     paid: null,
   };
@@ -346,7 +341,6 @@ export function normalizeCommission(raw, stories = []) {
     resourceId: figureOf(figure).resource,
     resources: isCount(raw.resources) ? raw.resources : 0,
     standing: Number.isFinite(raw.standing) && raw.standing >= 0 ? raw.standing : hours,
-    xpLevels: Number.isFinite(raw.xpLevels) && raw.xpLevels >= 0 ? raw.xpLevels : 0,
     line: Number.isInteger(raw.line) && raw.line >= 1 && raw.line <= LINES.ask ? raw.line : 1,
     paid: normalizePaid(raw.paid),
   };
@@ -493,7 +487,6 @@ export function payout(c) {
   return {
     resources: Math.floor(c.resources * (c.late ? LATE_RESOURCES : 1)),
     standing: c.standing * (c.late ? LATE_STANDING : 1),
-    xpLevels: c.xpLevels,
     late: c.late,
   };
 }

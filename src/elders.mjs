@@ -10,7 +10,7 @@ const CONTAINER_ID = 'worker-folks-container';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-export function install(ctx, { swalClass, getHiring, model, traitModel, pricing, popupDidRender, titleName = (s) => s, numbers, tips, time, log }) {
+export function install(ctx, { swalClass, getHiring, model, traitModel, pricing, twoLessonsLevel = Infinity, popupDidRender, titleName = (s) => s, numbers, tips, time, log }) {
   let hiring;
   let block = null;
   let grid = null;
@@ -215,7 +215,12 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
     return row;
   };
 
-  /** The pupil's line under the pickers: who it is, then the lesson's state on a line of its own. */
+  /** Whether Elders teach a second lesson (Hiring 106). */
+  const twoLessons = () => (hiring?.level ?? 0) >= twoLessonsLevel;
+  /** The lessons a seat gives now: the first, and the second from Hiring 106, each with its clock's slot. */
+  const lessonsOf = (seat) => [[seat.lesson, 1], ...(twoLessons() ? [[seat.lesson2 ?? null, 2]] : [])];
+
+  /** The pupil's line under the pickers: who it is, then each lesson's state on a line of its own. */
   const pupilLines = (skillId, seat) => {
     const box = el('div', 'mt-2 wf-elder-pupil');
     const pupil = hiring.crew.bySkill(skillId);
@@ -224,7 +229,13 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
       return box;
     }
     box.append(el('div', 'wf-min0', templateLangString('MOD_WF_ELDERS_PUPIL', { name: pupil.name })));
-    const lesson = seat.lesson;
+    const lessons = lessonsOf(seat).filter(([lesson, slot]) => slot === 1 || lesson !== null);
+    lessons.forEach(([lesson, slot]) => box.append(lessonLine(pupil, skillId, lesson, slot)));
+    return box;
+  };
+
+  /** One lesson's state for the pupil: none, held, waiting for a slot, all given, or n of 3 with the next one's time. */
+  const lessonLine = (pupil, skillId, lesson, slot) => {
     let line;
     let cls = 'wf-subtle';
     let tip = '';
@@ -240,13 +251,12 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
       else {
         line = templateLangString('MOD_WF_ELDERS_LESSON_N', { trait: name, n: `${had}`, max: `${traitModel.LESSONS_MAX}` });
         cls = 'text-success';
-        tip = templateLangString('MOD_WF_ELDERS_NEXT_LESSON', { time: time.shortTime(traitModel.LESSON_MS - traitModel.lessonWorkOf(state, skillId)) });
+        tip = templateLangString('MOD_WF_ELDERS_NEXT_LESSON', { time: time.shortTime(traitModel.LESSON_MS - traitModel.lessonWorkOf(state, skillId, slot)) });
       }
     }
     const l = el('div', cls, line);
     if (tip !== '') { l.tabIndex = 0; tips?.set(l, tip); }
-    box.append(l);
-    return box;
+    return l;
   };
 
   const galleryTile = (skillId, elder, waitMs) => {
@@ -315,6 +325,14 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
         hiring.crew.setLesson(skillId, id);
         markDirty();
       }));
+      // Hiring 106: a second lesson at once, any other trait the teacher can give.
+      if (twoLessons() && offered.length > 1) {
+        const rest = offered.filter((id) => id !== seat.lesson);
+        card.append(picker(getLangString('MOD_WF_ELDERS_LESSON_2'), seat.lesson2 ?? null, [none, ...rest.map((id) => ({ id, text: traitName(id, skillId), media: traitMedia(id) }))], (id) => {
+          hiring.crew.setLesson(skillId, id, 2);
+          markDirty();
+        }));
+      }
       card.append(pupilLines(skillId, seat));
     }
     // The gallery: the other Elders of the skill, folded under the card.
@@ -436,12 +454,15 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
     chairOf(skillId) {
       return hiring.crew.chairOf(skillId);
     },
-    /** A skill's teacher and its lesson: { teacher (the Elder), trait } or null when it teaches nothing. */
-    lessonFor(skillId) {
+    /**
+     * A skill's teacher and the lessons it gives now: [{ teacher (the Elder), trait, slot }], the second (slot 2) from
+     * Hiring 106; empty when it teaches nothing.
+     */
+    lessonsFor(skillId) {
       const s = hiring.crew.elderSkills[skillId];
-      if (s === undefined || typeof s.lesson !== 'string') return null;
-      const teacher = hiring.crew.elderById(s.teacher);
-      return teacher === undefined ? null : { teacher, trait: s.lesson };
+      const teacher = s === undefined ? undefined : hiring.crew.elderById(s.teacher);
+      if (teacher === undefined) return [];
+      return lessonsOf(s).filter(([trait]) => typeof trait === 'string').map(([trait, slot]) => ({ teacher, trait, slot }));
     },
     /** The chair's bonus in the card's effect words, for tooltips ("Elder: -4% action time"), or ''. */
     chairText(skillId) {

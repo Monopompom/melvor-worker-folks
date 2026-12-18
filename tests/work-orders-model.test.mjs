@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   slotsFor, sizesFor, rerollUnlocked, rollGpRate, niceQuantity, quantityFor, candidatePool, rollExtra, rollOrder, createBoard,
   normalizeBoard, normalizeOrder, fill, refresh, advance, ticksLeft, orderFor, deliver, rewardFor, reroll, canReroll, pickWeighted,
-  REFRESH_TICKS, RECENT_RECIPES, GP_RATE,
+  REFRESH_TICKS, RECENT_RECIPES, GP_RATE, MAX_ORDERS, SLOT_LEVELS,
 } from '../src/work-orders-model.mjs';
 
 /** A repeatable rng: the values in turn, then the last one again. */
@@ -17,11 +17,15 @@ const CANDIDATES = [
 ];
 
 test('board size and sizes by Hiring level', () => {
-  assert.deepEqual([slotsFor(7), slotsFor(8), slotsFor(29), slotsFor(30), slotsFor(69), slotsFor(70), slotsFor(120)], [0, 2, 2, 3, 3, 4, 4]);
+  assert.deepEqual([slotsFor(7), slotsFor(8), slotsFor(29), slotsFor(30), slotsFor(69), slotsFor(70), slotsFor(102), slotsFor(103), slotsFor(120)], [0, 2, 2, 3, 3, 4, 4, 5, 5]);
   assert.deepEqual(sizesFor(7), []);
   assert.deepEqual(sizesFor(8), ['Small']);
   assert.deepEqual(sizesFor(30), ['Small', 'Medium']);
   assert.deepEqual(sizesFor(70), ['Small', 'Medium', 'Large']);
+  assert.deepEqual(sizesFor(113), ['Small', 'Medium', 'Large']);
+  assert.deepEqual(sizesFor(114), ['Small', 'Medium', 'Large', 'Guild']);
+  assert.equal(MAX_ORDERS, 5);
+  assert.deepEqual(SLOT_LEVELS, [8, 8, 30, 70, 103]);
   assert.deepEqual([rerollUnlocked(49), rerollUnlocked(50)], [false, true]);
 });
 
@@ -115,14 +119,14 @@ test('deliver counts up to the quantity; orderFor finds the open order an item f
   assert.deepEqual(deliver(herb, 5), { added: 0, done: false });
 });
 
-test('rewards: a GP share of the wages, XP in levels worth, tokens and the Large extra; no GP with wages off', () => {
+test('rewards: a GP share of the wages, XP in units of the pace, tokens and the Large extra; no GP with wages off', () => {
   const base = { size: 'Small', wages: 1000, gpRate: 1.75, extra: null };
-  assert.deepEqual(rewardFor(base, { xpToNext: 1000 }), { gp: 1750, ap: 0, abyssal: false, xp: 100, tokens: 0, items: [], gems: 0 });
-  assert.equal(rewardFor(base, { xpToNext: 1000, wagesOn: false }).gp, 0);
-  assert.equal(rewardFor({ ...base, size: 'Medium' }, { xpToNext: 1000 }).tokens, 1);
-  assert.deepEqual(rewardFor({ ...base, size: 'Large', extra: { kind: 'tokens', qty: 2 } }, { xpToNext: 1000 }), { gp: 1750, ap: 0, abyssal: false, xp: 400, tokens: 2, items: [], gems: 0 });
-  assert.deepEqual(rewardFor({ ...base, size: 'Large', extra: { kind: 'item', itemId: 'Boot', qty: 40 } }, { xpToNext: 10 }).items, [{ itemId: 'Boot', qty: 40 }]);
-  assert.equal(rewardFor({ ...base, size: 'Large', extra: { kind: 'gems', qty: 7 } }, { xpToNext: 10 }).gems, 7);
+  assert.deepEqual(rewardFor(base, { xpUnit: 100 }), { gp: 1750, ap: 0, abyssal: false, xp: 100, tokens: 0, items: [], gems: 0 });
+  assert.equal(rewardFor(base, { xpUnit: 100, wagesOn: false }).gp, 0);
+  assert.equal(rewardFor({ ...base, size: 'Medium' }, { xpUnit: 100 }).tokens, 1);
+  assert.deepEqual(rewardFor({ ...base, size: 'Large', extra: { kind: 'tokens', qty: 2 } }, { xpUnit: 100 }), { gp: 1750, ap: 0, abyssal: false, xp: 400, tokens: 2, items: [], gems: 0 });
+  assert.deepEqual(rewardFor({ ...base, size: 'Large', extra: { kind: 'item', itemId: 'Boot', qty: 40 } }, { xpUnit: 1 }).items, [{ itemId: 'Boot', qty: 40 }]);
+  assert.equal(rewardFor({ ...base, size: 'Large', extra: { kind: 'gems', qty: 7 } }, { xpUnit: 1 }).gems, 7);
 });
 
 test('reroll replaces untouched open orders with other items and keeps the rest', () => {
@@ -193,7 +197,7 @@ test('an abyssal order keeps its realm and AP wages through a save, and pays its
   const saved = normalizeOrder(JSON.parse(JSON.stringify({ ...o, wages: 100, apWages: 400, gpRate: 1.5 })));
   assert.equal(saved.abyssal, true);
   assert.equal(saved.apWages, 400);
-  const r = rewardFor(saved, { xpToNext: 1000000 });
+  const r = rewardFor(saved, { xpToNext: 1000000, xpUnit: 5, abyssalXP: true });
   assert.deepEqual([r.gp, r.ap, r.abyssal, r.xp], [150, 600, true, 100000]);
   assert.equal(rewardFor(saved, { xpToNext: 1000000, wagesOn: false }).ap, 0);
   // An order from an older save reads as a Melvor one.
@@ -203,11 +207,23 @@ test('an abyssal order keeps its realm and AP wages through a save, and pays its
 
 test('the guild tree\'s reward node adds 15% to GP, AP and Hiring XP, not to tokens or the extra', () => {
   const base = { size: 'Large', wages: 1000, apWages: 200, gpRate: 2, abyssal: true, extra: { kind: 'tokens', qty: 2 } };
-  const plain = rewardFor(base, { xpToNext: 1000 });
-  const more = rewardFor(base, { xpToNext: 1000, bonus: 15 });
+  const plain = rewardFor(base, { xpUnit: 100 });
+  const more = rewardFor(base, { xpUnit: 100, bonus: 15 });
   assert.deepEqual([more.gp, more.ap, more.xp], [2300, 460, 460]);
   assert.deepEqual([plain.gp, plain.ap, plain.xp], [2000, 400, 400]);
   assert.equal(more.tokens, plain.tokens);
-  assert.equal(rewardFor(base, { xpToNext: 1000, bonus: -15 }).gp, 2000, 'no negative bonus');
-  assert.equal(rewardFor(base, { xpToNext: 1000, wagesOn: false, bonus: 15 }).gp, 0);
+  assert.equal(rewardFor(base, { xpUnit: 100, bonus: -15 }).gp, 2000, 'no negative bonus');
+  assert.equal(rewardFor(base, { xpUnit: 100, wagesOn: false, bonus: 15 }).gp, 0);
+});
+
+test('Guild orders (Hiring 114): a day of work, 8 units of XP, two tokens and the Large extra doubled', () => {
+  const guild = { size: 'Guild', wages: 1000, gpRate: 1, extra: { kind: 'gems', qty: 20 } };
+  assert.deepEqual(rewardFor(guild, { xpUnit: 100 }), { gp: 1000, ap: 0, abyssal: false, xp: 800, tokens: 2, items: [], gems: 20 });
+  assert.equal(rewardFor({ ...guild, abyssal: true }, { xpUnit: 100, xpToNext: 1000, abyssalXP: true }).xp, 800, 'abyssal: 0.8 of the level');
+  assert.deepEqual(rollExtra({ rng: seq(0.95, 0.999), times: 2 }), { kind: 'gems', qty: 30 });
+  assert.deepEqual(rollExtra({ rng: seq(0, 0), times: 2 }), { kind: 'tokens', qty: 2 });
+  const o = rollOrder({ candidates: [wc(1, 'Logs')], level: 114, rng: () => 0.999, makeId: ids() }); // the last size: Guild
+  assert.equal(o.size, 'Guild');
+  assert.notEqual(o.extra, null);
+  assert.equal(normalizeOrder(JSON.parse(JSON.stringify(o))).extra?.kind, o.extra.kind, 'a Guild order keeps its extra through a save');
 });

@@ -3,7 +3,7 @@
 // Pure: the Hiring skill and the Folk model are injected (mod modules cannot import their siblings).
 
 /** Bumped when something here changes in a way a caller must know about. Voyage refuses an older one. */
-export const API_VERSION = 17;
+export const API_VERSION = 18;
 /** The least of the hire price an outside hire pays (v7): a bargain, never a free Folk. */
 export const HIRE_SHARE_MIN = 0.25;
 /** canAssign's answer when nothing stands in the way. */
@@ -15,6 +15,12 @@ const byTier = (o) => Object.freeze(Object.values(o ?? {}));
 const tierRules = (t) => (t === undefined ? {} : {
   hireBase: byTier(t.hireBase), wages: byTier(t.wages), produceRates: byTier(t.produceRates),
   hiringXPPerHour: byTier(t.hiringXPPerHour), qualification: byTier(t.qualification),
+  // v18: Folk work's Hiring XP grows with your Hiring level (paced on Fishing), so `hiringXPPerHour` is the base before
+  // it. The factor at your level now, and each tier's hour of Melvor-realm work at it (abyssal Hiring XP has no factor).
+  ...(Number.isFinite(t.hiringXPFactor) ? {
+    hiringXPFactor: t.hiringXPFactor,
+    hiringXPPerHourNow: Object.freeze(Object.values(t.hiringXPPerHour ?? {}).map((xp) => xp * t.hiringXPFactor)),
+  } : {}),
 });
 /** The Hiring level steps (build .147): the Work Orders board, Summoning marks (level, share of your chance), the
  * Foreman crew bonus, the firing severance. */

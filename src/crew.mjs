@@ -413,9 +413,9 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
       bus.emit('elderChanged', { skillId, what: 'teacher' });
       return true;
     },
-    /** Picks the lesson a skill's teacher gives (null: none). False when it can't. */
-    setLesson(skillId, lesson) {
-      if (elderModel?.setLesson(elderSkills, elders, skillId, lesson, { teachable }) !== true) return false;
+    /** Picks the lesson a skill's teacher gives (null: none); `slot` 2 the second one. False when it can't. */
+    setLesson(skillId, lesson, slot = 1) {
+      if (elderModel?.setLesson(elderSkills, elders, skillId, lesson, { teachable, slot }) !== true) return false;
       bus.emit('elderChanged', { skillId, what: 'lesson' });
       return true;
     },

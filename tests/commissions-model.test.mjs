@@ -54,7 +54,7 @@ test('resources follow Township Casual Tasks by Township level, ×1.25 per 8 hou
   const r = rewardFor({ hours: 16, townshipLevel: 50 });
   assert.equal(r.resources, niceQuantity(30000 * 2 * BONUS));
   assert.equal(r.standing, 16);
-  assert.ok(Math.abs(r.xpLevels - 0.05) < 1e-9);
+  assert.equal(r.xpLevels, undefined, 'its Hiring XP follows the Hiring pace');
 });
 
 test('a quantity is two significant digits of the work asked', () => {
@@ -143,7 +143,7 @@ test('deliver counts up to the amount, frees the Folk when done; payout halves r
   assert.deepEqual(deliver(c, rest + 50), { added: rest, done: true });
   assert.equal(c.folkId, null);
   assert.deepEqual(deliver(c, 5), { added: 0, done: false });
-  assert.deepEqual(payout(c), { resources: c.resources, standing: c.standing, xpLevels: c.xpLevels, late: false });
+  assert.deepEqual(payout(c), { resources: c.resources, standing: c.standing, late: false });
   c.late = true;
   assert.equal(payout(c).resources, Math.floor(c.resources / 2));
   assert.ok(Math.abs(payout(c).standing - c.standing * 0.8) < 1e-9);

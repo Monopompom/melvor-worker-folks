@@ -19,7 +19,7 @@ const GP_ID = 'melvorD:GP';
 const AP_ID = 'melvorItA:AbyssalPieces';
 const ABYSSAL_REALM_ID = 'melvorItA:Abyssal';
 
-export function install(ctx, { swalClass, getHiring, model, costs = null, time, numbers, tips, popupDidRender, log }) {
+export function install(ctx, { swalClass, getHiring, model, pace, costs = null, time, numbers, tips, popupDidRender, log }) {
   let hiring;
   let board = null;
   let seenLevel = -1;
@@ -205,7 +205,10 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     } catch { return 0; }
   };
   const wagesOn = () => hiring.payroll?.enabled !== false;
-  const rewardOf = (order) => model.rewardFor(order, { xpToNext: xpToNext(order), wagesOn: wagesOn(), bonus: hiring.playerModifier?.('workOrderReward') ?? 0 });
+  const rewardOf = (order) => model.rewardFor(order, {
+    xpUnit: pace.orderXPPerUnit(level()), xpToNext: xpToNext(order), abyssalXP: paysAbyssalXP(order),
+    wagesOn: wagesOn(), bonus: hiring.playerModifier?.('workOrderReward') ?? 0,
+  });
   const apCurrency = () => game.currencies.getObjectByID(AP_ID);
   const gemTableOf = (order) => (order.abyssal === true && game.randomAbyssalGemTable?.size > 0 ? game.randomAbyssalGemTable : game.randomGemTable);
   const xpText = (order, xp) => templateLangString(paysAbyssalXP(order) ? 'MOD_WF_ORDER_REWARD_AXP' : 'MOD_WF_ORDER_REWARD_XP', { xp });
@@ -345,7 +348,8 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
 
   const openHelp = () => {
     const body = el('div', 'text-center wf-help-body');
-    for (const k of [1, 2, 3]) {
+    // The band past level 99 only where the cap can get there (Throne of the Herald).
+    for (const k of (hiring.maxLevelCap ?? 99) >= model.FIFTH_LEVEL ? [1, 2, 3, 4] : [1, 2, 3]) {
       const b = el('div', 'wf-band');
       b.append(el('div', 'wf-help-head', getLangString(`MOD_WF_ORDERS_HELP_${k}_HEAD`)));
       getLangString(`MOD_WF_ORDERS_HELP_${k}`).split(/(?<=[.!?])\s+|(?<=[。！？])(?![”」』）])/).filter(Boolean).forEach((line) => b.append(el('p', 'wf-help-p', line)));
@@ -559,12 +563,15 @@ export function install(ctx, { swalClass, getHiring, model, costs = null, time, 
     } else {
       board.orders.forEach((o) => nodes.push(orderCard(o)));
       for (let i = board.orders.length; i < slots; i += 1) nodes.push(el('div', 'wf-band wf-order wf-order-empty wf-subtle', getLangString('MOD_WF_ORDER_EMPTY')));
-      // Slots still to come, each with the Hiring level that opens it: the row stays full and says what is ahead.
+      // Slots still to come, each with the Hiring level that opens it: the row stays full and says what is ahead. A
+      // slot past the highest level cap (the fifth without Throne of the Herald) is never shown.
       for (let i = Math.max(slots, board.orders.length); i < model.MAX_ORDERS; i += 1) {
-        const at = [model.BOARD_LEVEL, model.BOARD_LEVEL, model.MEDIUM_LEVEL, model.LARGE_LEVEL][i];
+        const at = model.SLOT_LEVELS[i];
+        if (at > (hiring.maxLevelCap ?? 99)) break;
         nodes.push(lockedSlot(templateLangString('MOD_WF_ORDER_SLOT_LOCKED', { level: `${at}` })));
       }
     }
+    grid.classList.toggle('wf-orders-5', nodes.length > 4);
     grid.replaceChildren(...nodes);
     tips?.sweep?.();
   };

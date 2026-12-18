@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-18.397';
+export const BUILD = '2026-12-18.400';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -212,7 +212,8 @@ export async function setup(ctx) {
   ctx.api(apiModule.createApi({ getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'), model: folkModel, pricing, getBackup: () => (state.disabled ? undefined : backupApi),
     rules: { promotion: { level: milestones.PROMOTION_LEVEL, mastery: promotion.MASTERY_GATE, costRate: promotion.PROMOTION_COST_RATE }, slotCaps: pricing.SHIFT_SLOT_CAP,
       tiers: { get hireBase() { return pricing.hireBasePrice(); }, wages: wages.WAGE_PER_HOUR, produceRates: produceRate.RATE_BY_TIER,
-        hiringXPPerHour: milestones.HIRING_XP_PER_HOUR, qualification: qualificationRules.QUALIFICATION_LEVELS },
+        hiringXPPerHour: milestones.HIRING_XP_PER_HOUR, qualification: qualificationRules.QUALIFICATION_LEVELS,
+        get hiringXPFactor() { return milestones.workXPFactor(game.skills.getObjectByID('worker_folks:Hiring')?.level ?? 1); } },
       levels: { workOrders: workOrderRules.BOARD_LEVEL, marks: milestones.MARKS_LEVEL, marksShare: milestones.folkMarkShare(milestones.MARKS_LEVEL),
         crewBonus: { per: produceRate.CREW_BONUS_PER_EXPERT, max: produceRate.CREW_BONUS_MAX, topLevel: milestones.CREW_CAP_LEVEL, topMax: milestones.crewBonusMax(milestones.CREW_CAP_LEVEL) },
         severance: [[1, milestones.firingSeveranceRate(1)], [milestones.SEVERANCE_HALF_LEVEL, milestones.firingSeveranceRate(milestones.SEVERANCE_HALF_LEVEL)], [milestones.SEVERANCE_NONE_LEVEL, milestones.firingSeveranceRate(milestones.SEVERANCE_NONE_LEVEL)]],
@@ -604,6 +605,7 @@ export async function setup(ctx) {
     model: elderRules,
     traitModel: traitRules,
     pricing: pricingRules,
+    twoLessonsLevel: milestones.ELDERS_TWO_LEVEL,
     popupDidRender,
     titleName,
     numbers,
@@ -629,6 +631,7 @@ export async function setup(ctx) {
   workOrders.install(ctx, { swalClass,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: workOrderRules,
+    pace: milestones,
     costs: materialCosts.create({ model: materialRules, log }),
     time,
     numbers,
@@ -642,6 +645,7 @@ export async function setup(ctx) {
   commissions.install(ctx, { swalClass,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: commissionRules,
+    pace: milestones,
     stories,
     resume,
     time,

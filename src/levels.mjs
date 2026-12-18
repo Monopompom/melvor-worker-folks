@@ -106,7 +106,7 @@ export function install(ctx, { getHiring, rules, log }) {
         if (axp > 0) hiring.addAbyssalXP(axp);
         return;
       }
-      const xp = rules.hiringXPForWork(folk.tier, intervalMs, xpRate());
+      const xp = rules.hiringXPForWork(folk.tier, intervalMs, xpRate(), hiring.level);
       if (!(xp > 0)) return;
       hiring.addXP(xp);
       const { extra, carry } = rules.xpToastSplit(xp, toastCarry);
@@ -117,7 +117,7 @@ export function install(ctx, { getHiring, rules, log }) {
     // only while it works); the game's own "+N XP" toast stays with the skill actions, so a job's few seconds never toast.
     hiring.events.on('folkJobWorked', ({ folk, ms, learns }) => {
       if (learns === false) return;
-      const xp = rules.hiringXPForWork(folk.tier, ms, xpRate());
+      const xp = rules.hiringXPForWork(folk.tier, ms, xpRate(), hiring.level);
       if (xp > 0) hiring.addXP(xp);
     });
     // Level-ups change gates everywhere: cards, reserve panel, shop requirements.

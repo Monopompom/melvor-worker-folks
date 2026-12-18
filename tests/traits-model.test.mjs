@@ -382,3 +382,15 @@ test('the guild tree\'s trait node speeds learning by a fifth; fading is not spe
   addProgress(plain, 'bonus', 1000);
   assert.equal(plain.counts.Lucky, 1000);
 });
+
+test('a second lesson on the same skill counts on its own clock', () => {
+  const s = emptyTraitState();
+  const H = 3_600_000;
+  const FISH = 'melvorD:Fishing';
+  assert.equal(addLessonWork(s, 'Frugal', { skillId: FISH, ms: 6 * H }), 0);
+  assert.equal(addLessonWork(s, 'Lucky', { skillId: FISH, ms: 6 * H, slot: 2 }), 0);
+  assert.deepEqual([lessonWorkOf(s, FISH), lessonWorkOf(s, FISH, 2)], [6 * H, 6 * H]);
+  assert.equal(addLessonWork(s, 'Frugal', { skillId: FISH, ms: 2 * H }), 1);
+  assert.equal(addLessonWork(s, 'Lucky', { skillId: FISH, ms: 2 * H, slot: 2 }), 1);
+  assert.deepEqual([lessonsOf(s, 'Frugal'), lessonsOf(s, 'Lucky')], [1, 1]);
+});

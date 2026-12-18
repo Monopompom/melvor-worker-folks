@@ -6,24 +6,33 @@
 // untouched orders go, an order in progress gets one more day. A delivered order's place stays empty until then.
 // Abyssal orders (16 Dec 2026): Abyssal-realm recipes join the board beside Melvor ones; such an order pays its share of
 // the wages in the currency they were paid in (AP with Abyssal Realm wages in AP), abyssal Hiring XP, and abyssal gems.
+// Past Hiring 99 (Throne of the Herald, 18 Dec 2026): a fifth order at 103, Guild orders at 114 (a day of one Folk's
+// work, two mastery tokens and a doubled extra). Hiring XP is paid in hours of the Hiring pace (src/milestones.mjs),
+// so every level takes about as long as the curve says; abyssal Hiring XP stays a share of the abyssal level.
 // Pure: no game globals (tests/work-orders-model.test.mjs).
 
 export const BOARD_LEVEL = 8;
 export const MEDIUM_LEVEL = 30;
 export const REROLL_LEVEL = 50;
 export const LARGE_LEVEL = 70;
+export const FIFTH_LEVEL = 103;
+export const GUILD_LEVEL = 114;
 export const REROLL_COST = 1000000;
 export const TICKS_PER_HOUR = 72000; // 50 ms ticks
 export const REFRESH_TICKS = 24 * TICKS_PER_HOUR;
 /** Refreshes an order in progress survives before it goes undelivered. */
 export const AGE_LIMIT = 1;
 
-export const SIZES = ['Small', 'Medium', 'Large'];
-/** Hours of one Folk's work at the recipe's base pace, Hiring XP in levels' worth at delivery, roll weight. */
+export const SIZES = ['Small', 'Medium', 'Large', 'Guild'];
+/**
+ * Hours of one Folk's work at the recipe's base pace; Hiring XP in units of the pace (`xpUnits`) and, for abyssal
+ * Hiring XP, in abyssal levels' worth at delivery (`xpLevels`); roll weight; mastery tokens; the extra's multiplier.
+ */
 export const SIZE = {
-  Small: { hours: 2, xpLevels: 0.1, weight: 6, tokens: 0 },
-  Medium: { hours: 6, xpLevels: 0.2, weight: 3, tokens: 1 },
-  Large: { hours: 16, xpLevels: 0.4, weight: 1, tokens: 0 },
+  Small: { hours: 2, xpUnits: 1, xpLevels: 0.1, weight: 6, tokens: 0, extra: 0 },
+  Medium: { hours: 6, xpUnits: 2, xpLevels: 0.2, weight: 3, tokens: 1, extra: 0 },
+  Large: { hours: 16, xpUnits: 4, xpLevels: 0.4, weight: 1, tokens: 0, extra: 1 },
+  Guild: { hours: 24, xpUnits: 8, xpLevels: 0.8, weight: 1, tokens: 2, extra: 2 },
 };
 /** The order's GP share of its wages: ×0.5 to ×3 in quarter steps, rolled when it appears. */
 export const GP_RATE = { min: 0.5, max: 3, step: 0.25 };
@@ -40,7 +49,9 @@ export const JUNK_QTY = { min: 20, max: 100 };
 export const GEMS_QTY = { min: 5, max: 15 };
 export const TOKENS_QTY = { min: 1, max: 2 };
 /** Most orders a board keeps (the largest slot count). */
-export const MAX_ORDERS = 4;
+export const MAX_ORDERS = 5;
+/** The Hiring level each board slot opens at, in order. */
+export const SLOT_LEVELS = [BOARD_LEVEL, BOARD_LEVEL, MEDIUM_LEVEL, LARGE_LEVEL, FIFTH_LEVEL];
 
 const between = (rng, { min, max }) => min + Math.floor(rng() * (max - min + 1));
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -50,12 +61,14 @@ export function slotsFor(level) {
   if (level < BOARD_LEVEL) return 0;
   if (level < MEDIUM_LEVEL) return 2;
   if (level < LARGE_LEVEL) return 3;
-  return 4;
+  if (level < FIFTH_LEVEL) return 4;
+  return 5;
 }
 
 export function sizesFor(level) {
   if (level < BOARD_LEVEL) return [];
-  return SIZES.filter((s) => s === 'Small' || (s === 'Medium' && level >= MEDIUM_LEVEL) || (s === 'Large' && level >= LARGE_LEVEL));
+  return SIZES.filter((s) => s === 'Small' || (s === 'Medium' && level >= MEDIUM_LEVEL) || (s === 'Large' && level >= LARGE_LEVEL)
+    || (s === 'Guild' && level >= GUILD_LEVEL));
 }
 
 export function rerollUnlocked(level) {
@@ -130,15 +143,16 @@ export function candidatePool(candidates) {
   return out;
 }
 
-/** A Large order's extra, rolled when the order appears so its card can show it. */
-export function rollExtra({ rng = Math.random, diplomaId = null, junkIds = [] } = {}) {
+/** A Large order's extra, rolled when the order appears so its card can show it; `times` 2 for a Guild order. */
+export function rollExtra({ rng = Math.random, diplomaId = null, junkIds = [], times = 1 } = {}) {
   const kinds = LARGE_EXTRAS.filter((e) => (e.kind !== 'diploma' || typeof diplomaId === 'string') && (e.kind !== 'junk' || junkIds.length > 0));
   const pick = pickWeighted(kinds, (e) => e.weight, rng);
+  const k = Math.max(1, Math.floor(times));
   switch (pick?.kind) {
-    case 'diploma': return { kind: 'item', itemId: diplomaId, qty: 1 };
-    case 'junk': return { kind: 'item', itemId: junkIds[Math.min(junkIds.length - 1, Math.floor(rng() * junkIds.length))], qty: between(rng, JUNK_QTY) };
-    case 'gems': return { kind: 'gems', qty: between(rng, GEMS_QTY) };
-    default: return { kind: 'tokens', qty: between(rng, TOKENS_QTY) };
+    case 'diploma': return { kind: 'item', itemId: diplomaId, qty: k };
+    case 'junk': return { kind: 'item', itemId: junkIds[Math.min(junkIds.length - 1, Math.floor(rng() * junkIds.length))], qty: between(rng, JUNK_QTY) * k };
+    case 'gems': return { kind: 'gems', qty: between(rng, GEMS_QTY) * k };
+    default: return { kind: 'tokens', qty: between(rng, TOKENS_QTY) * k };
   }
 }
 
@@ -174,7 +188,7 @@ export function rollOrder({ candidates, level, rng = Math.random, makeId, onBoar
     abyssal: c.abyssal === true,
     state: 'open',
     aged: 0,
-    extra: size === 'Large' ? rollExtra({ rng, diplomaId, junkIds }) : null,
+    extra: SIZE[size].extra > 0 ? rollExtra({ rng, diplomaId, junkIds, times: SIZE[size].extra }) : null,
     paid: null,
   };
 }
@@ -218,7 +232,7 @@ export function normalizeOrder(raw) {
     abyssal: raw.abyssal === true,
     state: raw.state === 'done' || delivered >= qty ? 'done' : 'open',
     aged: isCount(raw.aged) ? raw.aged : 0,
-    extra: size === 'Large' ? normalizeExtra(raw.extra) : null,
+    extra: SIZE[size].extra > 0 ? normalizeExtra(raw.extra) : null,
     paid: normalizePaid(raw.paid),
   };
 }
@@ -291,11 +305,12 @@ export function deliver(order, qty) {
 }
 
 /**
- * What a delivered order pays. `xpToNext`: the Hiring XP from the level at delivery to the next (for an abyssal order
- * the abyssal level's, and the XP is abyssal). With wages off (No sweat) there are no wages, so no GP (the user, 28 Oct
- * 2026). `ap`: the same share of wages paid in Abyssal Pieces.
+ * What a delivered order pays. Hiring XP: `xpUnit` (the pace's XP for one unit at the level at delivery) times the
+ * size's units; an order that pays abyssal Hiring XP (`abyssalXP`) pays the size's share of `xpToNext`, the abyssal
+ * level's XP to the next. With wages off (No sweat) there are no wages, so no GP (the user, 28 Oct 2026). `ap`: the
+ * same share of wages paid in Abyssal Pieces.
  */
-export function rewardFor(order, { xpToNext, wagesOn = true, bonus = 0 }) {
+export function rewardFor(order, { xpUnit = 0, xpToNext = 0, abyssalXP = false, wagesOn = true, bonus = 0 }) {
   const extra = order.extra ?? null;
   // The guild tree's reward node: GP, AP and Hiring XP, never the tokens, items or gems.
   // As a whole percent, so ×1.15 of 400 is 460, not 459.99….
@@ -304,7 +319,7 @@ export function rewardFor(order, { xpToNext, wagesOn = true, bonus = 0 }) {
     gp: wagesOn ? Math.floor((order.wages * order.gpRate * pct) / 100) : 0,
     ap: wagesOn ? Math.floor(((order.apWages ?? 0) * order.gpRate * pct) / 100) : 0,
     abyssal: order.abyssal === true,
-    xp: Math.max(1, Math.ceil((SIZE[order.size].xpLevels * Math.max(0, xpToNext) * pct) / 100)),
+    xp: Math.max(1, Math.ceil(((abyssalXP ? SIZE[order.size].xpLevels * Math.max(0, xpToNext) : SIZE[order.size].xpUnits * Math.max(0, xpUnit)) * pct) / 100)),
     tokens: SIZE[order.size].tokens + (extra?.kind === 'tokens' ? extra.qty : 0),
     items: extra?.kind === 'item' ? [{ itemId: extra.itemId, qty: extra.qty }] : [],
     gems: extra?.kind === 'gems' ? extra.qty : 0,

@@ -19,7 +19,7 @@ const CHECK_TICKS = 20;
 /** How often the board looks whether the town still owes the charter (every 10 s). */
 const CHARTER_CHECK_TICKS = 200;
 
-export function install(ctx, { swalClass, getHiring, model, stories = [], resume, time, numbers, tips, marquee, popupDidRender, log }) {
+export function install(ctx, { swalClass, getHiring, model, pace, stories = [], resume, time, numbers, tips, marquee, popupDidRender, log }) {
   let hiring;
   let state = null;
   let ticks = 0;
@@ -66,10 +66,8 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
   const online = () => game._isInOnlineLoop;
   const byId = (id) => (id === null ? undefined : hiring.crew.byId(id));
   const commissionById = (id) => state?.commissions.find((c) => c.id === id);
-  const xpToNext = () => {
-    const lv = level();
-    try { return Math.max(0, exp.levelToXP(lv + 1) - exp.levelToXP(lv)); } catch { return 0; }
-  };
+  // Hiring XP for a commission: hours of the Hiring pace for the work it asks, at your level when it is delivered.
+  const xpOf = (c) => Math.max(1, Math.ceil(pace.commissionXP(c.hours, level())));
 
   // ---- the board ---------------------------------------------------------------------------------------------------
 
@@ -234,7 +232,7 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
     const added = addResources(c.resourceId, p.resources);
     const tiers = model.gainStanding(state.standing, Math.round(p.standing * (1 + Math.max(0, hiring.playerModifier?.('townStanding') ?? 0) / 100)));
     model.noteReached(state);
-    const xp = Math.max(1, Math.ceil(p.xpLevels * xpToNext()));
+    const xp = xpOf(c);
     const turn = hiring.folkTurn;
     hiring.folkTurn = false;
     try { hiring.addXP(xp); } finally { hiring.folkTurn = turn; }
@@ -871,7 +869,7 @@ export function install(ctx, { swalClass, getHiring, model, stories = [], resume
     // What declining it cost, as a loss.
     else if (c.declined === true && (c.paid?.price ?? 0) > 0) rewardRow(list, township()?.media, templateLangString('MOD_WF_COMM_DECLINE_PAID', { points: standingText(c.paid.price) }), undefined, 'text-danger');
     if (!done) {
-      const xp = Math.max(1, Math.ceil(c.xpLevels * xpToNext()));
+      const xp = xpOf(c);
       rewardRow(list, hiring.media, templateLangString('MOD_WF_COMM_REWARD_XP', { xp: n(xp) }), templateLangString('MOD_WF_COMM_REWARD_XP', { xp: full(xp) }));
     }
     card.append(list);
