@@ -11,11 +11,19 @@ const UNITS = [
 const whole = (n) => (typeof numberWithCommas === 'function' ? numberWithCommas(n) : `${n}`);
 const tenth = (n) => (typeof formatFixed === 'function' ? formatFixed(n, 1) : n.toFixed(1));
 
-/** The game's own word for a unit in this language. Its leading space stays ("127 Mio.") and never breaks the line. */
+/** A Chinese or Japanese unit (千, 万, 億) starts with Han or kana: kana as well as Han, or Japanese slips through. */
+const CJK_START = /^[\u3040-\u30ff\u3400-\u9fff]/;
+
+/**
+ * The game's own word for a unit in this language. Its leading space stays ("127 Mio.") and never breaks the line.
+ * A Chinese or Japanese unit has no space, and those scripts may break before any character, so "21.2" could end a
+ * line and "千" start the next (seen at 375px, 18 Dec 2026): a word joiner (U+2060) ties it to the digits.
+ */
 function suffix(unit) {
   if (typeof getLangString !== 'function') return unit.fallback;
   const s = String(getLangString(unit.key) ?? '');
-  return s.trim() === '' ? unit.fallback : s.replace(/^\s+/, '\u00a0');
+  if (s.trim() === '') return unit.fallback;
+  return CJK_START.test(s) ? `\u2060${s}` : s.replace(/^\s+/, '\u00a0');
 }
 
 /**

@@ -19,14 +19,18 @@ test('shortNumber keeps small numbers whole and shortens big ones, rounded down'
 });
 
 test('shortNumber takes the unit from the language, its space kept and unbreakable', () => {
-  const words = { de: { NUM_K: ' Tsd.', NUM_M: ' Mio.' }, zh: { NUM_K: '千', NUM_M: '百万' } };
+  const words = { de: { NUM_K: ' Tsd.', NUM_M: ' Mio.' }, zh: { NUM_K: '千', NUM_M: '百万' }, ja: { NUM_K: 'K', NUM_M: '百万' } };
   try {
     globalThis.getLangString = (key) => words.de[key];
     assert.equal(shortNumber(12345), '12.3 Tsd.');
     assert.equal(shortNumber(127_000_000), '127 Mio.');
     globalThis.getLangString = (key) => words.zh[key];
-    assert.equal(shortNumber(12345), '12.3千');
-    assert.equal(shortNumber(2_500_000), '2.5百万');
+    // A Chinese unit is tied to its digits by a word joiner: Chinese may break before any character.
+    assert.equal(shortNumber(12345), '12.3\u2060千');
+    assert.equal(shortNumber(2_500_000), '2.5\u2060百万');
+    globalThis.getLangString = (key) => words.ja[key];
+    assert.equal(shortNumber(12345), '12.3K'); // a Latin unit needs no joiner
+    assert.equal(shortNumber(2_500_000), '2.5\u2060百万');
   } finally {
     delete globalThis.getLangString;
   }
