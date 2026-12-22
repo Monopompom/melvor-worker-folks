@@ -144,7 +144,7 @@ export function install(ctx, { getHiring, jobs, model, log }) {
       return { before, value: numberWithCommas(lines()[k]), after };
     }),
     describe: (folk) => [
-      model.watches(folk.tier).map((k) => templateLangString(`MOD_WF_QM_KIND_${k}`, { count: numberWithCommas(lines()[k]) })).join(' · '),
+      model.watches(folk.tier).map((k) => templateLangString(`MOD_WF_QM_KIND_${k}`, { count: numberWithCommas(lines()[k]) })).join(getLangString('MOD_WF_DOT_SEP')),
       templateLangString('MOD_WF_QM_EVERY', { seconds: `${model.checkMs(folk.tier) / 1000}` }),
     ],
     lockText: () => hiring?.levels?.lockText(model.UNLOCK_LEVEL) ?? `${model.UNLOCK_LEVEL}`,

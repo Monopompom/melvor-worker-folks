@@ -83,6 +83,14 @@ test('a day off: a 6 h break, or 6 h of grudge toward Resentful; only for a Folk
   assert.deepEqual(w.calls, [['break', 'a', 6 * H], ['grudge', 'a', 'Resentful', 6 * H]]);
 });
 
+test('a refusal that costs nothing says so: the grudge line goes once the Folk is Resentful already', () => {
+  const a = w.folk('a');
+  const refusals = [['DayOff', 'refuse'], ['BetterTools', 'decline'], ['TryOther', 'no']];
+  for (const [id, answer] of refusals) assert.match(w.pick(id, a, answer).hint(a), /^MOD_WF_MOMENT_HINT_GRUDGE:/, id);
+  w.held.set('a', ['Resentful']);
+  for (const [id, answer] of refusals) assert.equal(w.pick(id, a, answer).hint(a), 'MOD_WF_MOMENT_HINT_NOTHING', id);
+});
+
 test('better tools cost a day\'s wage in GP for 2 h of mastery XP; greyed with its reason when short', () => {
   const a = w.folk('a');
   assert.equal(w.defs.get('worker_folks:BetterTools').fits(w.folk('trainee', { tier: 'Newbie' })), false);
@@ -125,6 +133,14 @@ test('another skill: needs 6 h of Specialist progress; Yes clears it with a Quic
   w.setRoll(0.3);
   w.answer('TryOther', a, 'let');
   assert.deepEqual(w.calls, [['unlearn', 'a', 'Specialist'], ['teach', 'a', 'QuickLearner'], ['unlearn', 'a', 'Specialist']]);
+});
+
+test('another skill: the answer names the lessons only when it has some toward Specialist', () => {
+  const a = w.folk('a', { traitState: { counts: { 'Specialist:melvorD:Mining': 6 * H, 'Lucky.lesson': H, 'lessonWork:melvorD:Mining': H } } });
+  const hint = () => w.pick('TryOther', a, 'let').hint(a);
+  assert.equal(hint(), 'MOD_WF_MOMENT_HINT_TRY:MOD_WF_TRAIT_QuickLearner:');
+  a.traitState.counts['Specialist:melvorD:Mining.lesson'] = H;
+  assert.equal(hint(), 'MOD_WF_MOMENT_HINT_TRY_LESSONS:MOD_WF_TRAIT_QuickLearner:');
 });
 
 test('a bonus is asked for from 6 h of grudge, 3 h when Greedy; paying lets the grudge go', () => {

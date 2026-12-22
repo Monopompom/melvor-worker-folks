@@ -141,12 +141,20 @@ export function install(ctx, { getHiring, rules, time, log }) {
       const offline = !game._isInOnlineLoop;
       hiring.forceStop(working); // also clears a Thieving stun so the skill really ends
       const cairn = keptByKeeper(folk, cause);
-      const lost = cairn ? [] : (hiring.returnLoadout?.(folk) ?? []);
       const until = rules.freezeUntil(Date.now());
-      hiring.crew.freeze(folk.slot, until);
-      if (cairn) hiring.crew.setCairn(folk.slot, folk.id);
-      hiring.crew.fire(folk.id, { reason: 'died', lost });
-      hiring.events.emit('folkDied', { folk, skill: working, offline, cause, cairn });
+      // A thief dies inside its own action: what goes back now is yours, not goods the Folk makes, or its gear, room and
+      // purse would land in the room of the Folk that is leaving and be gone with it.
+      const acting = hiring.acting;
+      hiring.acting = undefined;
+      try {
+        const lost = cairn ? [] : (hiring.returnLoadout?.(folk) ?? []);
+        hiring.crew.freeze(folk.slot, until);
+        if (cairn) hiring.crew.setCairn(folk.slot, folk.id);
+        hiring.crew.fire(folk.id, { reason: 'died', lost });
+        hiring.events.emit('folkDied', { folk, skill: working, offline, cause, cairn });
+      } finally {
+        hiring.acting = acting;
+      }
       // The death names its cause (hunger on the road) or the skill it died at; a Folk with neither just died.
       const vars = { name: folk.name, skill: working === undefined ? '' : hiring.skillName(working), slot: `${folk.slot + 1}` };
       const key = cause === 'hunger' ? 'MOD_WF_DIED_HUNGER' : working === undefined ? 'MOD_WF_DIED_PLAIN' : 'MOD_WF_DIED';

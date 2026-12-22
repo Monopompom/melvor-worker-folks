@@ -166,7 +166,7 @@ test('the chair node also asks 24 h more on the skill before a Foreman retires',
   assert.equal(E.retireCheck(foreman(), { ...ready, needMs: -1 }).ok, true, 'a bad need falls back to 24 h');
 });
 
-test('a second lesson (Hiring 106): any other trait the teacher gives; picking the same trait moves it', () => {
+test('a second lesson (Hiring 106): any other trait the teacher gives; picking the same trait swaps the two', () => {
   const skills = {};
   const a = E.makeElder(foreman(), { now: 1 });
   const b = E.makeElder(foreman({ id: 'f2', traitState: { traits: [{ id: 'Lucky' }], waiting: [], counts: {} } }), { now: 2 });
@@ -177,7 +177,12 @@ test('a second lesson (Hiring 106): any other trait the teacher gives; picking t
   assert.equal(E.setLesson(skills, elders, FISH, 'Specialist', { teachable: TEACHABLE, slot: 2 }), true);
   assert.deepEqual([skills[FISH].lesson, skills[FISH].lesson2], ['Frugal', 'Specialist']);
   assert.equal(E.setLesson(skills, elders, FISH, 'Specialist', { teachable: TEACHABLE }), true);
-  assert.deepEqual([skills[FISH].lesson, skills[FISH].lesson2], ['Specialist', null], 'moved to the first slot');
+  assert.deepEqual([skills[FISH].lesson, skills[FISH].lesson2], ['Specialist', 'Frugal'], 'swapped');
+  assert.equal(E.setLesson(skills, elders, FISH, 'Specialist', { teachable: TEACHABLE, slot: 2 }), true);
+  assert.deepEqual([skills[FISH].lesson, skills[FISH].lesson2], ['Frugal', 'Specialist'], 'and back from the second slot');
+  assert.equal(E.setLesson(skills, elders, FISH, null, { teachable: TEACHABLE }), true);
+  assert.equal(E.setLesson(skills, elders, FISH, 'Specialist', { teachable: TEACHABLE }), true);
+  assert.deepEqual([skills[FISH].lesson, skills[FISH].lesson2], ['Specialist', null], 'nothing to swap with: moved');
   assert.equal(E.setLesson(skills, elders, FISH, 'Frugal', { teachable: TEACHABLE, slot: 2 }), true);
   assert.equal(E.setLesson(skills, elders, FISH, 'Lucky', { teachable: TEACHABLE, slot: 2 }), false, 'f1 doesn\'t hold Lucky');
   assert.equal(E.setTeacher(skills, elders, FISH, 'f2', { teachable: TEACHABLE }), true);

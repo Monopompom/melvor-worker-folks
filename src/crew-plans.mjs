@@ -176,6 +176,8 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
         ? (old === undefined ? '' : templateLangString('MOD_WF_PLANS_REPLACES', { name: old.name }))
         : quiet ? '' : templateLangString(`MOD_WF_PLANS_WHY_${problem}`, { max: `${problem === 'long' ? model.PLAN_NAME_MAX : model.PLANS_MAX}` });
       save.disabled = problem !== null;
+      // A used name replaces that plan, and the button says so too.
+      save.textContent = getLangString(old === undefined ? 'MOD_WF_PLANS_SAVE' : 'MOD_WF_PLANS_REPLACE');
     };
     const commit = () => {
       check();
@@ -191,7 +193,8 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     };
     input.addEventListener('input', (e) => { if (!e.isComposing) check(); });
     input.addEventListener('compositionend', check);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
+    // The Enter that accepts a word in a Japanese or Chinese keyboard is the keyboard's, not the popup's.
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); commit(); } });
     save.addEventListener('click', commit);
     check();
     return band;
@@ -233,7 +236,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
       const to = entryText(byFolk.get(r.folkId));
       const key = r.kind === 'stop' ? 'MOD_WF_PLANS_LINE_STOP' : r.kind === 'start' ? 'MOD_WF_PLANS_LINE_START'
         // An idle Folk on its skill starts (with the plan's recipe and queue); one at work switches or takes the queue.
-        : r.kind === 'recipe' ? (!working(folk) ? 'MOD_WF_PLANS_LINE_START' : r.queueOnly ? 'MOD_WF_PLANS_LINE_QUEUE' : 'MOD_WF_PLANS_LINE_RECIPE')
+        : r.kind === 'recipe' ? (r.idle ? 'MOD_WF_PLANS_LINE_IDLE_QUEUE' : !working(folk) ? 'MOD_WF_PLANS_LINE_START' : r.queueOnly ? 'MOD_WF_PLANS_LINE_QUEUE' : 'MOD_WF_PLANS_LINE_RECIPE')
           : r.idle ? 'MOD_WF_PLANS_LINE_IDLE' : 'MOD_WF_PLANS_LINE_MOVE';
       changes.append(popupParts.faceRow(hiring.portraitOf?.(folk), line(templateLangString(key, { name: r.name, from: nowText(folk), to })), { small: true }));
     }
@@ -295,9 +298,16 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     const moving = rows.filter((r) => r.kind === 'recipe' || r.kind === 'move' || r.kind === 'job' || r.kind === 'stop');
     const misses = [];
     const jobs = [];
+    // The plan is your last word: a move, or You, picked on a skill's page before and still waiting for a start there
+    // would send Folks elsewhere as they stop.
+    for (const r of moving) {
+      const skill = hiring.delegableSkills.find((s) => s.id === byFolk.get(r.folkId).skillId);
+      hiring.clearMovesOf(hiring.crew.byId(r.folkId));
+      if (skill !== undefined) hiring.clearPending(skill);
+    }
     for (const r of moving) {
       const folk = hiring.crew.byId(r.folkId);
-      if (working(folk)) hiring.stopFolk(folk);
+      if (working(folk)) hiring.stopFolk(folk, { evenStunned: true });
     }
     for (const r of moving) if (r.kind === 'move') hiring.crew.assign(r.folkId, byFolk.get(r.folkId).skillId);
     for (const r of moving) {
@@ -309,11 +319,16 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     const started = [];
     const placed = [];
     for (const r of rows) {
-      if (r.kind !== 'start' && r.kind !== 'recipe' && r.kind !== 'move') continue;
+      if (r.kind !== 'start' && r.kind !== 'recipe' && r.kind !== 'move' && r.kind !== 'stop') continue;
       const folk = hiring.crew.byId(r.folkId);
       const e = byFolk.get(r.folkId);
       const skill = hiring.skillOf(folk);
       if (skill === undefined || skill.id !== e.skillId) { misses.push({ why: 'noSkill', name: folk.name }); continue; }
+      if (r.kind === 'stop') {
+        // Stopped above; it waits with the queue the plan saved.
+        if (queue()?.queueable(skill)) queue().setSteps(folk, e.queue);
+        continue;
+      }
       if (r.idle) {
         // Saved idle: its queue as saved, the skill's recipe (the player's own selection) left as it is, not started.
         if (queue()?.queueable(skill)) queue().setSteps(folk, e.queue);
@@ -336,13 +351,23 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     }
     const stopped = rows.filter((r) => r.kind === 'stop').length;
     log(`plans: applied "${plan.name}": ${started.length} started, ${jobs.length} on jobs, ${placed.length} placed idle, ${stopped} stopped, ${misses.length} not`);
-    // The toast counts the Folks it put to work; one stopped or placed idle is as the plan saved it, not at work.
-    report(plan, started.length + jobs.length, misses);
+    report(plan, {
+      started: started.length + jobs.length,
+      stopped,
+      idle: placed.length,
+      same: rows.filter((r) => r.kind === 'same' || (r.kind === 'skip' && r.why !== 'gone')).length,
+    }, misses);
   };
 
-  /** All went: a toast. Some stayed idle: who and why in a popup, one line per reason, as Restart all says it. */
-  const report = (plan, done, misses) => {
-    const head = templateLangString('MOD_WF_PLANS_APPLIED', { name: plan.name, folks: folksText(done) });
+  /**
+   * What the plan did, Folk counts by kind ("4 started, 1 stopped, 2 unchanged"): a count of the ones at work alone read
+   * "0 Folks" for a plan that only stops. All went: a toast. Some stayed idle: who and why in a popup, one line per
+   * reason, as Restart all says it.
+   */
+  const report = (plan, counts, misses) => {
+    const did = Object.entries(counts).filter(([, count]) => count > 0);
+    const done = counts.started + counts.stopped + counts.idle;
+    const head = templateLangString('MOD_WF_PLANS_APPLIED', { name: plan.name, what: did.map(([kind, count]) => templateLangString(`MOD_WF_PLANS_DID_${kind}`, { count: numberWithCommas(count) })).join(sep()) });
     if (misses.length === 0) { notify('success', head); return; }
     const byWhy = new Map();
     misses.forEach(({ why, name }) => byWhy.set(why, [...(byWhy.get(why) ?? []), name]));

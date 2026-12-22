@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { madeMs, put, qtyOf, take, usedMs } from '../src/room-model.mjs';
 import { readFileSync } from 'node:fs';
 import { handInOrder, claimsMore, townStray } from '../src/commissions-model.mjs';
 import {
@@ -168,10 +169,10 @@ test('Standing grows with deliveries and fades 2% a day after three idle days', 
 });
 
 test('a run is due when the room holds the rest, or has no space for one more action', () => {
-  assert.equal(runDue({ townQty: 0, remaining: 10, usedMs: 99, capMs: 100, nextMs: 5 }), false);
-  assert.equal(runDue({ townQty: 10, remaining: 10, usedMs: 0, capMs: 100, nextMs: 5 }), true);
-  assert.equal(runDue({ townQty: 3, remaining: 10, usedMs: 96, capMs: 100, nextMs: 5 }), true);
-  assert.equal(runDue({ townQty: 3, remaining: 10, usedMs: 95, capMs: 100, nextMs: 5 }), false);
+  assert.equal(runDue({ townQty: 0, remaining: 10, madeMs: 99, capMs: 100, nextMs: 5 }), false);
+  assert.equal(runDue({ townQty: 10, remaining: 10, madeMs: 0, capMs: 100, nextMs: 5 }), true);
+  assert.equal(runDue({ townQty: 3, remaining: 10, madeMs: 96, capMs: 100, nextMs: 5 }), true);
+  assert.equal(runDue({ townQty: 3, remaining: 10, madeMs: 95, capMs: 100, nextMs: 5 }), false);
   assert.equal(runsLeft({ rest: 0, perRunQty: 10 }), 0);
   assert.equal(runsLeft({ rest: 25, perRunQty: 10 }), 3);
   assert.equal(runsLeft({ rest: 5, perRunQty: 0 }), 1);
@@ -196,9 +197,11 @@ test('the saved state: a fresh one from junk, bad commissions dropped, one commi
   assert.equal(state.ticks, REFRESH_TICKS);
   assert.deepEqual(state.standing, { points: 55.5, idle: 7 });
   assert.deepEqual(state.runs, {
-    f1: { ticks: RUN_TICKS, commissionId: good.id, restart: true, pick: { rock: 'melvorD:Copper' } },
-    f3: { ticks: 5, commissionId: good.id, restart: false, pick: null },
-  });
+    f1: { ticks: RUN_TICKS, commissionId: good.id, restart: true, pick: { rock: 'melvorD:Copper' }, skillId: null },
+    f3: { ticks: 5, commissionId: good.id, restart: false, pick: null, skillId: null },
+  }, 'a run saved before it kept the skill it left from has none');
+  const run = { ticks: 5, commissionId: good.id, restart: false, pick: null, skillId: 'melvorD:Mining' };
+  assert.deepEqual(normalizeState({ runs: { f1: run, f2: { ...run, skillId: 7 } } }).runs, { f1: run, f2: { ...run, skillId: null } });
   assert.equal(state.delivered, 4);
   assert.equal(commissionOf(state, 'f1'), state.commissions[0]);
   assert.equal(normalizeCommission({ ...good, figure: 'Tailor' }), null, 'a Tailor asking for Woodcutting work is dropped');
@@ -620,4 +623,26 @@ test('town goods go home only when nothing can still hand them in', () => {
   assert.equal(townStray({ ...free, onRun: true }), false);
   assert.equal(townStray({ ...free, onStrike: true }), false);
   assert.equal(townStray({ ...free, carrier: true }), false);
+});
+
+test('a full stock sends nobody to town early: a load is a room of goods', () => {
+  const [cap, ms] = [7_200_000, 60_000];
+  const room = { haul: {}, stock: {}, town: {}, purse: {} };
+  put(room, 'ore', 60, 3_600_000, 'stock');
+  let left = 300;
+  const loads = [];
+  for (let n = 0; n < 1000 && left > 0; n += 1) {
+    // Restocked to the brim before every action, as auto-restock at its highest line would.
+    const free = Math.floor((cap - usedMs(room)) / ms);
+    if (free > 0) put(room, 'ore', free, free * ms, 'stock');
+    assert.equal(take(room, 'ore', 1, 'stock').qty, 1, 'inputs last until the load is full');
+    put(room, 'bar', 1, ms, 'town');
+    assert.ok(usedMs(room) <= cap, 'never over its size');
+    const townQty = qtyOf(room, 'bar', 'town');
+    if (runDue({ townQty, remaining: left, madeMs: madeMs(room), capMs: cap, nextMs: ms })) {
+      loads.push(take(room, 'bar', Infinity, 'town').qty);
+      left -= townQty;
+    }
+  }
+  assert.deepEqual(loads, [120, 120, 60]);
 });

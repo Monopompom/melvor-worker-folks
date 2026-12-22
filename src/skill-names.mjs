@@ -116,7 +116,15 @@ const fitTitle = (title, tries = 0) => {
       const right = box.right - parseFloat(cs.paddingRight) + 1;
       const range = document.createRange();
       range.selectNodeContents(title);
-      return [...range.getClientRects()].every((r) => r.width === 0 || (r.left >= left && r.right <= right));
+      const rects = [...range.getClientRects()];
+      if (!rects.every((r) => r.width === 0 || (r.left >= left && r.right <= right))) return false;
+      // Too wide by less than that pixel still costs a word its last letter ("wiederhergestell / t"): with the breaks
+      // back on, the title then takes more pieces.
+      [title.style.overflowWrap, title.style.wordBreak] = wrap;
+      const pieces = range.getClientRects().length;
+      title.style.overflowWrap = 'normal';
+      title.style.wordBreak = 'normal';
+      return pieces === rects.length;
     };
     const texts = () => {
       const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);

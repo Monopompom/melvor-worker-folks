@@ -14,11 +14,6 @@
 
 const SWAL = { popup: 'wf-ui', confirmButton: 'btn btn-success m-1', cancelButton: 'btn btn-outline-info m-1' };
 const SWAL_WARN = { ...SWAL, confirmButton: 'btn btn-warning m-1' };
-/** Settings by section, as the slices register them (the names are the saved keys). */
-const SETTINGS = {
-  Hiring: ['hiringXPRate', 'quietFolkPopups', 'qualification', 'fastMasteryDisplays', 'hirePriceGrowth', 'slotPriceGrowth', 'slotBasePrice', 'priceMultiplier', 'altMagicForFolks'],
-  Wages: ['wageDifficulty', 'abyssalWagesInAP', 'severanceRate', 'apologyMultiplier', 'strikeCooldown', 'generalStrike'],
-};
 /** Why a pasted code was refused (backup-model decode's reasons), as literal keys. */
 const WHY = {
   empty: 'MOD_WF_RESTORE_WHY_EMPTY', notCode: 'MOD_WF_RESTORE_WHY_NOTCODE', voyage: 'MOD_WF_RESTORE_WHY_VOYAGE',
@@ -45,7 +40,8 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
   const treeNodesIn = (record) => {
     try { const r = typeof record === 'string' ? JSON.parse(record) : record; return Array.isArray(r?.tree?.nodes) ? r.tree.nodes.length : undefined; } catch { return undefined; }
   };
-  const when = (at) => { try { return new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch { return new Date(at).toISOString(); } };
+  const dateLang = () => B.dateLocale(typeof setLang === 'string' ? setLang : 'en', globalThis.navigator?.language);
+  const when = (at) => { try { return new Date(at).toLocaleString(dateLang(), { dateStyle: 'medium', timeStyle: 'short' }); } catch { return new Date(at).toISOString(); } };
   const ours = (o) => o?.namespace === NS;
   const voyageLoaded = () => { try { return game.registeredNamespaces.hasNamespace('voyage'); } catch { return false; } };
   const plural = (n, one, many) => t(n === 1 ? one : many, { n: num(n) });
@@ -106,13 +102,13 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
   const petsNow = () => { try { return [...game.petManager.unlocked].filter(ours).map((p) => p.id); } catch { return []; } };
   const settingsNow = () => {
     const out = {};
-    for (const [section, list] of Object.entries(SETTINGS)) {
+    for (const [section, list] of Object.entries(B.SETTINGS)) {
       for (const name of list) { try { const v = ctx.settings.section(section).get(name); if (v !== undefined) out[name] = v; } catch {} }
     }
     return out;
   };
   const writeSettings = (o) => {
-    for (const [section, list] of Object.entries(SETTINGS)) {
+    for (const [section, list] of Object.entries(B.SETTINGS)) {
       for (const name of list) {
         if (o[name] === undefined) continue;
         try { const s = ctx.settings.section(section); if (s.get(name) !== o[name]) s.set(name, o[name]); } catch (e) { log(`backup: setting ${name} not restored`, e); }
@@ -163,6 +159,43 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     return { rows };
   };
 
+  /** The code in its own band, with Copy, Download and a line for what they did. */
+  const codeBand = (code) => ({ head: t('MOD_WF_BACKUP_CODE_HEAD'), body: [{ html: `${codeBox('readonly')}>${esc(code)}</textarea>`
+    + `<span class="wf-backup-acts"><button type="button" class="btn btn-outline-info" data-wf-backup="copy">${esc(t('MOD_WF_BACKUP_COPY'))}</button>`
+    + `<button type="button" class="btn btn-outline-info" data-wf-backup="download">${esc(t('MOD_WF_BACKUP_DOWNLOAD'))}</button></span>`
+    + `<span class="wf-backup-note wf-subtle" data-wf-backup="note" aria-live="polite">${esc(t('MOD_WF_BACKUP_SIZE', { kb: num(Math.max(1, Math.round(code.length / 1024))) }))}</span>` }] });
+  /** Its buttons, bound once in the popup `el`; `file` the download's name. */
+  const bindCode = (el, code, file) => {
+    const box = el?.querySelector?.('.wf-backup-acts');
+    if (box == null || box.dataset.wfBound === '1') return;
+    box.dataset.wfBound = '1';
+    const note = el.querySelector('[data-wf-backup="note"]');
+    const area = el.querySelector('.wf-backup-code');
+    // What the last button did, under them: green when done, amber when it needs the player's hand.
+    const say = (key, ok, vars) => { if (note === null) return; note.textContent = t(key, vars); note.className = `wf-backup-note ${ok ? 'text-success' : 'text-warning'}`; };
+    box.addEventListener('click', async (e) => {
+      const btn = e.target instanceof Element ? e.target.closest('[data-wf-backup]') : null;
+      if (btn === null) return;
+      if (btn.dataset.wfBackup === 'copy') {
+        // The old copy first: it runs inside the click and never waits. The clipboard API can hang without focus.
+        let ok = false;
+        try { area.focus(); area.select(); ok = document.execCommand('copy') === true; } catch {}
+        if (!ok && navigator.clipboard?.writeText !== undefined) {
+          try { ok = await Promise.race([navigator.clipboard.writeText(code).then(() => true), new Promise((res) => setTimeout(() => res(false), 2000))]); } catch {}
+        }
+        say(ok ? 'MOD_WF_BACKUP_COPIED' : 'MOD_WF_BACKUP_COPY_FAILED', ok);
+      } else {
+        try {
+          const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
+          const a = document.createElement('a');
+          a.href = url; a.download = file; document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10_000);
+          say('MOD_WF_BACKUP_SAVED', true, { file });
+        } catch (err) { log('backup: download failed', err); say('MOD_WF_BACKUP_DOWNLOAD_FAILED', false); }
+      }
+    });
+  };
+
   const backUp = async () => {
     const h = getHiring();
     if (h === undefined) return;
@@ -173,10 +206,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     const html = body([
       { head: t('MOD_WF_BACKUP_IN_HEAD'), body: [holdsRows(backup), t('MOD_WF_BACKUP_ALSO')] },
       { head: t('MOD_WF_BACKUP_KEEP_HEAD'), warn: true, body: [t('MOD_WF_BACKUP_KEEP')] },
-      { head: t('MOD_WF_BACKUP_CODE_HEAD'), body: [{ html: `${codeBox('readonly')}>${esc(code)}</textarea>`
-        + `<span class="wf-backup-acts"><button type="button" class="btn btn-outline-info" data-wf-backup="copy">${esc(t('MOD_WF_BACKUP_COPY'))}</button>`
-        + `<button type="button" class="btn btn-outline-info" data-wf-backup="download">${esc(t('MOD_WF_BACKUP_DOWNLOAD'))}</button></span>`
-        + `<span class="wf-backup-note wf-subtle" data-wf-backup="note" aria-live="polite">${esc(t('MOD_WF_BACKUP_SIZE', { kb: num(Math.max(1, Math.round(code.length / 1024))) }))}</span>` }] },
+      codeBand(code),
     ]);
     SwalLocale.fire({
       customClass: swalClass(SWAL),
@@ -186,34 +216,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
       confirmButtonText: t('MOD_WF_BACKUP_DONE'),
       didRender: (el) => {
         try { popupDidRender?.(el); } catch {}
-        const box = el?.querySelector?.('.wf-backup-acts');
-        if (box == null || box.dataset.wfBound === '1') return;
-        box.dataset.wfBound = '1';
-        const note = el.querySelector('[data-wf-backup="note"]');
-        const area = el.querySelector('.wf-backup-code');
-        // What the last button did, under them: green when done, amber when it needs the player's hand.
-        const say = (key, ok, vars) => { if (note === null) return; note.textContent = t(key, vars); note.className = `wf-backup-note ${ok ? 'text-success' : 'text-warning'}`; };
-        box.addEventListener('click', async (e) => {
-          const btn = e.target instanceof Element ? e.target.closest('[data-wf-backup]') : null;
-          if (btn === null) return;
-          if (btn.dataset.wfBackup === 'copy') {
-            // The old copy first: it runs inside the click and never waits. The clipboard API can hang without focus.
-            let ok = false;
-            try { area.focus(); area.select(); ok = document.execCommand('copy') === true; } catch {}
-            if (!ok && navigator.clipboard?.writeText !== undefined) {
-              try { ok = await Promise.race([navigator.clipboard.writeText(code).then(() => true), new Promise((res) => setTimeout(() => res(false), 2000))]); } catch {}
-            }
-            say(ok ? 'MOD_WF_BACKUP_COPIED' : 'MOD_WF_BACKUP_COPY_FAILED', ok);
-          } else {
-            try {
-              const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
-              const a = document.createElement('a');
-              a.href = url; a.download = file; document.body.append(a); a.click(); a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 10_000);
-              say('MOD_WF_BACKUP_SAVED', true, { file });
-            } catch (err) { log('backup: download failed', err); say('MOD_WF_BACKUP_DOWNLOAD_FAILED', false); }
-          }
-        });
+        bindCode(el, code, file);
       },
     });
   };
@@ -228,9 +231,9 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     const back = B.returns(nowRecord, b.record);
     // Read before anything is added: gear and stacks moved to the bank since the backup come out of it again.
     const taken = B.takes(nowRecord, b, bankFor(b.record));
-    const plan = B.restorePlan(b, have());
+    const plan = B.restorePlan(b, have(), back.items);
     // A crew that lived on keeps its Work Orders and commissions: nothing finished since is paid twice.
-    const live = B.livedOn(h._xp, b.xp);
+    const live = B.livedOn(h._xp, b.xp, h.blockLost);
     const coinTaken = live ? B.currencyTakes(nowRecord, b.record, (id) => game.currencies.getObjectByID(id)?.amount ?? 0) : [];
     const boardNow = h.crew.board;
     const commissionsNow = h.crew.commissions;
@@ -248,6 +251,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     }
     const voyage = voyageLoaded();
     h.crew.all.forEach((f) => { f.travel = B.travelAfter(f.travel, voyage); });
+    h.blockKept?.();
     // The skill as it was: XP, mastery by slot, the pool, relics and level caps (caps only within one game mode).
     h._xp = b.xp;
     if (b.abyssalXP > 0 || h._abyssalXP > 0) h._abyssalXP = b.abyssalXP;
@@ -314,7 +318,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     const nowRecord = h.crew.serialize();
     const sections = [];
     const from = t(b.mod !== '' ? 'MOD_WF_RESTORE_FROM' : 'MOD_WF_RESTORE_FROM_DEV', { mod: esc(b.mod), name: bold(b.name || '?'), when: bold(when(b.at)) });
-    const live = B.livedOn(h._xp, b.xp);
+    const live = B.livedOn(h._xp, b.xp, h.blockLost);
     sections.push({ head: t('MOD_WF_BACKUP_IN_HEAD'), body: [{ html: from }, holdsRows(b), t('MOD_WF_BACKUP_ALSO'), live ? t('MOD_WF_RESTORE_KEEPS_BOARDS') : ''] });
     // What is lost: the skill and crew as they are now, Folks hired since, a backup of another character.
     const lost = [];
@@ -333,7 +337,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     if (b.mode !== '' && b.mode !== game.currentGamemode?.id) lost.push(t('MOD_WF_RESTORE_OTHER_MODE'));
     if (lost.length > 0) sections.push({ head: t('MOD_WF_RESTORE_LOST_HEAD'), warn: true, body: lost });
     // What comes back around the skill.
-    const plan = B.restorePlan(b, have());
+    const plan = B.restorePlan(b, have(), back.items);
     const bank = [];
     if (plan.add.length > 0) {
       bank.push({ rows: itemRows(plan.add) });
@@ -483,7 +487,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
       return Object.freeze({
         ok: true,
         summary: summary(b),
-        keepsBoards: B.livedOn(h._xp, b.xp),
+        keepsBoards: B.livedOn(h._xp, b.xp, h.blockLost),
         replaces: sections.some((x) => x.warn),
         sections: plainSections(sections),
       });
@@ -517,7 +521,32 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
       const routes = v.record?.couriers ?? {};
       getHiring().crew.all.forEach((f) => { if (f.travel === 'walking' && roads[f.id] === undefined && routes[f.id] === undefined) f.travel = 'idle'; });
     },
+    /**
+     * The save's crew stands in for a lost one: written while no copy had come back yet. It says so itself; one from
+     * before it did (`marked`, the device remembers the loss) is known by having no Folk and no XP.
+     */
+    placeholder: (marked) => {
+      const h = getHiring();
+      if (h === undefined) return false;
+      if (marked && h.crew.all.length === 0 && !(h._xp > 0)) h.blockLost = true;
+      return h.blockLost === true;
+    },
+    xpNow: () => getHiring()?._xp ?? 0,
+    settled: () => getHiring()?.blockKept?.(),
     notify: ({ xp, at }) => tell(t('MOD_WF_SAFETY_TITLE'), t('MOD_WF_SAFETY_BACK', { level: num(level(xp)), when: when(at) }), 'success'),
+    /** Every try of this session failed: what happened, that the copy is still there, and its code to keep or restore by hand. */
+    gaveUp: ({ xp, at, code }) => SwalLocale.fire({
+      customClass: swalClass(SWAL),
+      width: WIDTH,
+      title: t('MOD_WF_SAFETY_FAILED_TITLE'),
+      html: body([
+        { head: t('MOD_WF_SAFETY_FAILED_HEAD'), warn: true, body: [t('MOD_WF_SAFETY_FAILED', { level: num(level(xp)), when: when(at) })] },
+        { head: t('MOD_WF_SAFETY_NEXT_HEAD'), body: [t('MOD_WF_SAFETY_NEXT_RETRY'), t('MOD_WF_SAFETY_NEXT_HAND')] },
+        codeBand(code),
+      ]),
+      confirmButtonText: t('MOD_WF_BUTTON_GOT_IT'),
+      didRender: (el) => { try { popupDidRender?.(el); } catch {} bindCode(el, code, B.fileName(game.characterName, at)); },
+    }),
   };
 
   return { mount, backUp, restore, api, safety };

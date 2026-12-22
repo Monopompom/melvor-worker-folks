@@ -153,6 +153,8 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupPar
    * refused unless it is the default taken when the moment runs out. Returns true when it was taken.
    */
   const answer = (folk, answerId, { expired = false } = {}) => {
+    // The popup on your return may still show a Folk that has died since: its answer would pay for, and reach, nobody.
+    if (hiring.crew.byId(folk.id) !== folk) return false;
     const found = openOf(folk);
     if (found === undefined) return false;
     const { moment, def } = found;
@@ -223,7 +225,7 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupPar
 
   /**
    * One answer's button: the verb and, for a paid answer, its price under it (as Settle); greyed with its reason as a
-   * tooltip and toast. What the answer does is a quiet line under the button (`hintLine`), not inside it.
+   * tooltip and toast. What the answer does is in the tooltip too, to keep the card short (press and hold on touch).
    */
   const answerButton = (folk, a, after) => {
     const b = document.createElement('button');
@@ -240,24 +242,16 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupPar
     const off = a.why !== '';
     b.classList.toggle('disabled', off);
     b.setAttribute('aria-disabled', `${off}`);
-    tips?.set(b, [a.priceTip, a.why].filter((l) => l !== ''));
+    tips?.set(b, [a.priceTip, a.hint, a.why].filter((l) => l !== ''));
     b.onclick = () => {
       if (off) { notify('createErrorNotification', a.why, folk); return; }
       if (answer(folk, a.id)) after?.();
     };
     return b;
   };
-  /** What an answer does, under its button; an empty line keeps the grid's columns when one answer has none. */
-  const hintLine = (a) => {
-    const s = document.createElement('small');
-    s.className = 'wf-pay-hint wf-subtle';
-    s.textContent = a.hint;
-    return s;
-  };
-  /** The buttons on the grid's first row, what each does on the second, so the buttons share one height. */
+  /** The buttons side by side, one height. */
   const fillAnswers = (box, folk, answers, after) => {
-    const lines = answers.some((a) => a.hint !== '') ? answers.map(hintLine) : [];
-    box.replaceChildren(...answers.map((a) => answerButton(folk, a, after)), ...lines);
+    box.replaceChildren(...answers.map((a) => answerButton(folk, a, after)));
     box.classList.toggle('wf-pay-row-3', answers.length === 3);
   };
 

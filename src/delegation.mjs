@@ -32,6 +32,9 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
     });
   };
 
+  /** Who takes the skill at your next start there (hiring.pendingFor); nobody while the mod starts its own Folk on it. */
+  const waitingFor = (skill) => (hiring.startingFor === skill ? undefined : hiring.pendingFor(skill));
+
   /**
    * Whether a start of this action is the Folks' to answer: a Folk holds the skill or waits to move onto it, and you
    * are not taking it back. Another mod's start check, wrapped around this one in some load orders, lets such a start
@@ -41,7 +44,7 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
     if (hiring === undefined || game.isGolbinRaid || isDisabled()) return false;
     const skill = skillFor(action);
     if (skill === undefined) return false;
-    const pending = hiring.pending.get(skill);
+    const pending = hiring.startingFor === skill ? undefined : hiring.pending.get(skill);
     if (pending === null) return false;
     if (pending !== undefined && hiring.crew.byId(pending) !== undefined) return true;
     return folkFor(skill) !== undefined;
@@ -92,6 +95,15 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
     installAccessor();
   });
 
+  /** The refusal says how to fix it, per status (scan B-14, build .112). */
+  const notifyUnavailable = (folk) => {
+    const status = folk === undefined ? 'strike' : hiring.statusOf(folk);
+    game.notifications.createErrorNotification(
+      'worker_folks:unavailable',
+      templateLangString(`MOD_WF_FOLK_UNAVAILABLE_${status === 'cooldown' ? 'cooldown' : 'strike'}`, { name: folk?.name ?? '?', time: folk === undefined ? '' : hiring.cooldownLeft(folk) }),
+    );
+  };
+
   // 1. Starting a Folk-held skill never stops the main action; without a free
   //    Shift Slot the start is refused (idleChecker returning true aborts start()).
   ctx.patch(Game, 'idleChecker').replace(function (original, action) {
@@ -99,22 +111,27 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
     const folksStart = startGoesToFolk(action);
     // You picked: the Folk leaves the skill only when your start is accepted. Another mod may refuse it where you
     // stand (Voyage: no trees on your hex), and then the Folk keeps its job.
-    if (skillFor(action) !== undefined && hiring.pendingFor(action) === null) {
+    if (skillFor(action) !== undefined && waitingFor(action) === null) {
       const refused = original(action);
       if (refused !== true) hiring.applyPending(action);
       return refused;
     }
     // A Folk picked while busy on another skill moves at this start: only if it still may (another mod may refuse it
     // now: you walked off since the pick). Refused, the start waits and the Folk on the skill keeps it.
-    const moving = skillFor(action) === undefined ? undefined : hiring.pendingFor(action);
+    const moving = skillFor(action) === undefined ? undefined : waitingFor(action);
     if (moving !== undefined && moving !== null) {
+      // On strike or cooling down since the pick: it can't start here, so it takes nobody's place yet.
+      if (!hiring.folkAvailable(moving)) {
+        notifyUnavailable(moving);
+        return true;
+      }
       const why = hiring.refusal('staff', { action: 'assign', folk: moving, skillId: action.id, skill: action });
       if (why !== '') {
         this.notifications.createErrorNotification('worker_folks:unavailable', why);
         return true;
       }
     }
-    if (skillFor(action) !== undefined) hiring.applyPending(action);
+    if (moving !== undefined) hiring.applyPending(action);
     switch (decide(action)) {
       case 'delegate':
         return false;
@@ -125,12 +142,7 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
           this.notifications.createErrorNotification('worker_folks:unavailable', why);
           return true;
         }
-        // The refusal says how to fix it, per status (scan B-14, build .112).
-        const status = folk === undefined ? 'strike' : hiring.statusOf(folk);
-        this.notifications.createErrorNotification(
-          'worker_folks:unavailable',
-          templateLangString(`MOD_WF_FOLK_UNAVAILABLE_${status === 'cooldown' ? 'cooldown' : 'strike'}`, { name: folk?.name ?? '?', time: folk === undefined ? '' : hiring.cooldownLeft(folk) }),
-        );
+        notifyUnavailable(folk);
         return true;
       }
       case 'refuse':
@@ -154,6 +166,7 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
   //    The player picked You while the Folk works (pending null) and clicks the Folk's tree, area button or
   //    recipe: the game toggles it off and stops, which hands the skill to the player but started nothing, so it
   //    took a second click. The same click now starts the player on the Folk's pick (build .83, the user's call).
+  //    Only that click: a Stop button or a crew plan (stopFolk) stops the Folk and starts nothing.
   const WRAPPED = Symbol('worker_folks.stopWrapped');
   const takeOver = (skill, pick) => {
     if (skill.isActive || hiring.delegated.has(skill)) return;
@@ -170,7 +183,7 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
     const proto = Object.getPrototypeOf(skill);
     skill.stop = function (...args) {
       if (hiring === undefined || !hiring.delegated.has(this)) return proto.stop.apply(this, args);
-      const handOver = !hiring.forcing && !ticking && game._isInOnlineLoop && hiring.pending.get(this) === null;
+      const handOver = !hiring.forcing && !hiring.stoppingFolk && !ticking && game._isInOnlineLoop && hiring.pending.get(this) === null;
       const pick = handOver ? (picks.get(this) ?? resume.selectionOf(this)) : null;
       const previous = hiring.stopping;
       const handing = hiring.handingOver;
@@ -228,8 +241,10 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
           // The timer fires its action on the tick that brings ticksLeft to 0.
           const fires = skill.actionTimer.isActive && skill.actionTimer.ticksLeft === 1;
           const intervalMs = skill.actionTimer.maxTicks * TICK_INTERVAL;
+          // Read first: an action that runs out of materials may take the Folk off the skill.
+          const worker = folkFor(skill);
           skill.activeTick();
-          if (fires) hiring.delegatedActionDone(skill, intervalMs);
+          if (fires) hiring.delegatedActionDone(skill, intervalMs, worker);
         } catch (err) {
           // A Folk's error never stops the game loop (it escaped Game.tick and repeated on every reload, build .136):
           // the skill is stopped and released, the error logged.
@@ -261,7 +276,11 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
     const { delegated, zombies } = rules.rebuildDelegated({
       skills: hiring.delegableSkills,
       mainAction: this.activeAction,
-      hasFolk: (skill) => folkFor(skill) !== undefined,
+      // A Folk on strike or cooling down works nothing: only a restored backup meets a running skill with one.
+      hasFolk: (skill) => {
+        const folk = folkFor(skill);
+        return folk !== undefined && hiring.folkAvailable(folk);
+      },
     });
     // A run resumed from the save is a start too: its pick is kept, so Restart all after a Stop all finds it again
     // (Woodcutting forgets its trees on a stop).
@@ -304,7 +323,11 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
       // stops; the next start on that page goes to the Folk.
       if (skillId !== null) {
         const skill = hiring.delegableSkills.find((s) => s.id === skillId);
-        if (skill !== undefined && game.activeAction === skill && !hiring.delegated.has(skill)) skill.stop();
+        if (skill !== undefined && game.activeAction === skill && !hiring.delegated.has(skill)) {
+          // You stunned at Thieving: the game refuses the stop, and your run went on beside the Folk that holds it.
+          if (!game.isGolbinRaid) hiring.clearStun(skill);
+          skill.stop();
+        }
       }
     });
     hiring.events.on('folkFired', ({ folk }) => {

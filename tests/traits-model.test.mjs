@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   TRAITS, traitDef, openSlots, nextSlotLevel, forgetCost, emptyTraitState, addProgress, resetProgress, settle,
   forget, effectsOf, followsCombat, completeLearning, earn, drop, cleanOutsideEffects,
-  addLessonWork, lessonsOf, lessonWorkOf, lessonKey, TEACHABLE, grudgeOf, clearLearning,
+  addLessonWork, lessonsOf, lessonWorkOf, lessonKey, TEACHABLE, grudgeOf, clearLearning, heldIndex,
 } from '../src/traits-model.mjs';
 import { normalizeTraitState } from '../src/folk.mjs';
 
@@ -393,4 +393,15 @@ test('a second lesson on the same skill counts on its own clock', () => {
   assert.equal(addLessonWork(s, 'Frugal', { skillId: FISH, ms: 2 * H }), 1);
   assert.equal(addLessonWork(s, 'Lucky', { skillId: FISH, ms: 2 * H, slot: 2 }), 1);
   assert.deepEqual([lessonsOf(s, 'Frugal'), lessonsOf(s, 'Lucky')], [1, 1]);
+});
+
+test('heldIndex finds a trait again after others moved up; a Specialist by its skill too', () => {
+  const state = fresh();
+  state.traits = [{ id: 'Lucky' }, { id: 'Specialist', skillId: 's:Mining' }, { id: 'Loyal' }];
+  const seen = state.traits[2];
+  state.traits = state.traits.slice(1).map((t) => ({ ...t }));
+  assert.equal(heldIndex(state, seen), 1);
+  assert.equal(heldIndex(state, { id: 'Lucky' }), -1);
+  assert.equal(heldIndex(state, { id: 'Specialist', skillId: 's:Fishing' }), -1);
+  assert.equal(heldIndex(state, undefined), -1);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { counts, restockable, mergeItems, runningBank, payable, byReason, settleWhy } from '../src/bulk-model.mjs';
+import { counts, restockable, mergeItems, runningBank, payable, byReason, settleWhy, sameItems, billKey } from '../src/bulk-model.mjs';
 
 const row = (o) => ({ working: false, hasSkill: true, available: true, onStrike: false, ownStock: false, onHaul: false, ...o });
 
@@ -90,4 +90,20 @@ test('settleWhy: a refusal first (walking or away), then demands, then money', (
   assert.equal(settleWhy({ refused: true, walking: false, demandsPending: true }), 'away');
   assert.equal(settleWhy({ refused: false, walking: true, demandsPending: true }), 'demands');
   assert.equal(settleWhy({ refused: false, walking: false, demandsPending: false }), 'money');
+});
+
+test('a Restock bill changes with the Folks and the kinds of ingredients, not with the amounts', () => {
+  const bill = (id, ...items) => ({ folk: { id }, items: items.map(([i, qty]) => ({ id: i, qty })) });
+  const key = (...fill) => billKey({ fill });
+  const was = key(bill('a', ['ore', 5], ['coal', 1]));
+  assert.equal(key(bill('a', ['ore', 900], ['coal', 7])), was);
+  assert.notEqual(key(bill('a', ['ore', 5])), was);
+  assert.notEqual(key(bill('b', ['ore', 5], ['coal', 1])), was);
+  const short = (why, item) => billKey({ fill: [], left: [{ folk: { id: 'a' }, why, item }] });
+  assert.notEqual(short('bank', 'ore'), short('full'), 'another reason to be left out');
+  assert.notEqual(short('bank', 'ore'), short('bank', 'coal'), 'another item short');
+  assert.equal(sameItems([{ id: 'ore', qty: 5 }, { id: 'coal', qty: 1 }], [{ itemId: 'coal', qty: 9 }, { itemId: 'ore', qty: 2 }]), true);
+  assert.equal(sameItems([{ id: 'ore', qty: 5 }], [{ itemId: 'coal', qty: 5 }]), false);
+  assert.equal(sameItems([{ id: 'ore', qty: 5 }], [{ itemId: 'ore' }, { itemId: 'coal' }]), false);
+  assert.equal(sameItems([{ id: 'ore', qty: 5 }], []), false, 'no plan now: nothing to take');
 });

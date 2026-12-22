@@ -95,3 +95,15 @@ test('the room takes whole items as far as its free time goes', () => {
   assert.equal(q.roomFor(3, 5000, 0), 0, 'an item the next step does not use takes no room');
   assert.equal(q.roomFor(2.5, 5000, 10), 0);
 });
+
+test('indexNow: a step drawn before others ended is found where it is now, or not at all', () => {
+  const step = (recipeId, count = 5) => ({ recipeId, count, made: 0 });
+  const shown = [step('a'), step('b'), step('c')];
+  assert.equal(q.indexNow(shown, shown, 1), 1);
+  assert.equal(q.indexNow([step('b'), step('c')], shown, 1), 0);
+  assert.equal(q.indexNow([step('b'), step('c')], shown, 0), -1, 'that step has ended');
+  assert.equal(q.indexNow([{ ...step('b'), made: 3 }, step('c')], shown, 2), 1, 'what was made since changes nothing');
+  assert.equal(q.indexNow([step('x')], shown, 2), -1, 'another queue by now');
+  assert.equal(q.indexNow([...shown, step('d')], shown, 1), -1);
+  assert.equal(q.indexNow(undefined, shown, 1), -1);
+});

@@ -34,6 +34,17 @@ test('migrateRoot upgrades a pre-version root (v0) to the current version', () =
   assert.deepEqual(root.reserve, {});
 });
 
+test('a broken record in an old save is dropped alone, whatever version the save is', () => {
+  for (const v of [0, 1, 4, 7, 8, 9, 12, 13]) {
+    const folks = [null, { id: 'a', slot: 0, tier: 'Junior', name: 'Cora' }, 'junk', { id: 'b', slot: 1, tier: 'Junior', name: 'Bo' }];
+    const parsed = parseRoot({ v, folks });
+    assert.deepEqual(parsed.root.folks.map((f) => f.id), ['a', 'b'], `v${v}`);
+    assert.equal(parsed.dropped, 2, `v${v}`);
+    assert.notEqual(parsed.corrupt, true, `v${v}`);
+    assert.equal(folks[0], null, 'the save read stays as it was');
+  }
+});
+
 test('v1 → v2 converts a running wall-clock cooldown into ticks and flags unpaid debt as a strike', () => {
   const v1 = { v: 1, folks: [{ id: 'a', slot: 0, tier: 'Junior', name: 'Cora', debt: 50, cooldownEnd: Date.now() + 60000, strikes: 1 }] };
   const { root } = migrateRoot(v1);

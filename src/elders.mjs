@@ -10,7 +10,7 @@ const CONTAINER_ID = 'worker-folks-container';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-export function install(ctx, { swalClass, getHiring, model, traitModel, pricing, twoLessonsLevel = Infinity, popupDidRender, titleName = (s) => s, numbers, tips, time, log }) {
+export function install(ctx, { swalClass, popupParts, getHiring, model, traitModel, pricing, twoLessonsLevel = Infinity, popupDidRender, titleName = (s) => s, numbers, tips, time, log }) {
   let hiring;
   let block = null;
   let grid = null;
@@ -70,7 +70,8 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
   const facts = (folk) => ({
     needMs: onSkillHours() * HOUR,
     level: hiring.masteryLevelOf(folk),
-    owing: hiring.owing(folk) === true,
+    // With wages off a debt is parked, not forgiven: it still holds the Folk here.
+    owing: folk.debt > 0,
     struck: hiring.struck(folk) === true,
     // Away from the player with Voyage: the same staff refusal as Promote and Change path.
     away: hiring.refusal('staff', { action: 'retire', folk }) !== '',
@@ -259,11 +260,55 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
     return l;
   };
 
+  const chairWaitNotice = (leftMs) => hiring.game.notifications.createErrorNotification('worker_folks:chair', templateLangString('MOD_WF_ELDERS_CHAIR_WAIT', { time: time.shortTime(leftMs) }));
+
+  /** Gives the chair over; a chair that may not change hands yet says when it may. */
+  const takeChair = (skillId, elder) => {
+    const r = hiring.crew.takeChair(skillId, elder.id);
+    if (!r.ok && r.why === 'wait') chairWaitNotice(r.leftMs);
+    else if (r.ok) {
+      hiring.game.notifications.createSuccessNotification('worker_folks:chair', templateLangString('MOD_WF_ELDERS_CHAIR_TAKEN', { name: elder.name, skill: skillName(skillId) }), portraitOf(elder));
+    }
+    markDirty();
+  };
+
+  /**
+   * Asked first (build .401): a chair changes hands once a day, so a tap on the wrong Elder cost a day of the better
+   * bonus. What ends and what starts, each beside its Elder's portrait, then how long it holds.
+   */
+  const askChair = (skillId, elder) => {
+    const wait = model.chairWaitMs(hiring.crew.elderSkills, skillId, Date.now());
+    if (wait > 0) { chairWaitNotice(wait); return; }
+    const holder = hiring.crew.elderById(hiring.crew.elderSkills[skillId]?.chair);
+    if (holder === undefined || holder.id === elder.id) { takeChair(skillId, elder); return; }
+    const body = el('div', 'text-center wf-help-body wf-bulk');
+    const band = popupParts.band('wf-part-list');
+    const row = (who, key, cls) => {
+      const line = el('div', 'wf-bulk-line');
+      const [before, after = ''] = templateLangString(key, { name: who.name, bonus: '\u0001' }).split('\u0001');
+      line.append(before, el('span', `font-w600 ${cls}`, bonusText(who.path)), after);
+      band.append(popupParts.faceRow(portraitOf(who), line, { small: true }));
+    };
+    row(holder, 'MOD_WF_ELDERS_TAKE_OLD', 'text-danger');
+    row(elder, 'MOD_WF_ELDERS_TAKE_NEW', 'text-success');
+    body.append(popupParts.head(getLangString('MOD_WF_PLANS_HEAD_CHANGE')), band,
+      el('div', 'text-warning wf-part-note', templateLangString('MOD_WF_ELDERS_TAKE_NOTE', { hours: `${model.CHAIR_GAP_MS / HOUR}` })));
+    SwalLocale.fire({
+      didRender: popupDidRender,
+      title: templateLangString('MOD_WF_ELDERS_TAKE_TITLE', { name: titleName(elder.name), skill: skillName(skillId) }),
+      html: body,
+      showCancelButton: true,
+      confirmButtonText: getLangString('MOD_WF_ELDERS_TAKE_CHAIR'),
+      cancelButtonText: getLangString('MOD_WF_BUTTON_CANCEL'),
+      customClass: swalClass(),
+    }).then((result) => { if (result.isConfirmed) takeChair(skillId, elder); });
+  };
+
   const galleryTile = (skillId, elder, waitMs) => {
     const tile = el('div', 'wf-elder-tile');
     tile.append(img(portraitOf(elder), 'wf-elder-portrait-sm'));
     const who = el('div', 'wf-elder-tile-text');
-    who.append(el('div', 'font-w600 wf-elder-name', elder.name), el('div', 'wf-subtle', `${pathName(elder.path)} · ${bonusText(elder.path)}`));
+    who.append(el('div', 'font-w600 wf-elder-name', elder.name), el('div', 'wf-subtle', `${pathName(elder.path)}${getLangString('MOD_WF_DOT_SEP')}${bonusText(elder.path)}`));
     tile.append(who);
     const take = el('button', `btn btn-sm btn-outline-info wf-elder-take${waitMs > 0 ? ' disabled' : ''}`, getLangString('MOD_WF_ELDERS_TAKE_CHAIR'));
     take.type = 'button';
@@ -271,15 +316,7 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
       take.setAttribute('aria-disabled', 'true');
       tips?.set(take, templateLangString('MOD_WF_ELDERS_CHAIR_WAIT', { time: time.shortTime(waitMs) }));
     }
-    take.onclick = () => {
-      const r = hiring.crew.takeChair(skillId, elder.id);
-      if (!r.ok && r.why === 'wait') {
-        hiring.game.notifications.createErrorNotification('worker_folks:chair', templateLangString('MOD_WF_ELDERS_CHAIR_WAIT', { time: time.shortTime(r.leftMs) }));
-      } else if (r.ok) {
-        hiring.game.notifications.createSuccessNotification('worker_folks:chair', templateLangString('MOD_WF_ELDERS_CHAIR_TAKEN', { name: elder.name, skill: skillName(skillId) }), portraitOf(elder));
-      }
-      markDirty();
-    };
+    take.onclick = () => askChair(skillId, elder);
     tile.append(take);
     return tile;
   };
@@ -305,7 +342,7 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
     const face = el('div', 'wf-elder-lead');
     face.append(img(portraitOf(holder), 'wf-elder-portrait'));
     const who = el('div', 'wf-min0');
-    who.append(el('div', 'font-w600 wf-elder-name', holder.name), el('div', 'wf-subtle', `${pathName(holder.path)} · ${served(holder)}`));
+    who.append(el('div', 'font-w600 wf-elder-name', holder.name), el('div', 'wf-subtle', `${pathName(holder.path)}${getLangString('MOD_WF_DOT_SEP')}${served(holder)}`));
     chair.append(face, who);
     card.append(head, chair);
     // Teacher and lesson.
@@ -321,7 +358,12 @@ export function install(ctx, { swalClass, getHiring, model, traitModel, pricing,
     if (offered.length === 0) {
       card.append(el('div', 'wf-subtle mt-2', templateLangString('MOD_WF_ELDERS_NOTHING', { name: teacher.name })));
     } else {
-      card.append(picker(getLangString('MOD_WF_ELDERS_LESSON'), seat.lesson, [none, ...offered.map((id) => ({ id, text: traitName(id, skillId), media: traitMedia(id) }))], (id) => {
+      card.append(picker(getLangString('MOD_WF_ELDERS_LESSON'), seat.lesson, [none, ...offered.map((id) => ({
+        id,
+        // The trait the second lesson gives stays on offer: picking it swaps the two, and its line says so.
+        text: twoLessons() && id === (seat.lesson2 ?? null) ? templateLangString('MOD_WF_ELDERS_LESSON_SWAP', { trait: traitName(id, skillId) }) : traitName(id, skillId),
+        media: traitMedia(id),
+      }))], (id) => {
         hiring.crew.setLesson(skillId, id);
         markDirty();
       }));

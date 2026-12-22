@@ -113,8 +113,8 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
           cls: status.cls,
           tip: refusal?.tip || undefined,
           segments: [{ icon: status.icon, text: status.text },
-            ...(refusal === undefined ? [] : [{ text: ` · ${refusal.text}`, cls: 'text-warning font-w400' }]),
-            ...(where === undefined ? [] : [{ text: ` · ${where.text}`, cls: 'wf-subtle font-w400' }])],
+            ...(refusal === undefined ? [] : [{ text: `${getLangString('MOD_WF_DOT_SEP')}${refusal.text}`, cls: 'text-warning font-w400' }]),
+            ...(where === undefined ? [] : [{ text: `${getLangString('MOD_WF_DOT_SEP')}${where.text}`, cls: 'wf-subtle font-w400' }])],
         }];
       }
       const text = document.createElement('div');
@@ -171,7 +171,7 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
         if (gear.out.length > 0) {
           const out = document.createElement('span');
           out.className = 'text-warning font-w600';
-          out.textContent = ` · ${templateLangString('MOD_WF_TILE_GEAR_OUT', { count: `${gear.out.length}` })}`;
+          out.textContent = `${getLangString('MOD_WF_DOT_SEP')}${templateLangString('MOD_WF_TILE_GEAR_OUT', { count: `${gear.out.length}` })}`;
           s.append(out);
         }
         text.append(s);

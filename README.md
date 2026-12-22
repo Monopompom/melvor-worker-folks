@@ -473,8 +473,8 @@ Work Orders are.
 **Send** the Folk that works that skill (one commission per Folk). From then on what it makes of
 that item goes to its room instead of your bank. When the room holds the rest, or has no space
 for one more action, the Folk carries the load to town: 45 minutes of game time without work,
-its wages still running. **Recall** takes the Folk off the commission; what it made and did not
-carry yet goes to your bank.
+its wages still running. Its own stock doesn't count toward that. **Recall** takes the Folk off
+the commission; what it made and did not carry yet goes to your bank.
 
 A delivered commission pays, never in GP:
 

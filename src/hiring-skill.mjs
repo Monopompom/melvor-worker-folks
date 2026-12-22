@@ -44,8 +44,13 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       this.guards = createGuards({ onError: (err, kind) => console.error(`[Worker Folks] a ${kind} guard failed; allowed`, err) });
       /** This mod's own rules in the same shape (qualification.mjs), asked first; they see the Folk record itself. */
       this.ownGuards = createGuards({ onError: (err, kind) => console.error(`[Worker Folks] a built-in ${kind} guard failed; allowed`, err) });
-      /** True once a save's Hiring block was read: a character without one was saved without this mod, or is new. */
+      /** True once a save's Hiring block was read: without one the character is new, or was saved without this mod. */
       this.saveBlockRead = false;
+      /**
+       * True while this game's crew stands in for a lost one: its save had no block, or one written like that before.
+       * The save says so, so the safety copies (safety.mjs) tell it from a crew of the save's own.
+       */
+      this.blockLost = true;
       /** Every hired Folk. Persisted inside this skill's save region (see encode). */
       this.crew = createCrew({
         bus: this.events,
@@ -68,6 +73,10 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       this.forcing = false;
       /** The skill whose Folk a hand-over click is stopping: the player's start right after takes it (delegation.mjs). */
       this.handingOver = undefined;
+      /** True while stopFolk runs: a Stop button only stops, it never hands the skill over (delegation.mjs). */
+      this.stoppingFolk = false;
+      /** The skill the mod is starting its own Folk on (startForFolk): a pick waiting for your start there stays. */
+      this.startingFor = undefined;
       /**
        * skill → folk id | null: a working Folk picked on another page moves when that page
        * starts; null means the player takes the skill over at its next start.
@@ -99,15 +108,20 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       document.addEventListener('worker-folks-language', () => { this.renderQueue.folks = true; this.nextCardDraw = 0; });
       this.events.on('folkActionDone', ({ folk }) => this.markCard(folk));
       this.events.on('folkReleased', ({ skill: released, folk }) => {
-        if (folk === undefined) return;
+        // The mod's own stop (a strike, a run to town, a full room) moves nobody: a pick waits for your start.
+        if (folk === undefined || this.forcing) return;
         this.pending.forEach((id, skill) => {
           // A hand-over click: the player's start that follows takes the skill, once it is accepted (delegation.mjs).
           if (id === null && skill === released && this.handingOver === skill) return;
+          // The Folk that holds the skill this one is to go to keeps it until your start there, as the page says.
+          if (id === folk.id && this.crew.bySkill(skill.id) !== undefined) return;
           if (id === folk.id || (id === null && skill === released)) this.applyPending(skill);
         });
       });
       this.events.on('folkFired', ({ folk }) => {
-        this.pending.forEach((id, skill) => { if (id === folk.id) this.clearPending(skill); });
+        this.clearMovesOf(folk);
+        // You picked for the skill it held: it is free now, and a Folk put there later isn't yours to replace.
+        this.pending.forEach((id, skill) => { if (id === null && skill.id === folk.skillId) this.clearPending(skill); });
         this.resetSlotMastery(folk.slot);
       });
       /** Cards unfolded by the player (not saved). */
@@ -123,18 +137,29 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
     encode(writer) {
       super.encode(writer);
       writer.writeUint32(SAVE_MAGIC);
-      writer.writeString(this.crew.serialize());
+      const json = this.crew.serialize();
+      writer.writeString(this.blockLost ? markStandIn(json) : json);
       return writer;
     }
 
+    /** The crew is the character's own: a copy came back, or there was none to bring back. */
+    blockKept() { this.blockLost = false; }
+
     decode(reader, version) {
       this.saveBlockRead = true;
+      this.blockLost = false;
       super.decode(reader, version);
       if (peekUint32(reader) !== SAVE_MAGIC) return;
       reader.getUint32();
       const json = reader.getString();
+      this.blockLost = isStandIn(json);
       const report = this.crew.load(json);
-      if (report.corrupt) console.warn('[Worker Folks] crew data was unreadable; starting with an empty crew');
+      if (report.corrupt) {
+        // As good as no block at all: the safety copy, when there is one, brings the crew back (safety.mjs).
+        this.saveBlockRead = false;
+        this.blockLost = true;
+        console.warn('[Worker Folks] crew data was unreadable; starting with an empty crew');
+      }
       if (report.applied.length > 0) log(`migrated crew save from v${report.applied[0]} to v${folkModel.SAVE_VERSION}`);
       if (report.dropped > 0) console.warn(`[Worker Folks] dropped ${report.dropped} invalid Folk record(s)`);
       // A Folk hired before its cost was kept is taken to have cost its tier's first-hire price, set once here.
@@ -294,14 +319,47 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       this.refreshShop?.();
     }
 
-    stopFolk(folk) {
+    /**
+     * A Stop button. `evenStunned`: a stunned thief too (Stop all, a crew plan, which stop many at once); the card's own
+     * Stop gets the game's "not while stunned" instead.
+     */
+    stopFolk(folk, { evenStunned = false } = {}) {
       // A job's Stop ends the job: its Shift Slot and wage stop at once.
       if (folk.job !== null) return this.jobs?.set(folk, null) ?? false;
       const skill = this.skillOf(folk);
       if (skill === undefined || !this.delegated.has(skill)) return false;
-      const stopped = skill.stop();
+      if (evenStunned) this.clearStun(skill);
+      const previous = this.stoppingFolk;
+      this.stoppingFolk = true;
+      let stopped;
+      try {
+        stopped = skill.stop();
+      } finally {
+        this.stoppingFolk = previous;
+      }
       this.renderQueue.folks = true;
       return stopped;
+    }
+
+    /** Thieving refuses stop() while stunned: a stop that must happen ends the stun first, as the game does on a death. */
+    clearStun(skill) {
+      if (skill.stunTimer === undefined || !('stunState' in skill)) return;
+      skill.stunState = 0;
+      skill.stunTimer.stop();
+    }
+
+    /**
+     * Runs the mod's own start of the Folk on `skill` (Restart all, a crew plan, a settled strike, back from a run). A
+     * pick that waits for your start there, another Folk or You, is left waiting: this start isn't yours.
+     */
+    startForFolk(skill, start) {
+      const previous = this.startingFor;
+      this.startingFor = skill;
+      try {
+        return start();
+      } finally {
+        this.startingFor = previous;
+      }
     }
 
     /**
@@ -313,10 +371,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
     forceStop(skill, why) {
       if (skill === undefined || !this.delegated.has(skill)) return; // never touches the player's own run
       if (typeof why === 'string' && why !== '') this.noteStop(this.crew.bySkill(skill.id), skill, why);
-      if (skill.stunTimer !== undefined && 'stunState' in skill) {
-        skill.stunState = 0;
-        skill.stunTimer.stop();
-      }
+      this.clearStun(skill);
       // forcing: the mod's own stop (strike, fire, reassign…), never the player's hand-over click (delegation.mjs).
       const previous = this.forcing;
       this.forcing = true;
@@ -567,6 +622,11 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       if (this.pending.delete(skill)) this.events.emit('folkPending', { skill, folk: undefined });
     }
 
+    /** Drops the moves this Folk waits for: it left, or was put somewhere else since. */
+    clearMovesOf(folk) {
+      this.pending.forEach((id, skill) => { if (id === folk.id) this.clearPending(skill); });
+    }
+
     /**
      * Puts a Folk on a skill (folkId null: the player works it; the holder is unassigned).
      * A Folk busy on another skill keeps working there until this skill is started, and a
@@ -592,8 +652,8 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         working: current !== undefined && this.delegated.has(current),
       });
       if (mode === 'none') return true;
+      this.clearMovesOf(folk);
       if (mode === 'now') return this.crew.assign(folkId, skill.id);
-      this.pending.forEach((id, other) => { if (id === folkId) this.pending.delete(other); });
       this.pending.set(skill, folkId);
       this.events.emit('folkPending', { skill, folk });
       return true;
@@ -980,7 +1040,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
           // One line per worn item, its icon before its name (src/tips.mjs, build .91); a run-out line names each item
           // with its icon too.
           const line = (t) => {
-            const base = `${t.name}${t.qty > 0 ? ` ×${numberWithCommas(t.qty)}` : ''}`;
+            const base = t.qty > 0 ? templateLangString('MOD_WF_NAME_QTY', { name: t.name, qty: numberWithCommas(t.qty) }) : t.name;
             const text = t.charges === undefined ? base : templateLangString('MOD_WF_NAME_PAREN', { name: base, detail: templateLangString('MOD_WF_GEAR_TIP_CHARGES', { count: numberWithCommas(t.charges) }) });
             return { media: t.media, text };
           };
@@ -988,13 +1048,13 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
           if (s.out.length > 0) {
             const [before, after = ''] = templateLangString('MOD_WF_GEAR_TIP_OUT', { items: '\u0000' }).split('\u0000');
             const parts = [{ text: before }];
-            s.out.forEach((t, i) => { if (i > 0) parts.push({ text: ', ' }); parts.push({ media: t.media, text: t.name }); });
+            s.out.forEach((t, i) => { if (i > 0) parts.push({ text: getLangString('MOD_WF_LIST_SEP') }); parts.push({ media: t.media, text: t.name }); });
             parts.push({ text: after });
             tip.push({ parts });
           }
           // Amber with its reason on the button (build .136), as the Worker tile says it.
           const count = templateLangString('MOD_WF_BUTTON_GEAR_COUNT', { filled: `${s.filled}`, open: `${s.open}` });
-          return { text: s.out.length > 0 ? `${count} · ${templateLangString('MOD_WF_TILE_GEAR_OUT', { count: `${s.out.length}` })}` : count, tip, out: s.out.length > 0 };
+          return { text: s.out.length > 0 ? `${count}${getLangString('MOD_WF_DOT_SEP')}${templateLangString('MOD_WF_TILE_GEAR_OUT', { count: `${s.out.length}` })}` : count, tip, out: s.out.length > 0 };
         },
         onGear: (folk) => { if (!this.refused('gear', { folk })) this.loadout?.openLoadout(folk); },
         renameLabel: (folk) => templateLangString('MOD_WF_RENAME_LABEL', { name: folk.name }),
@@ -1151,10 +1211,29 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
 
     /** Folks allowed to work at once: 1 from the Trainee licence + bought Shift Slots + free level slots, within the licence cap, plus extras. */
     get shiftSlots() {
+      return this.shiftSlotsWith(this.freeShiftSlots());
+    }
+
+    /** The Shift Slots with `free` free ones. */
+    shiftSlotsWith(free) {
       const owned = (this.hasLicence('Newbie') ? 1 : 0) + this.purchaseCount(SHIFT_SLOT_PURCHASE);
-      const free = this.freeShiftSlots();
       const cap = pricing.shiftSlotCap(this.highestLicence, this.folkCap);
       return Math.min(owned + free, Math.max(cap, owned)) + this.extraShiftSlots;
+    }
+
+    /** The Folks at work past `slots` Shift Slots: the last to start a skill first, a Folk on a job only after them. */
+    overSlots(slots = this.shiftSlots) {
+      const over = this.slotsUsed - slots;
+      if (over <= 0) return [];
+      const onSkills = [...this.delegated].reverse().map((skill) => this.crew.bySkill(skill.id)).filter((f) => f !== undefined);
+      return [...onSkills, ...(this.jobs?.runningFolks() ?? []).reverse()].slice(0, over);
+    }
+
+    /** Stops the Folks past the Shift Slots there are now; their cards then say a slot is missing. */
+    stopOverSlots() {
+      const folks = this.overSlots();
+      folks.forEach((f) => { if (f.job !== null) this.jobs.stop(f); else this.forceStop(this.skillOf(f)); });
+      return folks;
     }
 
     /** Free Shift Slots: from Hiring levels and the guild tree, still within the licence cap. */
@@ -1212,9 +1291,13 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       this.events.emit('folkReleased', { skill, folk: this.crew.bySkill(skill.id), offline: !this.game._isInOnlineLoop });
     }
 
-    /** A delegated skill's action timer just fired: mastery, tokens, then the wage/offline listeners. */
-    delegatedActionDone(skill, intervalMs = 0) {
-      const folk = this.crew.bySkill(skill.id);
+    /**
+     * A delegated skill's action timer just fired: mastery, tokens, then the wage/offline listeners. `worker`: who held
+     * the skill when it fired. Its last batch may have taken it off the skill since (out of materials with You picked):
+     * the work was its own all the same. One that died in the action has left.
+     */
+    delegatedActionDone(skill, intervalMs = 0, worker = this.crew.bySkill(skill.id)) {
+      const folk = worker !== undefined && this.crew.byId(worker.id) === worker ? worker : undefined;
       const outcome = this.lastOutcome ?? 'ok';
       this.lastOutcome = undefined;
       if (folk !== undefined && intervalMs > 0) this.addFolkMastery(folk, intervalMs);
@@ -1586,7 +1669,8 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         // A tile's tooltip shown as the popup closes would stay on screen once its tile is gone.
         willClose: () => Swal.getHtmlContainer()?.querySelectorAll('[data-wf-item]').forEach((el) => tips?.clear(el)),
       }).then((result) => {
-        if (!result.isConfirmed) return;
+        // It may have died while the popup was open: nobody to fire, nothing to pay.
+        if (!result.isConfirmed || this.crew.byId(folk.id) !== folk) return;
         // Asked again: the GP may have gone while the popup was open.
         const due = this.severanceOf(folk);
         if (due > this.game.gp.amount) {
@@ -1648,7 +1732,8 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       input.addEventListener('input', (e) => { if (!e.isComposing) stopAtLimit(); showCount(); });
       input.addEventListener('compositionend', () => { stopAtLimit(); showCount(); });
       input.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
+        // The Enter that accepts a word in a Japanese or Chinese keyboard is the keyboard's, not the popup's.
+        if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
         e.preventDefault();
         Swal.clickConfirm();
       });
@@ -1842,6 +1927,10 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
 
   return { Hiring, FolkSlotAction };
 }
+
+/** The crew's text saying it stands in for a lost one (`standIn: 1`, dropped by the crew's own checks), and whether one does. */
+export const markStandIn = (json) => JSON.stringify({ ...JSON.parse(json), standIn: 1 });
+export const isStandIn = (json) => { try { return JSON.parse(json)?.standIn === 1; } catch { return false; } };
 
 /** Reads the next Uint32 without consuming it (undefined when fewer than 4 bytes remain). */
 function peekUint32(reader) {

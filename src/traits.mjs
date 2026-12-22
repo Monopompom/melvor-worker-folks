@@ -176,10 +176,9 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       addProgress(s, 'hired', ms);
       if (hiring.struck(folk)) addProgress(s, 'strikeOpen', ms);
       else model.resetProgress(s, 'settled');
-      const skill = hiring.skillOf(folk);
-      const working = skill !== undefined && hiring.delegated.has(skill);
-      // Idle by the player's choice only: not while striking, resting after one, or on the road (Voyage).
-      if (!working && !hiring.struck(folk) && folk.cooldownTicks === 0 && folk.travel === 'idle') addProgress(s, 'idle', ms);
+      // Idle by the player's choice only: not while striking, resting after one, or on the road (Voyage). A job at work
+      // is work.
+      if (!hiring.isWorking(folk) && !hiring.struck(folk) && folk.cooldownTicks === 0 && folk.travel === 'idle') addProgress(s, 'idle', ms);
       const health = hiring.health;
       if (health === undefined || health.hpOf(folk) >= health.maxHpOf(folk)) addProgress(s, 'fullHp', ms);
       else model.resetProgress(s, 'hurt');
@@ -187,15 +186,29 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     });
   });
 
+  /** A job's work ends idle time and wears Lazy off as a skill's does; it is no skill, so it makes no Specialist. */
+  const onJobWorked = ({ folk, ms, learns }) => {
+    if (folk === undefined || learns === false || !(ms > 0)) return;
+    const s = stateOf(folk);
+    model.resetProgress(s, 'work');
+    addProgress(s, 'work', ms);
+    settle(folk);
+  };
+
   // ---- The Traits popup and Forget ---------------------------------------------------
 
   const forgetPrice = (folk) => model.forgetCost(hiring.payroll?.nextHirePrice(folk.tier) ?? 0);
   const forgetUnlocked = () => hiring.levels === undefined || hiring.levels.forgetUnlocked();
   const gp = () => game.currencies.getObjectByID(GP_ID);
 
-  const confirmForget = (folk, index) => {
-    const trait = stateOf(folk).traits[index];
-    if (trait === undefined) return;
+  const confirmForget = (folk, trait) => {
+    // Found again by what it is, now and at the confirm: traits fade and move up while a popup is open, and the Folk
+    // itself may have died.
+    const at = () => (hiring.crew.byId(folk.id) === folk ? model.heldIndex(stateOf(folk), trait) : -1);
+    if (at() === -1) {
+      if (hiring.crew.byId(folk.id) === folk) api.openTraits(folk);
+      return;
+    }
     const cost = forgetPrice(folk);
     SwalLocale.fire({
       didRender: popupDidRender,
@@ -211,8 +224,8 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       cancelButtonText: getLangString('MOD_WF_BUTTON_CANCEL'),
       confirmButtonText: getLangString('MOD_WF_BUTTON_FORGET'),
     }).then((result) => {
-      if (result.isConfirmed) api.forget(folk, index);
-      api.openTraits(folk);
+      if (result.isConfirmed && at() !== -1) api.forget(folk, at());
+      if (hiring.crew.byId(folk.id) === folk) api.openTraits(folk);
     });
   };
 
@@ -376,7 +389,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
         const label = getLangString('MOD_WF_BUTTON_FORGET');
         button.textContent = forgetUnlocked() ? label : templateLangString('MOD_WF_NAME_PAREN', { name: label, detail: hiring.levels.lockText(hiring.levels.forgetLevel) });
         button.disabled = !forgetUnlocked() || !canPay;
-        button.onclick = () => confirmForget(folk, index);
+        button.onclick = () => confirmForget(folk, trait);
         r.append(img, body, button);
       });
       for (let slot = s.traits.length; slot < model.MAX_SLOTS; slot += 1) {
@@ -442,6 +455,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
   ctx.onCharacterLoaded(() => {
     // After payroll's listener: Frugal reads whether this action's wage was paid.
     hiring.events.on('folkActionDone', onAction);
+    hiring.events.on('folkJobWorked', onJobWorked);
     hiring.events.on('folkPromoted', ({ folk }) => {
       addProgress(stateOf(folk), 'promotion', 1);
       settle(folk);

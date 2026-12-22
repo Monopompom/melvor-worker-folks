@@ -101,6 +101,15 @@ export function onUnpaid({ debt, debtMs }, unpaid, intervalMs, graceMs = STRIKE_
   return { debt: nextDebt, debtMs: nextMs, strike: nextMs > graceMs };
 }
 
+/**
+ * A debt owed in one wage currency as the same work time in the other (`toAp`: GP into Abyssal Pieces), by the tier's
+ * two hourly wages. A Folk owes one sum in one currency: 100 GP and an AP wage must not add up to 101 AP.
+ */
+export function convertDebt(debt, tier, { toAp }) {
+  if (!(debt > 0)) return 0;
+  return Math.ceil((debt * hourlyWage(tier, { ap: toAp })) / hourlyWage(tier, { ap: !toAp }));
+}
+
 /** Unpaid work time left before the strike. */
 export function graceLeftMs(debtMs, graceMs = STRIKE_GRACE_MS) {
   return Math.max(0, graceMs - Math.max(0, debtMs || 0));

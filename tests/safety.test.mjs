@@ -14,7 +14,7 @@ const copyStore = () => {
 };
 
 /** One device: what outlives a reload. */
-const device = () => ({ store: copyStore(), local: memory(), session: memory(), finished: [], written: [], notes: [] });
+const device = () => ({ store: copyStore(), local: memory(), session: memory(), finished: [], written: [], notes: [], gaveUp: [], saves: 0 });
 
 /** One page load of one mod on that device. */
 function load(d, over = {}) {
@@ -29,9 +29,11 @@ function load(d, over = {}) {
     decode: async (code) => (code.startsWith('bad') ? { why: 'broken' } : { backup: { xp: Number(code.split(':')[1]) } }),
     writeBack: (b) => d.written.push(b.xp),
     notify: async (n) => { d.notes.push(n); },
+    gaveUp: async (n) => { d.gaveUp.push(n); },
     store: d.store,
     local: d.local,
     session: d.session,
+    save: () => { d.saves++; },
     finish: (failed) => d.finished.push(failed),
     who: () => ({ slot: 7, name: 'Ada', mode: 'std', progress: 100 }),
     now: () => 1000,
@@ -43,6 +45,7 @@ function load(d, over = {}) {
   return { ...api, hooks };
 }
 const KEY = M.slotKey(7, 'Ada', 'std');
+const LOST = `test:safety-lost:${KEY}`;
 const saved = (at, xp, extra = {}) => ({ at, xp, name: 'Ada', mode: 'std', progress: 100, sig: `s${at}`, code: `code:${xp}`, ...extra });
 
 test('a normal load keeps a copy and restores nothing', async () => {
@@ -63,8 +66,13 @@ test('a save without the block brings back the highest copy, saves and reloads',
   await settle();
   assert.deepEqual(d.written, [900]);
   assert.deepEqual(d.finished, [false]);
-  assert.equal(d.local.map.size, 0);
+  assert.equal(d.saves, 1);
   assert.equal(d.store.map.get(KEY).length, 2, 'no copy of the empty game');
+  assert.equal(d.local.get(LOST), '1', 'marked until a load finds the block');
+  await load(d).run();
+  await settle();
+  assert.equal(d.local.map.size, 0);
+  assert.deepEqual(d.written, [900]);
 });
 
 test('the popup shows once, after the reload', async () => {
@@ -85,9 +93,66 @@ test('the mark outlives an autosave of an empty block before the game was ready'
   const d = device();
   d.store.map.set(KEY, [saved(2, 900)]);
   load(d, { hadSave: () => false }).hooks.character();
-  await load(d, { hadSave: () => true }).run();
+  await load(d, { hadSave: () => true, placeholder: (marked) => marked }).run();
   await settle();
   assert.deepEqual(d.written, [900]);
+});
+
+test('a mark left by a recovery cut short never replaces a block of the save\'s own', async () => {
+  const d = device();
+  d.store.map.set(KEY, [saved(2, 900)]);
+  load(d, { hadSave: () => false }).hooks.character();
+  await load(d).run();
+  await settle();
+  assert.deepEqual(d.written, []);
+  assert.deepEqual(d.finished, []);
+  assert.equal(d.local.get(LOST), null);
+});
+
+test('a save that fails keeps the mark, is tried again up to the limit and tells of nothing', async () => {
+  const d = device();
+  d.store.map.set(KEY, [saved(2, 900)]);
+  const save = () => { d.saves++; throw new Error('quota'); };
+  for (let i = 0; i < 4; i++) {
+    await load(d, { hadSave: () => false, save }).run();
+    await settle();
+  }
+  assert.equal(d.saves, 2);
+  assert.deepEqual(d.finished, [true, true]);
+  assert.equal(d.local.get(LOST), '1');
+  assert.deepEqual(d.notes, []);
+  assert.deepEqual(d.gaveUp, [{ xp: 900, at: 2, code: 'code:900' }], 'told once, with the code to keep');
+  // A new browser session starts over.
+  d.session.map.clear();
+  await load(d, { hadSave: () => false }).run();
+  await settle();
+  assert.deepEqual(d.written, [900, 900, 900]);
+});
+
+test('a save lost after the other mod called it done is tried again', async () => {
+  const d = device();
+  d.store.map.set(KEY, [saved(2, 900)]);
+  await load(d, { hadSave: () => false }).run();
+  await settle();
+  // The reload finds no block: that save never landed.
+  await load(d, { hadSave: () => false }).run();
+  await settle();
+  assert.deepEqual(d.notes, []);
+  assert.deepEqual(d.written, [900, 900]);
+  await load(d).run();
+  await settle();
+  assert.deepEqual(d.notes, [{ xp: 900, at: 2 }]);
+});
+
+test('a stand-in block played on past every copy is kept as the save\'s own', async () => {
+  const d = device();
+  d.store.map.set(KEY, [saved(2, 900)]);
+  let kept = 0;
+  await load(d, { placeholder: () => true, xpNow: () => 901, settled: () => { kept++; } }).run();
+  await settle();
+  assert.deepEqual(d.written, []);
+  assert.equal(kept, 1);
+  assert.equal(d.local.get(LOST), null);
 });
 
 test('a marked game makes no copy while it waits to come back', async () => {

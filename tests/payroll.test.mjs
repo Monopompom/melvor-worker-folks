@@ -29,7 +29,7 @@ function world() {
     crew: { get all() { return folks; }, touch: () => {}, assignJob: (id, job) => { left.push(id); folks.find((f) => f.id === id).job = job; running.delete(id); } },
     isWorking: (f) => running.has(f.id),
     skillOf,
-    jobs: { of: (f) => (f.job === null ? undefined : { id: f.job }) },
+    jobs: { of: (f) => (f.job === null ? undefined : { id: f.job }), isRunning: (f) => f.job !== null && running.has(f.id) },
     forceStop: (skill) => skill.stop(),
     markCard: () => {},
     traits: { neverStrikes: (f) => f.loyal === true },
@@ -38,7 +38,19 @@ function world() {
     getMediaURL: (p) => p,
     events: { emit: (name, payload) => events.push([name, payload]) },
     portraitOf: () => '',
+    skillName: (s) => s.id,
+    debtText: () => null,
+    startForFolk: (skill, start) => start(),
+    delegated: new Set(),
+    renderQueue: {},
   };
+  // The money: a GP and an AP purse, a reserve that starts empty.
+  const purse = { 'melvorD:GP': 0, 'melvorItA:AbyssalPieces': 0 };
+  const reserve = {};
+  const money = Object.keys(purse).map((id) => ({ id, get amount() { return purse[id]; }, remove: (n) => { purse[id] -= n; } }));
+  globalThis.game.currencies = { getObjectByID: (id) => money.find((c) => c.id === id) };
+  hiring.crew.reserveOf = (id) => reserve[id] ?? 0;
+  hiring.crew.adjustReserve = (id, n) => { reserve[id] = (reserve[id] ?? 0) + n; };
   install(ctx, { getHiring: () => hiring, wages, pricing: {}, milestones: {}, resume, log: () => {} });
   const folk = (id, more = {}) => {
     const f = { id, name: id, tier: 'Junior', skillId: 'melvorD:Mining', job: null, travel: 'idle', onStrike: false, cooldownTicks: 0, restartWhenReady: false, restartPick: null, ...more };
@@ -47,7 +59,7 @@ function world() {
     return f;
   };
   const strike = (f) => { f.onStrike = true; running.delete(f.id); };
-  return { hiring, payroll: hiring.payroll, folk, strike, notices, events, left, running, settings, tick: () => tick(), setAutoRestart: (v) => { autoRestart = v; } };
+  return { hiring, payroll: hiring.payroll, purse, folk, strike, notices, events, left, running, settings, tick: () => tick(), setAutoRestart: (v) => { autoRestart = v; } };
 }
 
 let w;
@@ -124,4 +136,86 @@ test('a self-settle waits while another mod refuses the settle (the Folk is away
   w.tick();
   assert.equal(a.onStrike, false, 'the refusal lifted: settled on the next tick');
   assert.deepEqual(w.notices, ['MOD_WF_AUTO_SETTLED:a']);
+});
+
+const HOUR = 3600 * 1000;
+const MINUTE = 60 * 1000;
+const work = (id, realm, more = {}) => ({ id, stop() {}, masteryAction: { realm: { id: realm } }, ...more });
+const owner = (id) => w.folk(id, { debt: 0, debtMs: 0, debtCurrency: null, wageCarry: 0, strikes: 0 });
+
+test('a debt in GP turns into the same work\'s worth of AP before an unpaid AP wage joins it', () => {
+  w.settings.abyssalWagesInAP = true;
+  const a = owner('a');
+  const gp = wages.hourlyWage('Junior');
+  Object.assign(a, { debt: gp, debtCurrency: 'melvorD:GP', debtMs: 1000 });
+  w.payroll.chargeTime(a, work('melvorD:Mining', 'melvorItA:Abyssal'), MINUTE);
+  const minute = wages.wholeCharge(wages.wageForAction('Junior', MINUTE, { ap: true }), 0).amount;
+  assert.equal(a.debtCurrency, 'melvorItA:AbyssalPieces');
+  assert.equal(a.debt, wages.convertDebt(gp, 'Junior', { toAp: true }) + minute);
+  assert.ok(a.debt < gp, 'never 100 GP read as 100 AP');
+});
+
+test('a leftover fraction of a coin stays with its currency', () => {
+  w.settings.abyssalWagesInAP = true;
+  const a = owner('a');
+  w.purse['melvorD:GP'] = 1e6;
+  w.purse['melvorItA:AbyssalPieces'] = 1e6;
+  const ms = 7000;
+  w.payroll.chargeTime(a, work('melvorD:Mining', 'melvorD:Melvor'), ms);
+  assert.ok(a.wageCarry > 0, 'the case needs a fraction');
+  w.payroll.chargeTime(a, work('melvorD:Mining', 'melvorItA:Abyssal'), ms);
+  const fresh = wages.wholeCharge(wages.wageForAction('Junior', ms, { ap: true }), 0);
+  assert.equal(a.wageCarry, fresh.carry);
+  assert.equal(1e6 - w.purse['melvorItA:AbyssalPieces'], fresh.amount);
+});
+
+test('time that made nothing and a debt paid back are both told, for the summary on your return', () => {
+  const a = owner('a');
+  w.payroll.chargeTime(a, work('melvorD:Mining', 'melvorD:Melvor'), MINUTE);
+  const debt = a.debt;
+  assert.ok(debt > 0);
+  w.purse['melvorD:GP'] = 1e6;
+  w.payroll.chargeTime(a, work('melvorD:Mining', 'melvorD:Melvor'), MINUTE);
+  assert.deepEqual(w.events.filter(([n]) => n === 'folkTimeCharged').map(([, p]) => [p.ms, p.currencyId]), [[MINUTE, 'melvorD:GP'], [MINUTE, 'melvorD:GP']]);
+  const paid = w.events.filter(([n]) => n === 'folkPaid').map(([, p]) => p);
+  assert.deepEqual(paid.map((p) => [p.amount, p.repaid === true, p.run]), [[debt, true, false], [debt, false, true]]);
+  assert.equal(1e6 - w.purse['melvorD:GP'], paid.reduce((sum, p) => sum + p.amount, 0), 'the events add up to what left the bank');
+  w.settings.wageDifficulty = 'nosweat';
+  w.payroll.chargeTime(a, work('melvorD:Mining', 'melvorD:Melvor'), MINUTE);
+  assert.equal(w.events.filter(([n]) => n === 'folkTimeCharged').length, 2, 'no wages: no paid time');
+});
+
+test('a strike over the wage of a run keeps what the Folk last worked on, though the stop cleared the pick', () => {
+  const rock = { id: 'melvorD:Coal' };
+  const a = owner('a');
+  Object.assign(a, { debt: 1, debtCurrency: 'melvorD:GP', debtMs: wages.STRIKE_GRACE_MS });
+  w.hiring.lastPick = () => ({ rock });
+  const mining = { id: 'melvorD:Mining', stop() {}, isActive: false, selectedRock: undefined, onRockClick() {} };
+  w.payroll.chargeTime(a, mining, HOUR);
+  assert.equal(a.onStrike, true);
+  assert.deepEqual(a.restartPick, { rock: 'melvorD:Coal' });
+});
+
+test('a run after the skill stopped is paid by what the Folk worked on: its last start, or the pick the run kept', () => {
+  w.settings.abyssalWagesInAP = true;
+  const AP = 'melvorItA:AbyssalPieces';
+  const a = owner('a');
+  w.purse['melvorD:GP'] = 1e6;
+  w.purse[AP] = 1e6;
+  const essence = { id: 'melvorItA:Abyssal_Essence', realm: { id: 'melvorItA:Abyssal' } };
+  // Mining forgets its rock as it stops; its last finished action was on another realm's rock.
+  const mining = work('melvorD:Mining', 'melvorD:Melvor');
+  w.payroll.chargeTime(a, mining, MINUTE);
+  mining.masteryAction = undefined;
+  w.hiring.lastPick = () => ({ rock: essence });
+  const gp = w.purse['melvorD:GP'];
+  w.payroll.chargeTime(a, mining, MINUTE);
+  assert.equal(w.purse['melvorD:GP'], gp, 'no GP for work in the Abyss');
+  assert.ok(w.purse[AP] < 1e6);
+  // You took the skill during the run and are on a rock of your own: the run's pick still says.
+  w.hiring.lastPick = () => null;
+  const ap = w.purse[AP];
+  w.payroll.chargeTime(a, work('melvorD:Mining', 'melvorD:Melvor'), MINUTE, { rock: essence });
+  assert.equal(w.purse['melvorD:GP'], gp);
+  assert.ok(w.purse[AP] < ap);
 });

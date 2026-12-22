@@ -191,7 +191,7 @@ export function renderReservePanel(model) {
   }
   renderMini(model, shown, hoursText);
   if (state.owed !== null) {
-    const owedLine = (f) => model.owed.map((o) => templateLangString('MOD_WF_DASH_OWED', { amount: templateLangString('MOD_WF_AMOUNT', { amount: f(o.amount), currency: o.name }) })).join(' · ');
+    const owedLine = (f) => model.owed.map((o) => templateLangString('MOD_WF_DASH_OWED', { amount: templateLangString('MOD_WF_AMOUNT', { amount: f(o.amount), currency: o.name }) })).join(getLangString('MOD_WF_DOT_SEP'));
     put(state.owed, owedLine(amt));
     exact(state.owed, owedLine(n), ...model.owed.map((o) => o.amount));
   }

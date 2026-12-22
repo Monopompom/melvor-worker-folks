@@ -21,8 +21,11 @@ export const EVENT_NAMES = [
   'folkMoved',
   // A Folk learned a trait, one waits for a slot, takes one or faded: { folk, type, trait, offline }.
   'folkTrait',
-  // A wage left the reserve or the bank for an action: { folk, skill, currencyId, amount, offline } (build .136).
+  // A wage left the reserve or the bank for an action: { folk, skill, currencyId, amount, offline } (build .136);
+  // `run`: for a Folk's time, not an action; `repaid`: a debt paid back.
   'folkPaid',
+  // A Folk's time that made nothing was charged, a run to town or standing by a full room: { folk, skill, ms, currencyId }.
+  'folkTimeCharged',
   // A Work Order was delivered and paid: { order, reward, text, offline }; one in progress ran out: { order, offline }.
   'orderDelivered',
   'orderExpired',

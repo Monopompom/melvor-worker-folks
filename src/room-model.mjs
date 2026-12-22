@@ -16,7 +16,8 @@
 // Pack by all of it.
 //
 // Township Commissions (build .163) add a third side, `town`: what a Folk makes for a commission, kept for the town
-// and never emptied to the bank. It takes room like the rest, so a full room sends the Folk on a run to town.
+// and never emptied to the bank. It takes room like the rest. A room's worth of goods sends the Folk on a run to town; its stock
+// doesn't count for that, or a Folk with a full stock would leave after nearly every action.
 
 const HOUR_MS = 3_600_000;
 
@@ -128,6 +129,11 @@ export function isEmpty(room, side = 'haul') {
 export function usedMs(room) {
   const sum = (stacks) => Object.values(stacks ?? {}).reduce((total, e) => total + e.ms, 0);
   return sum(room?.haul) + sum(room?.stock) + sum(room?.town);
+}
+
+/** Work held apart from the stock, in ms: what the Folk made, for you and for the town. */
+export function madeMs(room) {
+  return usedMs({ haul: room?.haul, town: room?.town });
 }
 
 /** Whether `ms` more work fits in a room of `capMs`. */
@@ -257,18 +263,33 @@ export function leftoverIds(room, recipeIds) {
   return Object.keys(room?.stock ?? {}).filter((id) => !used.has(id)).sort();
 }
 
-/** Hours of work the stock feeds now. */
-export function stockHours(room) {
-  return Object.values(room?.stock ?? {}).reduce((total, e) => total + e.ms, 0) / HOUR_MS;
+/**
+ * What a room over its size sends home from its stock: whole actions' worth of the recipe's inputs, as few as bring it
+ * back to `capMs`, never more than the stock holds. [{ id, qty }], [] with nothing over.
+ */
+export function surplus({ room, perAction, intervalMs, capMs }) {
+  const over = usedMs(room) - capMs;
+  if (!(over > 0) || !(intervalMs > 0)) return [];
+  const actions = Math.ceil(over / intervalMs);
+  return (perAction ?? []).map(({ id, qty }) => ({ id, qty: Math.min(qty * actions, qtyOf(room, id, 'stock')) })).filter(({ qty }) => qty > 0);
+}
+
+/**
+ * Hours of work the stock feeds now: the actions its scarcest input covers. Goods the recipe (`perAction`, one action's
+ * inputs [{ id, qty }]) doesn't use feed nothing.
+ */
+export function stockHours(room, perAction, intervalMs) {
+  const actions = (perAction ?? []).map(({ id, qty }) => Math.floor(qtyOf(room, id, 'stock') / qty));
+  return actions.length === 0 ? 0 : (Math.min(...actions) * intervalMs) / HOUR_MS;
 }
 
 /**
  * Auto-restock (v9): due when the stock feeds fewer hours than the Folk's threshold and the room has space for at
  * least one more action. `atHours` null or not positive: off.
  */
-export function restockDue({ room, atHours, capMs, intervalMs }) {
+export function restockDue({ room, perAction, atHours, capMs, intervalMs }) {
   if (!(Number.isFinite(atHours) && atHours > 0) || !(intervalMs > 0)) return false;
-  if (stockHours(room) >= atHours) return false;
+  if (stockHours(room, perAction, intervalMs) >= atHours) return false;
   return capMs - usedMs(room) >= intervalMs;
 }
 

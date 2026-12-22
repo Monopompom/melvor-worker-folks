@@ -35,6 +35,17 @@ export function mergeItems(lists) {
   return [...total].map(([id, qty]) => ({ id, qty }));
 }
 
+/** Whether a plan's items ({ itemId }) are the kinds a bill showed ({ id }), whatever the amounts. */
+export function sameItems(shown, planned) {
+  const ids = new Set(shown.map((i) => i.id));
+  return planned.length === ids.size && planned.every((i) => ids.has(i.itemId));
+}
+
+/** What a Restock bill says apart from its amounts: which Folks, which ingredients each takes, who is left out and why. */
+export function billKey({ fill, left = [] }) {
+  return JSON.stringify([fill.map((f) => [f.folk.id, f.items.map((i) => i.id)]), left.map((l) => [l.folk.id, l.why, l.item ?? null])]);
+}
+
 /** A bank that a bill takes from as it goes: `qty(id)` is what is left once `take(id, n)` ran for earlier Folks. */
 export function runningBank(bankQty) {
   const taken = new Map();

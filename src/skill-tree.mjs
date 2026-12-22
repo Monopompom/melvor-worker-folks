@@ -65,6 +65,13 @@ export function install(ctx, { model, getHiring, swalClass, popupDidRender, numb
     return new KeystoneRequirement();
   };
 
+  /** The Folks a re-plan stops: those at work past the Shift Slots left without the tree's free ones. */
+  const stopping = () => {
+    const free = tree.unlockedNodes.reduce((sum, n) => sum + (n.stats?.modifiers ?? [])
+      .reduce((s, m) => s + (m.modifier?.id === 'worker_folks:folkFreeShiftSlots' ? m.value : 0), 0), 0);
+    return free > 0 ? hiring.overSlots(hiring.shiftSlotsWith(Math.max(0, hiring.freeShiftSlots() - free))) : [];
+  };
+
   // ---- Re-plan -----------------------------------------------------------------------------
 
   /** Gives up every bought node for Abyssal Pieces: all points back, the price doubles for next time. */
@@ -85,10 +92,11 @@ export function install(ctx, { model, getHiring, swalClass, popupDidRender, numb
     tree.addPoints(spent);
     hiring.crew.tree = { ...hiring.crew.tree, replans: replans() + 1, nodes: [] };
     hiring.computeProvidedStats(true);
+    const stopped = hiring.stopOverSlots();
     game.queueRequirementRenders();
     if (skillTreeMenu.currentSkillTree === tree) skillTreeMenu.setSkillTree(tree, game);
     changed();
-    log(`tree re-planned (${nodes.length} nodes, ${spent} points back, ${price} AP)`);
+    log(`tree re-planned (${nodes.length} nodes, ${spent} points back, ${price} AP${stopped.length > 0 ? `, stopped ${stopped.map((f) => f.name).join(', ')}` : ''})`);
     game.notifications.createSuccessNotification('worker_folks:replan', templateLangString('MOD_WF_TREE_REPLANNED', { points: `${tree.points}` }), hiring.media);
     return true;
   };
@@ -128,6 +136,8 @@ export function install(ctx, { model, getHiring, swalClass, popupDidRender, numb
       const band = el('div', 'wf-band wf-price-band');
       band.append(el('span', 'wf-band-head', getLangString('MOD_WF_TREE_REPLAN_PRICE')), apNode(price, !can));
       root.append(band);
+      const names = stopping().map((f) => f.name).join(getLangString('MOD_WF_LIST_SEP'));
+      if (names !== '') root.append(el('div', 'text-warning', templateLangString('MOD_WF_TREE_REPLAN_STOPS', { names })));
       // At the cap the next re-plan costs the same: the line would only repeat the price.
       if (next > price) root.append(el('div', '', templateLangString('MOD_WF_TREE_REPLAN_NEXT', { cost: apText(next) })));
       if (!can) root.append(el('div', 'text-danger', templateLangString('MOD_WF_TREE_REPLAN_HAVE', { have: apText(have) })));
@@ -140,6 +150,8 @@ export function install(ctx, { model, getHiring, swalClass, popupDidRender, numb
       customClass: swalClass(),
       showConfirmButton: ok,
       showCancelButton: true,
+      // With no Re-plan button the price, which takes focus for its tooltip, was outlined as the popup opened.
+      focusCancel: !ok,
       cancelButtonText: getLangString('MOD_WF_TREE_REPLAN_KEEP'),
       confirmButtonText: getLangString('MOD_WF_TREE_REPLAN'),
       didDestroy: () => tips?.sweep(),

@@ -99,9 +99,16 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
     /** Moves `qty` of the item from the bank into the Folk's slot; a previous item goes back. */
     equip(folk, slotId, item, requested = 1) {
       const slot = slotObj(slotId);
+      // The picker may have stayed open while its Folk died or was let go: the item would be gone with it.
+      if (hiring.crew.byId(folk.id) !== folk) return false;
       if (slot === undefined || !fits(item, slotId) || !rules.isFolkGear(item.id)) return false;
       if (!api.slotsFor(folk).includes(slot)) return false;
       if (!game.checkRequirements(item.equipRequirements, true)) return false;
+      // The game's own rule for you: one item is worn once, so no familiar in both Summon slots.
+      if (api.entry(folk, slotId)?.item !== item && Object.keys(folk.loadout).some((id) => id !== slotId && api.entry(folk, id)?.item === item)) {
+        game.notifications.createErrorNotification('worker_folks:worn', templateLangString('TOASTS_ITEM_ALREADY_EQUIPPED', { itemName: item.name }));
+        return false;
+      }
       const qty = rules.equipQuantity(requested, { allowQuantity: slot.allowQuantity, available: game.bank.getQty(item) });
       if (qty === 0) return false;
       // A two-handed weapon and a shield never sit together: the other one goes back to the bank first, as for the player.
@@ -175,7 +182,8 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
     /** Modifier sources for the Folk's table: items, item synergies, inherited capes, summoning synergy. */
     modifierSources(folk, skill) {
       const sources = [];
-      const items = api.items(folk).map((e) => e.item);
+      // Once each: a familiar put in both Summon slots before that was refused counts as one.
+      const items = [...new Set(api.items(folk).map((e) => e.item))];
       items.forEach((item) => {
         if (item.modifiers !== undefined && item.modifiers.length > 0) sources.push({ source: item, modifiers: item.modifiers });
         (item.conditionalModifiers ?? []).forEach((cm) => {
@@ -309,7 +317,7 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
         const head = document.createElement('small');
         head.className = 'wf-subtle d-block text-center wf-gear-head';
         // Who and what on the first line, the hint on its own line under it (the user, 29 Oct 2026).
-        head.textContent = `${hiring.roleName(folk.tier)} · ${skill === undefined ? getLangString('MOD_WF_UNASSIGNED') : hiring.skillName(skill)}`;
+        head.textContent = `${hiring.roleName(folk.tier)}${getLangString('MOD_WF_DOT_SEP')}${skill === undefined ? getLangString('MOD_WF_UNASSIGNED') : hiring.skillName(skill)}`;
         const hint = document.createElement('span');
         hint.className = 'd-block';
         hint.textContent = getLangString('MOD_WF_GEAR_HINT');
@@ -361,7 +369,7 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
           }
           b.className = `btn btn-sm wf-slot${slot.empty ? ' btn-outline-info' : ' btn-info'}`;
           img.src = slot.media;
-          b.setAttribute('aria-label', slot.empty ? templateLangString('MOD_WF_SLOT_EMPTY', { slot: slot.name }) : `${slot.name}${slot.qty > 0 ? ` ×${numberWithCommas(slot.qty)}` : ''}`); // "Consumable: empty" (C-34)
+          b.setAttribute('aria-label', slot.empty ? templateLangString('MOD_WF_SLOT_EMPTY', { slot: slot.name }) : slot.qty > 0 ? templateLangString('MOD_WF_NAME_QTY', { name: slot.name, qty: numberWithCommas(slot.qty) }) : slot.name); // "Consumable: empty" (C-34)
           if (slot.charges !== undefined) {
             const q = document.createElement('span');
             q.className = `wf-slot-qty${slot.charges === 0 ? ' text-danger' : ''}`;
@@ -466,7 +474,7 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
           cur.className = 'mb-2 d-flex align-items-center justify-content-center wf-picker-cur';
           // The name in its own span: as a bare flex text run it lost its spaces around a skill-name chip, and an
           // item name is not a skill mention ("Meteorite Woodcutting Amulet", build .67).
-          cur.innerHTML = `<img class="skill-icon-xs mr-1" src="${current.item.media}" alt=""><span data-no-skill-names>${esc(current.item.name)}${slot.allowQuantity ? ` ×${numberWithCommas(current.qty)}` : ''}</span>`;
+          cur.innerHTML = `<img class="skill-icon-xs mr-1" src="${current.item.media}" alt=""><span data-no-skill-names>${esc(slot.allowQuantity ? templateLangString('MOD_WF_NAME_QTY', { name: current.item.name, qty: numberWithCommas(current.qty) }) : current.item.name)}</span>`;
           const un = document.createElement('button');
           un.type = 'button';
           un.className = 'btn btn-sm btn-outline-danger ml-2';
@@ -593,7 +601,7 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
             b.type = 'button';
             b.className = `btn btn-sm btn-outline-info wf-picker-item${needs(item) !== null ? ' wf-picker-locked' : ''}`;
             b.innerHTML = `<img src="${item.media}" alt=""><small>${numbers.shortNumber(game.bank.getQty(item))}</small>`;
-            b.setAttribute('aria-label', `${item.name} ×${count}`);
+            b.setAttribute('aria-label', templateLangString('MOD_WF_NAME_QTY', { name: item.name, qty: count }));
             b.setAttribute('aria-pressed', 'false');
             // A greyed item says why in its tooltip, as a locked slot does (scan B-17, build .112).
             const missing = needs(item);

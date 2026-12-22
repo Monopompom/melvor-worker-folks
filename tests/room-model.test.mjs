@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROOM_HOURS, BAG_HOURS, BAG_SHARE, BAG_RECIPES, bagHours, bagRange, bagPackage, capacityMs, isEmpty, usedMs, fits, put, take, qtyOf, entries, stockCovers, restockPlan, fillView, splitForBank, ACCESS, normalizeAccess, stateOf, putPurse, purseEntries, takePurse, leftoverIds, stockHours, restockDue, restockAtOptions, defaultRestockAt } from '../src/room-model.mjs';
+import { surplus, ROOM_HOURS, BAG_HOURS, BAG_SHARE, BAG_RECIPES, bagHours, bagRange, bagPackage, capacityMs, isEmpty, usedMs, fits, put, take, qtyOf, entries, stockCovers, restockPlan, fillView, splitForBank, ACCESS, normalizeAccess, stateOf, putPurse, purseEntries, takePurse, leftoverIds, stockHours, restockDue, restockAtOptions, defaultRestockAt } from '../src/room-model.mjs';
 import { FOLK_OWN_ITEMS, isFolkGear } from '../src/loadout-model.mjs';
 import { TIERS, createRoom, normalizeRoom } from '../src/folk.mjs';
 
@@ -227,15 +227,19 @@ test('leftovers: stock the current recipe does not use, sorted', () => {
 
 test('auto-restock is due below its hours, with space for an action, and never when off', () => {
   const room = createRoom();
-  put(room, 'coal', 10, 0.5 * H, 'stock');
-  assert.equal(stockHours(room), 0.5);
-  assert.equal(restockDue({ room, atHours: 1, capMs: 2 * H, intervalMs: 3000 }), true);
-  assert.equal(restockDue({ room, atHours: 0.5, capMs: 2 * H, intervalMs: 3000 }), false, 'at the line: not yet');
-  assert.equal(restockDue({ room, atHours: null, capMs: 2 * H, intervalMs: 3000 }), false);
-  assert.equal(restockDue({ room, atHours: 0, capMs: 2 * H, intervalMs: 3000 }), false);
-  assert.equal(restockDue({ room, atHours: 1, capMs: 2 * H, intervalMs: 0 }), false);
-  put(room, 'bars', 1, 1.5 * H - 1000);
-  assert.equal(restockDue({ room, atHours: 1, capMs: 2 * H, intervalMs: 3000 }), false, 'no space for one more action');
+  const perAction = [{ id: 'coal', qty: 2 }];
+  put(room, 'coal', 1200, 0.5 * H, 'stock');
+  assert.equal(stockHours(room, perAction, 3000), 0.5);
+  assert.equal(restockDue({ room, perAction, atHours: 1, capMs: 2 * H, intervalMs: 3000 }), true);
+  assert.equal(restockDue({ room, perAction, atHours: 0.5, capMs: 2 * H, intervalMs: 3000 }), false, 'at the line: not yet');
+  assert.equal(restockDue({ room, perAction, atHours: null, capMs: 2 * H, intervalMs: 3000 }), false);
+  assert.equal(restockDue({ room, perAction, atHours: 0, capMs: 2 * H, intervalMs: 3000 }), false);
+  assert.equal(restockDue({ room, perAction, atHours: 1, capMs: 2 * H, intervalMs: 0 }), false);
+  put(room, 'tin', 1000, 0.5 * H, 'stock');
+  assert.equal(restockDue({ room, perAction, atHours: 0.75, capMs: 2 * H, intervalMs: 3000 }), true, 'an old recipe\'s goods feed nothing');
+  assert.equal(stockHours(room, [...perAction, { id: 'iron', qty: 1 }], 3000), 0, 'one input short');
+  put(room, 'bars', 1, H - 1000);
+  assert.equal(restockDue({ room, perAction, atHours: 1, capMs: 2 * H, intervalMs: 3000 }), false, 'no space for one more action');
 });
 
 test('auto-restock lines fit below the room, and start within a quarter of it', () => {
@@ -246,4 +250,18 @@ test('auto-restock lines fit below the room, and start within a quarter of it', 
   assert.equal(defaultRestockAt(8), 2);
   assert.equal(defaultRestockAt(12), 3);
   assert.equal(defaultRestockAt(0.5), 0.25);
+});
+
+test('a room over its size sends home whole actions of its stock, as few as it takes', () => {
+  const room = createRoom();
+  const perAction = [{ id: 'coal', qty: 2 }, { id: 'iron', qty: 1 }];
+  put(room, 'coal', 20, 5000, 'stock');
+  put(room, 'iron', 10, 5000, 'stock');
+  put(room, 'bar', 5, 5000, 'town');
+  const plan = (capMs) => surplus({ room, perAction, intervalMs: 1000, capMs });
+  assert.deepEqual(plan(15_000), [], 'just full');
+  assert.deepEqual(plan(12_500), [{ id: 'coal', qty: 6 }, { id: 'iron', qty: 3 }]);
+  assert.deepEqual(plan(0), [{ id: 'coal', qty: 20 }, { id: 'iron', qty: 10 }], 'never more than it holds');
+  plan(12_500).forEach(({ id, qty }) => take(room, id, qty, 'stock'));
+  assert.equal(usedMs(room), 12_000);
 });

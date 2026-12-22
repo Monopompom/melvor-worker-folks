@@ -551,6 +551,8 @@ export function migrateRoot(input) {
   let root = input !== null && typeof input === 'object' && !Array.isArray(input) ? input : createEmptyRoot();
   let version = Number.isInteger(root.v) ? root.v : 0;
   const applied = [];
+  // A record that is no object would throw inside a step and take the whole crew with it: made empty, it is dropped alone.
+  if (version < SAVE_VERSION && Array.isArray(root.folks)) root = { ...root, folks: root.folks.map((f) => (f !== null && typeof f === 'object' ? f : {})) };
   while (version < SAVE_VERSION) {
     const step = MIGRATIONS[version];
     if (step === undefined) throw new Error(`No migration from Worker Folks save version ${version}`);

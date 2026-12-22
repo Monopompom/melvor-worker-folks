@@ -274,11 +274,13 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
       lastMade.set(folk.id, now);
       if (was?.itemId !== now.itemId || was?.counted !== now.counted) markDirty(); // the foot line may change
     }
-    if (paying || town === true || supplied === true || folk === undefined || board === null || item === undefined) return;
+    if (paying || folk === undefined || board === null || item === undefined) return;
     const folkId = folk.id;
     let a = actions.get(folkId);
     if (a === undefined) { a = { matched: new Set(), added: false }; actions.set(folkId, a); }
+    // Made something, wherever it goes: the action didn't fail, so its wage isn't the last order's.
     a.added = true;
+    if (town === true || supplied === true) return;
     const order = model.orderFor(board, item.id);
     if (order === undefined) return;
     const { added: counted, done } = model.deliver(order, quantity);
@@ -289,8 +291,8 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
     if (done) due.push(order);
   };
 
-  const onPaid = ({ folk, currencyId, amount, run }) => {
-    if (board === null || run === true || (currencyId !== GP_ID && currencyId !== AP_ID) || !(amount > 0) || folk === undefined) return;
+  const onPaid = ({ folk, currencyId, amount, run, repaid }) => {
+    if (board === null || run === true || repaid === true || (currencyId !== GP_ID && currencyId !== AP_ID) || !(amount > 0) || folk === undefined) return;
     const a = actions.get(folk.id);
     let ids = a?.matched.size > 0 ? [...a.matched] : [];
     // A failed action: its wage goes to the order this Folk was filling.

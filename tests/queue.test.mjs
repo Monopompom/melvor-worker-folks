@@ -252,3 +252,17 @@ test('the card shows the step it works now and the ones after', () => {
   w.api.clear(w.folk);
   assert.equal(w.api.cardView(w.folk), null);
 });
+
+test('✕ takes the step it was drawn on, though the step before it has ended since', () => {
+  w.api.add(w.folk, 'a:Bar', 1);
+  w.api.add(w.folk, 'a:Dagger', 2);
+  w.api.add(w.folk, 'a:Bar', 9);
+  const shown = w.api.stepsOf(w.folk);
+  w.bank.set('i:Bar', 10);
+  w.made('i:Bar', 1);
+  w.actionDone();
+  assert.equal(w.folk.queue.length, 2);
+  assert.equal(w.api.remove(w.folk, 0, shown), false, 'the first has ended: nothing else goes for it');
+  assert.equal(w.api.remove(w.folk, 2, shown), true);
+  assert.deepEqual(w.folk.queue.map((s) => [s.recipeId, s.count]), [['a:Dagger', 2]]);
+});

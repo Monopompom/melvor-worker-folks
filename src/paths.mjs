@@ -277,6 +277,8 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
 
     /** Takes `id` for `folk`: free as its first pick, else for the diploma and the fee. Returns true when it changed. */
     choose(folk, id) {
+      // It may have died while the popup was open: nothing to pay for.
+      if (hiring.crew.byId(folk.id) !== folk) return false;
       const plan = model.pickPlan(folk, id);
       const fail = (key) => {
         game.notifications.createErrorNotification('worker_folks:path', templateLangString(key, { name: folk.name }));

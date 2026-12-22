@@ -303,6 +303,11 @@ export function drop(state, id, { level, tier }) {
   return [{ type: 'faded', trait }, ...settle(state, { level, tier })];
 }
 
+/** Where a trait seen before is held now (the same trait, a Specialist's skill included), or -1 once it is gone. */
+export function heldIndex(state, trait) {
+  return state.traits.findIndex((t) => t.id === trait?.id && (t.skillId ?? null) === (trait.skillId ?? null));
+}
+
 /** Forgets the held trait at `index`: its slot frees, its count restarts, the queue moves up. */
 export function forget(state, index, { level, tier }) {
   const trait = state.traits[index];

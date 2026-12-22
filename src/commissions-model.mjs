@@ -374,7 +374,9 @@ export function normalizeState(raw, stories = []) {
       // restart: the Folk was working when it set off, so it goes back to work when it is back.
       // pick: what it was working on, as plain ids (checked when it is replayed); null = a plain start.
       const pick = isObject(run.pick) ? run.pick : null;
-      runs[folkId] = { ticks: Math.min(run.ticks, RUN_TICKS), commissionId: run.commissionId, restart: run.restart === true, pick };
+      // skillId: the skill it left from, whose wage pays for the run; none in an older save (the skill it holds then).
+      const skillId = typeof run.skillId === 'string' && run.skillId !== '' ? run.skillId : null;
+      runs[folkId] = { ticks: Math.min(run.ticks, RUN_TICKS), commissionId: run.commissionId, restart: run.restart === true, pick, skillId };
     }
   }
   const s = isObject(raw.standing) ? raw.standing : {};
@@ -514,12 +516,12 @@ export function gainStanding(standing, points) {
 }
 
 /**
- * Whether a Folk on a commission should go to town now: it holds the rest of the amount, or the room has no space for
- * one more action. Never with nothing to carry.
+ * Whether a Folk on a commission should go to town now: it holds the rest of the amount, or what it made (`madeMs`,
+ * its own stock left out) has no space for one more action in the room. Never with nothing to carry.
  */
-export function runDue({ townQty, remaining: rest, usedMs, capMs, nextMs }) {
+export function runDue({ townQty, remaining: rest, madeMs, capMs, nextMs }) {
   if (!(townQty > 0)) return false;
-  return townQty >= rest || usedMs + Math.max(0, nextMs) > capMs;
+  return townQty >= rest || madeMs + Math.max(0, nextMs) > capMs;
 }
 
 /** The commissions a courier hands in to at a bank stop: open, with a Folk on them, the soonest deadline first. */

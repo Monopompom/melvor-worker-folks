@@ -473,7 +473,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
       // its end and back (the user: "Running text"), the status beside it never cut.
       const text = (cls, value) => (typeof marquee === 'function' ? marquee('span', cls, value) : el('span', cls, value));
       // The second line names what the Folk works on after the skill ("Woodcutting · Normal Trees"); no action, the skill alone.
-      const doing = r.action ? `${r.skillText} · ${r.action}` : r.skillText;
+      const doing = r.action ? `${r.skillText}${getLangString('MOD_WF_DOT_SEP')}${r.action}` : r.skillText;
       row.append(r.skillIcon ? icon(r.skillIcon) : icon(hiring.media, 'wf-line-icon wf-dash-row-noskill'), text('wf-dash-row-name', r.first), text('wf-subtle wf-dash-row-skill', doing));
       const st = el('span', `wf-dash-row-status wf-text-${r.status}`);
       st.append(icon(r.statusIcon, ''), el('span', '', r.statusText));
@@ -484,7 +484,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
         grip.append(el('i', 'fa fa-grip-vertical'));
         row.append(grip);
       }
-      tips?.set(row, `${r.name}\n${r.statusText} · ${doing}`);
+      tips?.set(row, `${r.name}\n${r.statusText}${getLangString('MOD_WF_DOT_SEP')}${doing}`);
       if (rows.length >= PHONE_ROWS) row.classList.add('wf-dash-row-extra');
       rows.push(row);
     }
@@ -663,7 +663,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
       fill.setAttribute('role', 'progressbar');
       fill.style.width = `${v.percent}%`;
       bar.append(fill);
-      parts.push(bar, el('span', 'font-w600', `${v.percent}%`));
+      parts.push(bar, el('span', 'font-w600', templateLangString('MOD_WF_PERCENT', { n: `${v.percent}` })));
     }
     pill.replaceChildren(...parts);
   };

@@ -121,3 +121,18 @@ test('removing the keeper restores today\'s rule; a newer keeper isn\'t removed 
   w.api.damage(road, 10_000, { eat: false });
   assert.deepEqual(w.banked, [{ id: 'bag', qty: 1 }]);
 });
+
+test('a thief dying inside its own action: its gear goes back as yours, and the action goes on after', () => {
+  const folk = w.crew.hire('Junior');
+  folk.loadout = { Cape: { id: 'bag', qty: 1 } };
+  const acting = { folk, skill: { id: 'melvorD:Thieving' } };
+  const seen = [];
+  const back = w.hiring.returnLoadout;
+  w.hiring.returnLoadout = (f) => { seen.push(['gear', w.hiring.acting]); return back(f); };
+  w.bus.on('folkFired', () => seen.push(['room', w.hiring.acting]));
+  w.hiring.acting = acting;
+  w.api.damage(folk, 10_000, { eat: false });
+  assert.deepEqual(seen, [['gear', undefined], ['room', undefined]], 'nobody acts while its things go back');
+  assert.equal(w.hiring.acting, acting);
+  assert.deepEqual(w.banked, [{ id: 'bag', qty: 1 }]);
+});

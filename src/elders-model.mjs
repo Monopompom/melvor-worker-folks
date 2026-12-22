@@ -233,7 +233,7 @@ export function setTeacher(skills, elders, skillId, elderId, { teachable = [] } 
 
 /**
  * Picks the lesson a skill's teacher gives (null: none); `slot` 2 the second one (Hiring 106). Picking for one slot the
- * trait the other slot teaches moves it: the other slot is emptied. False when the teacher can't give it.
+ * trait the other slot teaches swaps the two, so no lesson is lost by it. False when the teacher can't give it.
  */
 export function setLesson(skills, elders, skillId, lesson, { teachable = [], slot = 1 } = {}) {
   const s = skills[skillId];
@@ -242,8 +242,8 @@ export function setLesson(skills, elders, skillId, lesson, { teachable = [], slo
   const other = slot === 2 ? 'lesson' : 'lesson2';
   if (lesson === null) { s[key] = null; return true; }
   if (!lessonsOffered(elders.find((e) => e.id === s.teacher), teachable).includes(lesson)) return false;
+  if (s[other] === lesson) s[other] = s[key] ?? null;
   s[key] = lesson;
-  if (s[other] === lesson) s[other] = null;
   return true;
 }
 

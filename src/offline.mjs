@@ -6,9 +6,9 @@
 export function install(ctx, { getHiring, time, log }) {
   let hiring;
   /** Per offline session: actions completed and skills released, by skill id; wages paid, by currency id. */
-  let tracker = { actions: new Map(), released: new Set(), died: [], debts: [], struck: [], walkouts: [], traits: [], lessons: new Map(), wages: new Map(), wageMs: new Map(), orders: [], refills: new Map(), refillOut: [], supplied: new Map(), active: false };
+  let tracker = { actions: new Map(), released: new Set(), died: [], debts: new Map(), struck: [], walkouts: [], traits: [], lessons: new Map(), wages: new Map(), wageMs: new Map(), orders: [], refills: new Map(), refillOut: [], supplied: new Map(), active: false };
   const reset = () => {
-    tracker = { actions: new Map(), released: new Set(), died: [], debts: [], struck: [], walkouts: [], traits: [], lessons: new Map(), wages: new Map(), wageMs: new Map(), orders: [], refills: new Map(), refillOut: [], supplied: new Map(), active: true };
+    tracker = { actions: new Map(), released: new Set(), died: [], debts: new Map(), struck: [], walkouts: [], traits: [], lessons: new Map(), wages: new Map(), wageMs: new Map(), orders: [], refills: new Map(), refillOut: [], supplied: new Map(), active: true };
   };
 
   ctx.onModsLoaded(() => {
@@ -53,7 +53,7 @@ export function install(ctx, { getHiring, time, log }) {
     const ticks = Math.floor(ms / TICK_INTERVAL);
     tracker.active = false;
     hiring.events.emit('offlineTicks', { ticks, ms });
-    if (info.offlineProgress === undefined || (tracker.actions.size === 0 && tracker.released.size === 0 && tracker.died.length === 0 && tracker.debts.length === 0 && tracker.struck.length === 0 && tracker.walkouts.length === 0 && tracker.traits.length === 0 && tracker.lessons.size === 0 && tracker.wages.size === 0 && tracker.orders.length === 0 && tracker.refills.size === 0 && tracker.refillOut.length === 0 && tracker.supplied.size === 0 && !hiring.crew.all.some((f) => (hiring.room?.heldList(f).length ?? 0) > 0))) return;
+    if (info.offlineProgress === undefined || (tracker.actions.size === 0 && tracker.released.size === 0 && tracker.died.length === 0 && tracker.debts.size === 0 && tracker.struck.length === 0 && tracker.walkouts.length === 0 && tracker.traits.length === 0 && tracker.lessons.size === 0 && tracker.wages.size === 0 && tracker.orders.length === 0 && tracker.refills.size === 0 && tracker.refillOut.length === 0 && tracker.supplied.size === 0 && !hiring.crew.all.some((f) => (hiring.room?.heldList(f).length ?? 0) > 0))) return;
     const container = info.offlineProgress.messageContainer;
     if (container === undefined) return;
     // Welcome Back lines in the game's own style (scan C-08, C-09, C-10, build .112):
@@ -227,6 +227,10 @@ export function install(ctx, { getHiring, time, log }) {
       const currencyId = hiring.payroll?.enabled !== false ? hiring.payroll?.currencyIdFor(skill) : undefined;
       if (currencyId !== undefined && intervalMs > 0) tracker.wageMs.set(currencyId, (tracker.wageMs.get(currencyId) ?? 0) + intervalMs);
     });
+    // So does paid time that made nothing: a run to town, standing by a full room on the haul.
+    hiring.events.on('folkTimeCharged', ({ currencyId, ms }) => {
+      if (tracker.active) tracker.wageMs.set(currencyId, (tracker.wageMs.get(currencyId) ?? 0) + ms);
+    });
     // A job's time counts toward the wages' hours like a skill's (in GP); its refills and run-outs get their lines.
     hiring.events.on('folkJobWorked', ({ ms }) => {
       if (!tracker.active || hiring.payroll?.enabled === false || !(ms > 0)) return;
@@ -260,9 +264,10 @@ export function install(ctx, { getHiring, time, log }) {
       const lost = hiring.room === undefined ? [] : hiring.crew.lostAt(folk.slot);
       tracker.died.push({ name: folk.name, skill: skill === undefined ? '' : hiring.skillName(skill), media: skill?.media, skillId: skill?.id, lost, cairnId: cairn === true ? folk.id : undefined });
     });
+    // One line a Folk, however often it fell into debt again: the line says what it owes now.
     hiring.events.on('folkInDebt', ({ folk, skill }) => {
       if (!tracker.active) return;
-      tracker.debts.push({ folk, skill: hiring.skillName(skill), media: skill?.media });
+      tracker.debts.set(folk.id, { folk, skill: hiring.skillName(skill), media: skill?.media });
     });
     hiring.events.on('folkStruck', ({ folk, skill }) => {
       if (!tracker.active) return;

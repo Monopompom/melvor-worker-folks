@@ -86,6 +86,14 @@ export function install(ctx, { getHiring, log }) {
     get runningCount() {
       return running.size;
     },
+    /** The Folks whose jobs hold a Shift Slot, the first to start first. */
+    runningFolks() {
+      return [...running].map((id) => hiring.crew.byId(id)).filter((f) => f !== undefined);
+    },
+    /** Takes the Folk's Shift Slot back: it keeps the job, which runs again once a slot is free. */
+    stop(folk) {
+      stopRunning(folk);
+    },
     /** Why another mod holds the Folk's job off ('' when nothing does): it then takes no Shift Slot and no wage. */
     heldText(folk) {
       return held.get(folk.id) ?? '';
@@ -124,6 +132,8 @@ export function install(ctx, { getHiring, log }) {
           hiring.game.notifications.createErrorNotification('worker_folks:job', why);
           return false;
         }
+        // A move it waited for on a skill's page is off: the job is the later choice.
+        hiring.clearMovesOf?.(folk);
         // Its skill stops first, through the mod's own stop (a strike or a firing takes the same way).
         const skill = hiring.skillOf(folk);
         if (skill !== undefined) hiring.forceStop(skill);

@@ -250,8 +250,9 @@ export function currencyTakes(nowRecord, backupRecord, have) {
 /**
  * Did the crew live on since the backup? Hiring XP never drops in play, and the game starts it from 0 when it loses
  * the mod's save; so XP now at least the backup's means the crew, its Work Orders and its commissions are still here.
+ * Not when the crew now only stands in for a lost one (`lost`): an unreadable crew record leaves the XP beside it whole.
  */
-export const livedOn = (nowXP, backupXP) => amount(nowXP) >= amount(backupXP);
+export const livedOn = (nowXP, backupXP, lost = false) => lost !== true && amount(nowXP) >= amount(backupXP);
 
 /**
  * A restore over a crew that lived on keeps the Work Orders board and the commissions as they are now, so an order or
@@ -287,10 +288,13 @@ export const travelAfter = (travel, voyageLoaded) => (travel === 'walking' && !v
  * What a restore adds to the game around the skill, never taking anything away: each item topped up to the backup's
  * count (bank and worn together, so a second restore of the same code adds nothing), each purchase at least the
  * backup's count, each building at least the backup's count in its biome, each pet found again. `have` { items, buys,
- * buildings, pets } now. Returns { add: [[id, n]], buys: [[id, count]], buildings: [{ biome, id, n, eff }], pets: [id] }.
+ * buildings, pets } now; `back`: the items the crew of now hands back first (`returns`, [[id, n]]), which count as had: an
+ * item that went from the bank to a Folk since the backup came home and was topped up besides. Returns { add: [[id, n]],
+ * buys: [[id, count]], buildings: [{ biome, id, n, eff }], pets: [id] }.
  */
-export function restorePlan(backup, have = {}) {
-  const items = isObj(have.items) ? have.items : {};
+export function restorePlan(backup, have = {}, back = []) {
+  const items = isObj(have.items) ? { ...have.items } : {};
+  for (const [id, n] of back) items[id] = count(items[id]) + n;
   const bought = isObj(have.buys) ? have.buys : {};
   const built = isObj(have.buildings) ? have.buildings : {};
   const found = new Set(Array.isArray(have.pets) ? have.pets : []);
@@ -310,6 +314,15 @@ export function restorePlan(backup, have = {}) {
   const pets = backup.pets.filter((id) => !found.has(id));
   return { add, buys, buildings, pets };
 }
+
+/**
+ * The mod settings a backup carries, by section (the names are the saved keys). One an older backup doesn't hold is left
+ * as it is by a restore.
+ */
+export const SETTINGS = Object.freeze({
+  Hiring: Object.freeze(['hiringXPRate', 'quietFolkPopups', 'qualification', 'fastMasteryDisplays', 'hirePriceGrowth', 'slotPriceGrowth', 'slotBasePrice', 'priceMultiplier', 'altMagicForFolks', 'eatAt', 'healMode', 'qmLine_food', 'qmLine_ammo', 'qmLine_summon', 'qmLine_consumable']),
+  Wages: Object.freeze(['wageDifficulty', 'abyssalWagesInAP', 'severanceRate', 'apologyMultiplier', 'strikeCooldown', 'generalStrike', 'strikeDemands']),
+});
 
 // ---- the text code ----------------------------------------------------------------------------------------------
 const toB64 = (bytes) => {
@@ -360,6 +373,12 @@ export async function decode(text, saveVersion) {
   try { sealed = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return { why: 'broken' }; }
   return open(sealed, saveVersion);
 }
+
+/**
+ * The locale a date is written in: the game's language, in the browser's own form of it where that is the same language
+ * (en-GB, de-AT), so a German game in an English browser never says "Dec 22, 5:18 PM".
+ */
+export const dateLocale = (lang, own = '') => (own.split('-')[0] === lang ? own : lang);
 
 /** The download's name: folks-backup-<character>-<yyyy-mm-dd>.txt, the name cut to safe letters. */
 export function fileName(name, at) {

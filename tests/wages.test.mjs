@@ -4,7 +4,7 @@ import {
   depositPlan, hourlyWage, wageForAction, wholeCharge, splitPayment, hoursCovered, onUnpaid,
   severance, settlement, cooldownAfterSettlement, tickCooldown, COOLDOWN_TICKS,
   WAGE_PRESETS, DEFAULT_WAGE_PRESET, presetMultiplier, repayDebt, graceLeftMs, reserveLow, STRIKE_GRACE_MS,
-  wageCurrencyId, WAGE_PER_HOUR, AP_WAGE_PER_HOUR,
+  wageCurrencyId, WAGE_PER_HOUR, AP_WAGE_PER_HOUR, convertDebt,
 } from '../src/wages.mjs';
 
 test('wages follow the realm of the work, not the realm the player has open', () => {
@@ -149,4 +149,15 @@ test('general strike: at least 2 on strike and at least half of those at work or
   assert.deepEqual(generalStrike({ striking: 0, working: 1 }), { due: false, warn: false }, 'one strike alone never makes it');
   assert.deepEqual(generalStrike({ striking: 1, working: 1, canStrike: 0 }), { due: false, warn: false }, 'a Loyal Folk never strikes: no warning');
   assert.deepEqual(generalStrike({ striking: 3, working: 0 }), { due: true, warn: false });
+});
+
+test('a debt changes currency at the tier\'s two wages: an hour owed in GP is an hour owed in AP', () => {
+  for (const tier of Object.keys(COOLDOWN_TICKS)) {
+    const gp = hourlyWage(tier);
+    const ap = hourlyWage(tier, { ap: true });
+    assert.equal(convertDebt(gp, tier, { toAp: true }), ap, tier);
+    assert.equal(convertDebt(ap, tier, { toAp: false }), gp, tier);
+  }
+  assert.equal(convertDebt(1, 'Junior', { toAp: true }) >= 1, true, 'never forgiven by rounding');
+  assert.equal(convertDebt(0, 'Junior', { toAp: true }), 0);
 });

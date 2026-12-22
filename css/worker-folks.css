@@ -136,10 +136,6 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-pay-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .wf-pay { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.25; white-space: normal; }
 .wf-pay small { font-weight: 400; font-size: 0.8rem; }
-/* A moment's answers: the buttons on the grid's first row (one height), what each does under its own button. */
-/* Pretty, not balanced: the hint fills its button's width (balanced lines came out half as wide, a narrow column in a
-   wide cell) and still never leaves one word alone on its last line. */
-.wf-pay-hint { font-size: 0.9rem; text-align: center; line-height: 1.3; text-wrap: pretty; }
 /* Popups that list things (build .383, the While you were away look): a head above each grey band, one band a part,
    a Folk's portrait beside its line. Heads 8px above their band, 20px under the part before; a quiet note line 12px
    under the band it follows. */
@@ -185,7 +181,7 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-restock .wf-restock-more { margin-left: -1px; padding-left: 0.5rem; padding-right: 0.5rem; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .wf-restock .btn-info.wf-restock-more { border-left-color: rgba(255,255,255,0.35); }
 .wf-restock-panel { margin-top: 8px; padding: 10px 12px; border-radius: 6px; background: var(--wf-well); border: 1px solid var(--wf-line-soft); }
-.wf-restock-label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; color: var(--wf-subtle); }
+.wf-restock-label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.9rem; color: var(--wf-subtle); }
 .wf-restock-label b { color: var(--wf-hover); }
 .wf-restock-range { display: block; width: 100%; margin: 6px 0 0; accent-color: var(--wf-cooldown); }
 .wf-restock-ends { display: flex; justify-content: space-between; color: var(--wf-subtle); margin-bottom: 6px; }
@@ -209,21 +205,22 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-auto-restock-at { flex: none; }
 /* The Job picker (round 3): its label, then the game's dropdown at the right, as the auto-restock line. */
 .wf-job { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-/* The label keeps its word; a long pick (a receiver's full name on a phone) stays on one line, cut with an ellipsis
-   before the caret, and the row's tooltip names it whole. */
+/* The label keeps its word; a long pick (a receiver's full name on a phone) wraps onto balanced lines before the caret,
+   never cut (build .401: a phone has no tooltip to name it whole). */
 .wf-job > [data-wf$="-label"] { flex: none; }
 .wf-job-pick { flex: 0 1 auto; min-width: 0; }
 /* Job and Supplies one above the other: a step of room between their buttons. */
 .wf-job:not(.d-none) + .wf-job { margin-top: 8px; }
 .wf-job-pick .dropdown-toggle { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; }
-.wf-pick-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-pick-text { min-width: 0; white-space: normal; overflow-wrap: break-word; text-wrap: balance; line-height: 1.2; }
 .wf-job-pick .dropdown-item img { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
 .wf-job-pick .dropdown-item.wf-job-off { opacity: 0.5; }
 /* A tent depot's line under the room (round 3): the same bar, a step dimmer, so the Folk's own room reads first. */
 .wf-depot { margin-top: 8px; }
 .wf-depot-bar .progress-bar.bg-info { opacity: 0.7; }
 /* A receiver's supply panel (round 3): a green edge as the strike band's red one; "Supplied by" with the rate step at
-   the right, then each supplier's name and what it brings, item icon first. */
+   the right, then each supplier's name and under it what it brings, item icon first; a line breaks between items, never
+   inside a name (build .401: beside the items a long name broke mid-word). */
 .wf-supplied { padding: 8px 10px 8px 13px; border-radius: 6px; background: var(--wf-well); box-shadow: inset 3px 0 0 var(--wf-edge-supply); }
 .wf-job:not(.d-none) ~ .wf-supplied { margin-top: 8px; } /* a step of room under the Job or Supplies button */
 /* A recipe queue on the card (round 5): one row per step, the one it works now first, a remove button on each. */
@@ -235,16 +232,17 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-queue-remove { min-width: 32px; min-height: 32px; padding: 0 8px; }
 @media (pointer: coarse) { .wf-queue-remove { min-width: 40px; min-height: 40px; } }
 .wf-supplied-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.wf-supplied-rate { font-size: 0.875rem; font-weight: 600; color: var(--wf-working); white-space: nowrap; }
+.wf-supplied-rate { font-size: 0.9rem; font-weight: 600; color: var(--wf-working); white-space: nowrap; }
 .wf-supplied-rate.wf-off { color: var(--wf-subtle); font-weight: 400; }
-.wf-supplied-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 0.875rem; }
-.wf-supplied-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
-.wf-supplied-items { flex: none; color: var(--wf-subtle); white-space: nowrap; }
+.wf-supplied-row { margin-top: 4px; font-size: 0.9rem; }
+.wf-supplied-name { overflow-wrap: break-word; }
+.wf-supplied-items { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--wf-subtle); }
+.wf-supplied-item { min-width: 0; overflow-wrap: break-word; }
 .wf-supplied-items img { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; }
 /* Restock, Job, Supplies and the auto-restock line share one width, so their edges line up in every language (the user,
-   22 Nov 2026): 8rem holds the longest Restock beside its caret; a longer pick ends in an ellipsis. */
-.wf-restock, .wf-job-pick, .wf-auto-restock-at { width: 8rem; max-width: 100%; }
-.wf-restock-fill { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+   22 Nov 2026): 9.5rem holds the longest Restock and job name beside its caret; a longer pick wraps. */
+.wf-restock, .wf-job-pick, .wf-auto-restock-at { width: 9.5rem; max-width: 100%; }
+.wf-restock-fill { flex: 1 1 auto; min-width: 0; white-space: normal; text-wrap: balance; line-height: 1.2; }
 .wf-restock .btn.wf-restock-fill { padding-left: 6px; padding-right: 6px; } /* a long word still fits beside the arrow */
 .wf-job-pick .dropdown-toggle, .wf-auto-restock-at .dropdown-toggle { width: 100%; }
 /* Health on one line: the HP text, its bar, the food (which wraps under when long). */
@@ -701,10 +699,10 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
   /* Details, Gear, Traits and Fire on one row: Gear and Traits as their icon and count (the words stay for a reader). */
   .wf-card-actions .wf-btn-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .wf-card-actions .wf-btn-ico { display: inline-block; margin-right: .2em; }
-  /* Tighter so the four still share a row at 360 px with the icons in (a run-out Gear label may wrap). */
-  .wf-card-actions { gap: 4px; }
   .wf-card-actions .btn { padding-left: .5rem; padding-right: .5rem; }
 }
+/* Under 375 px a little less at the sides, so the four still share a row with their 8px gaps (build .401). */
+@media (max-width: 374.98px) { .wf-card-actions .btn { padding-left: .35rem; padding-right: .35rem; } }
 /* A narrow card in a multi-column grid (three columns up to 1440 px): the same stacking as a phone, so a long name gets
    the band's width and two lines hold it. The block keeps its reserved height, so neighbours' tags line up. The grip
    stays, since these cards can be dragged. */
@@ -725,6 +723,7 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-layout-foot { display: flex; justify-content: center; margin: 4px 0 12px; }
 .wf-layout-foot .btn { min-height: 32px; }
 @media (pointer: coarse) {
+  .wf-layout-foot .btn { min-height: 40px; }
   .wf-fold { min-width: 40px; min-height: 40px; }
 }
 
@@ -777,17 +776,19 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 }
 .wf-comm-line { font-style: italic; }
 /* Story steps (H4): a ribbon with the story and its step, an amber edge on the card; the Town history's rows. */
-.wf-comm-story { font-size: 0.8rem; font-weight: 600; color: var(--bs-warning, #e69721); gap: 2px; }
-.wf-order.wf-comm-is-story { box-shadow: inset 3px 0 0 #e69721; }
+.wf-comm-story { font-size: 0.9rem; font-weight: 600; color: var(--wf-debt); gap: 2px; }
+.wf-order.wf-comm-is-story { box-shadow: inset 3px 0 0 var(--wf-edge-debt); }
 .wf-history-row { gap: 4px; margin-bottom: 6px; padding: 8px; }
 /* The guild in town (build .211): Halls, Squares and Heirlooms as tiles side by side, the count large, every effect
-   one short line; every tile one width, centred, wrapping on a narrow popup. */
+   one short line; every tile one width, centred, wrapping on a narrow popup. A name or effect longer than the tile
+   (French) takes a second line. */
 .wf-guild { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 12px; }
-.wf-guild-tile { flex: 0 0 9.5rem; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px; border-radius: 6px;
-  background: var(--wf-band); border: 1px solid var(--wf-line-soft); text-align: center; white-space: nowrap; min-width: 0; }
+.wf-guild-tile { flex: 0 0 9.5rem; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 3px; border-radius: 6px;
+  background: var(--wf-band); border: 1px solid var(--wf-line-soft); text-align: center; min-width: 0; }
+.wf-guild-name, .wf-guild-effect { max-width: 100%; text-wrap: balance; }
 .wf-guild-img { width: 48px; height: 48px; object-fit: contain; margin-bottom: 2px; }
 .wf-guild-name { font-size: 0.9rem; font-weight: 600; color: var(--wf-head); text-transform: uppercase; letter-spacing: 0.04em; }
-.wf-guild-count { font-size: 1.5rem; font-weight: 700; line-height: 1.15; }
+.wf-guild-count { white-space: nowrap; font-size: 1.5rem; font-weight: 700; line-height: 1.15; }
 .wf-guild-of { font-size: 0.95rem; font-weight: 400; color: var(--wf-subtle); }
 .wf-guild-effect { font-size: 0.9rem; line-height: 1.3; }
 .wf-guild-heirlooms { display: grid; grid-template-columns: repeat(3, 22px); gap: 3px; height: 48px; align-content: center; margin-bottom: 2px; }
@@ -797,14 +798,14 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-comm .wf-comm-held { opacity: 0.45; }
 .wf-comm-foot { gap: 6px; margin-top: auto; padding-top: 8px; }
 /* Decline and Send (build .248): the pair at the foot's right, the outline first; Send gives way on a narrow card. */
-.wf-comm-pair { gap: 6px; width: 100%; min-width: 0; }
+.wf-comm-pair { gap: 8px; width: 100%; min-width: 0; }
 /* Who would go, from the left as the Work Orders' foot (it sat at the right above Send; the scan of 15 Dec 2026). */
 .wf-comm-who { flex: 0 0 100%; min-width: 0; margin-bottom: 4px; text-align: left; text-wrap: pretty; overflow-wrap: anywhere; }
-.wf-comm-who.wf-comm-why { text-align: left; text-wrap: pretty; font-size: 0.9rem; }
+.wf-comm-who.wf-comm-why { text-align: left; text-wrap: balance; font-size: 0.9rem; }
 .wf-comm-pair .btn-info { flex: 0 1 auto; }
 .wf-comm-folk { gap: 8px; width: 100%; }
 .wf-comm-folk-name { font-size: 0.9rem; line-height: 1.2; }
-.wf-comm-standing { font-size: 0.8rem; white-space: nowrap; }
+.wf-comm-standing { font-size: 0.9rem; white-space: nowrap; }
 .wf-comm-card:not(.d-none) { display: flex; align-items: center; gap: 6px; margin-top: 4px; text-align: left; }
 .wf-comm-icon { width: 28px; height: 28px; flex: none; border-radius: 50%; }
 
@@ -880,7 +881,7 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 }
 /* Stop / Restart / Restock / Settle all under the list (build .218): two to a row, never growing the band; a label
    too long for its half ends in an ellipsis, the tooltip names it whole. */
-.wf-dash-bulk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; flex: 0 0 auto; }
+.wf-dash-bulk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; flex: 0 0 auto; }
 /* A label never cut (shared section 4): it wraps onto two balanced lines; the row's buttons share its height. */
 .wf-dash-bulk-btn { min-width: 0; white-space: normal; text-wrap: balance; line-height: 1.2; }
 .wf-dash-bulk .btn.wf-dash-bulk-btn { padding-left: 6px; padding-right: 6px; } /* over the game's small-button padding */
@@ -917,14 +918,14 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-bulk .wf-bulk-why { text-align: left; }
 .wf-bulk .wf-bulk-table tr.wf-bulk-total td { padding-top: 8px; border-top: 1px solid var(--wf-line-soft); }
 /* The bill's items in a centred row of fixed tiles, as the popup is centred (one tile sat at the far left). */
-.wf-bulk .wf-item-grid { grid-template-columns: repeat(auto-fit, 44px); justify-content: center; }
+.wf-bulk .wf-item-grid { grid-template-columns: repeat(auto-fit, 52px); justify-content: center; }
 /* Crew plans (round 5): one band per plan, its name and Folk count on the left, Apply over Delete on the right in one
    width; on a narrow popup the two drop under the name, side by side across the band. The save band is the reserve's
    field-and-button row: the field takes the free width, the button drops under it when it can't fit. */
 .wf-plans .wf-plan-save { text-align: left; }
 .wf-plans .wf-plan-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; text-align: left; }
 .wf-plan-text { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
-.wf-plan-btns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; flex: 0 0 8rem; }
+.wf-plan-btns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; flex: 0 0 8rem; }
 .wf-plan-btns .btn, .wf-plan-save-btn { min-height: 40px; }
 .wf-plan-input { flex: 1000 1 10rem; min-width: 8rem; width: auto; min-height: 40px; }
 .wf-plan-save-btn { flex: 1 0 auto; }
@@ -964,10 +965,9 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 6px; margin: 6px 0 2px; }
 .wf-item-tile-lost { box-shadow: inset 0 0 0 1px var(--wf-strike); }
 .wf-item-tile-lost .wf-item-tile-count { color: var(--wf-strike); }
-.wf-item-grid-sm { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+.wf-item-grid-sm { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 4px; }
 .wf-item-grid-sm .wf-item-tile { padding: 4px 2px 3px; border-radius: 6px; }
 .wf-item-grid-sm .wf-item-tile-icon { width: 24px; height: 24px; }
-.wf-item-grid-sm .wf-item-tile-count { font-size: 0.7rem; }
 .wf-dash-more { grid-column: 1 / -1; }
 /* The bands follow the Overview's own width, not the window's (scan A-10, build .112): two columns from 600px of
    block, At work's at least 17.5rem so its buttons keep their labels whole; under 600px one column, At work first as
@@ -1126,7 +1126,7 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-elder-lead { flex: none; width: 56px; display: flex; justify-content: center; }
 .wf-elder-title-icon { width: 40px; height: 40px; }
 .wf-elder-portrait { display: block; width: 56px; height: 56px; border-radius: 50%; }
-.wf-elder-bonus { font-size: 0.875rem; text-wrap: balance; }
+.wf-elder-bonus { font-size: 0.9rem; text-wrap: balance; }
 /* Teacher, Lesson and Second lesson: the label at the left, the picker a fixed share of the row, so all of them line
    up and a long name shows more before its ellipsis (the user, 8 Dec 2026). A label too long for its share wraps
    instead of narrowing its picker (build .399: "Second lesson" pushed its picker out of line). */
@@ -1158,6 +1158,8 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 
 /* The skill tree window: Re-plan stacked under the zoom buttons at their width; the two zoom buttons share it. */
 .wf-tree-zoom > .btn-group > .btn { flex: 1 1 0; }
+/* The effect lines at our floor size: the game's own there is 10.5px (build .401; its utility class is !important). */
+.wf-guild-tree skill-tree-node-icon > .font-size-xs { font-size: 0.9rem !important; }
 /* The guild tree's node boxes: the script shrinks the font of a box whose lines overflow; should one still scroll,
    a thin bar in the theme's colours, never the browser's own. The padding stays: it keeps the lines off the node's
    name and cost badge. */

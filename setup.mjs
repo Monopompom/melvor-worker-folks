@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-18.400';
+export const BUILD = '2026-12-22.416';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -600,7 +600,7 @@ export async function setup(ctx) {
   });
 
   // 9a. Guild Elders: retiring a Foreman at mastery 99, each skill's chair bonus and lessons (round 7).
-  elders.install(ctx, { swalClass,
+  elders.install(ctx, { swalClass, popupParts,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: elderRules,
     traitModel: traitRules,

@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { PATH_IDS, PATHS } from '../src/paths-model.mjs';
+import { install } from '../src/paths.mjs';
+import * as model from '../src/paths-model.mjs';
+
+const { PATH_IDS, PATHS } = model;
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const LANGS = ['en', 'de', 'fr', 'zh-CN', 'zh-TW', 'ja'];
@@ -47,4 +50,28 @@ test('each path has its shipped icon', () => {
   for (const id of PATH_IDS) {
     assert.ok(existsSync(new URL(`../assets/${PATHS[id].icon}.webp`, import.meta.url)), PATHS[id].icon);
   }
+});
+
+test('a path picked in the popup of a Folk that has died since costs nothing', () => {
+  globalThis.getLangString = (key) => key;
+  globalThis.templateLangString = (key) => key;
+  const spent = [];
+  globalThis.game = {
+    currencies: { getObjectByID: () => ({ canAfford: () => true, remove: (n) => spent.push(n) }) },
+    bank: { getQty: () => 1, removeItemQuantity: () => spent.push('diploma') },
+    notifications: { createErrorNotification() {}, createSuccessNotification() {} },
+  };
+  const folk = { id: 'f1', name: 'Jel', tier: 'Senior', path: PATH_IDS[0], onStrike: false };
+  let here = true;
+  const hiring = {
+    crew: { byId: () => (here ? folk : undefined), setPath: (id, path) => { folk.path = path; return true; } },
+    diplomaItem: () => ({ id: 'd' }), payroll: { nextHirePrice: () => 1000 }, getMediaURL: (p) => p, renderQueue: {},
+  };
+  const api = install({ onModsLoaded: (fn) => fn() }, { getHiring: () => hiring, model, log: () => {} });
+  assert.equal(api.choose(folk, PATH_IDS[1]), true);
+  assert.equal(spent.length, 2, 'the fee and the diploma');
+  here = false;
+  assert.equal(api.choose(folk, PATH_IDS[2]), false);
+  assert.equal(spent.length, 2);
+  assert.equal(folk.path, PATH_IDS[1]);
 });

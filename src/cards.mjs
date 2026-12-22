@@ -462,22 +462,25 @@ function fillCard(col, folk, view) {
     const go = panel.querySelector('.wf-restock-go');
     const refresh = () => {
       const v = panel.wfRestock;
-      setAttr(range, 'max', `${v.space}`);
+      // The slider ends where the bank does: past that nothing would come in, so no hours are offered it can't give.
+      setAttr(range, 'max', `${v.reach}`);
       setAttr(range, 'aria-label', view.text('MOD_WF_RESTOCK_UP_TO'));
-      const n = Math.min(v.space, Math.max(1, Math.round(Number(range.value) || 1)));
+      range.disabled = v.bank === 0;
+      go.disabled = v.bank === 0;
+      const n = Math.min(v.reach, Math.max(1, Math.round(Number(range.value) || 1)));
       if (Number(range.value) !== n) range.value = `${n}`;
       const full = n >= v.space;
       const put = (sel, text) => { const e = panel.querySelector(sel); if (e !== null) setText(e, text); };
       put('.wf-restock-up-to', view.text('MOD_WF_RESTOCK_UP_TO'));
-      put('.wf-restock-value', view.text('MOD_WF_HOURS_SHORT', { hours: `${v.hoursAt(n)}` }));
+      put('.wf-restock-value', view.text('MOD_WF_HOURS_SHORT', { hours: `${v.hoursAt(v.bank === 0 ? 0 : n)}` }));
       put('.wf-restock-now', view.text('MOD_WF_RESTOCK_NOW', { hours: v.nowText }));
-      put('.wf-restock-full', view.text('MOD_WF_RESTOCK_FULL', { hours: v.fullText }));
+      put('.wf-restock-full', v.reach < v.space ? view.text('MOD_WF_HOURS_SHORT', { hours: `${v.hoursAt(v.bank)}` }) : view.text('MOD_WF_RESTOCK_FULL', { hours: v.fullText }));
       put('.wf-restock-cost-label', v.costLabel(n));
       const tiles = panel.querySelector('.wf-restock-cost-tiles');
       const html = tiles === null ? '' : v.costTiles(n);
       if (tiles !== null && tiles.wfHtml !== html) { tiles.innerHTML = html; tiles.wfHtml = html; v.tipTiles(tiles); }
       const bank = panel.querySelector('.wf-restock-bank');
-      if (bank !== null) { setText(bank, v.bankText); bank.classList.toggle('d-none', v.bankText === '' || n <= v.bank); }
+      if (bank !== null) { setText(bank, v.bankText); bank.classList.toggle('d-none', v.bankText === ''); }
       setText(go, full ? view.text('MOD_WF_RESTOCK_FILL') : view.text('MOD_WF_RESTOCK_TO', { hours: v.hoursAt(n) }));
       if (preview) preview.style.width = `${v.percentAt(n)}%`;
     };
@@ -492,8 +495,8 @@ function fillCard(col, folk, view) {
       setAttr(more, 'aria-expanded', `${opening}`);
       // Opens halfway between what it holds and what the bank covers (or full, whichever is less).
       if (opening) {
-        setAttr(range, 'max', `${panel.wfRestock.space}`);
-        range.value = `${Math.max(1, Math.round(Math.min(panel.wfRestock.space, panel.wfRestock.bank || panel.wfRestock.space) / 2))}`;
+        setAttr(range, 'max', `${panel.wfRestock.reach}`);
+        range.value = `${Math.max(1, Math.round(panel.wfRestock.reach / 2))}`;
       }
       if (opening) refresh();
       else if (preview) preview.style.width = '0%';
@@ -679,19 +682,24 @@ function fillCard(col, folk, view) {
     rows.replaceChildren(...v.rows.map((r) => {
       const row = document.createElement('div');
       row.className = 'wf-supplied-row';
-      const name = document.createElement('span');
+      const name = document.createElement('div');
+      name.className = 'wf-supplied-name';
       name.textContent = r.name;
-      const items = document.createElement('span');
+      const items = document.createElement('div');
       items.className = 'wf-supplied-items';
+      // Each item keeps its icon and name together, the list's comma at its end: a line breaks only between items.
+      const comma = view.text('MOD_WF_LIST_SEP').trim();
       r.items.forEach((item, i) => {
-        if (i > 0) items.append(', ');
+        const one = document.createElement('span');
+        one.className = 'wf-supplied-item';
         if (item.media) {
           const img = document.createElement('img');
           img.src = item.media;
           img.alt = '';
-          items.append(img);
+          one.append(img);
         }
-        items.append(item.name);
+        one.append(`${item.name}${i < r.items.length - 1 ? comma : ''}`);
+        items.append(one);
       });
       row.append(name, items);
       return row;

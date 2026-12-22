@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as B from '../src/backup-model.mjs';
 import { SAVE_VERSION, createFolk, serializeRoot, parseRoot } from '../src/folk.mjs';
+import { KINDS as QM_KINDS } from '../src/quartermaster-model.mjs';
 
 const folk = (id, slot, extra = {}) => ({ ...createFolk({ id, slot, tier: 'Junior', name: `F${slot}` }), ...extra });
 const record = (folks, reserve = {}) => serializeRoot(folks, reserve);
@@ -126,6 +127,9 @@ test('livedOn: Hiring XP at least the backup\'s means the crew is still here', (
   assert.equal(B.livedOn(4000, 4000), true);
   assert.equal(B.livedOn(0, 4000), false); // the game lost the mod's save
   assert.equal(B.livedOn(NaN, 10), false);
+  // The crew's record was unreadable, the XP beside it was not: this crew only stands in for the lost one.
+  assert.equal(B.livedOn(5000, 4000, true), false);
+  assert.equal(B.livedOn(5000, 4000, false), true);
 });
 
 test('keepCommissions: runs only for Folks in the crew; stray commission stacks go home', () => {
@@ -180,6 +184,22 @@ test('restorePlan tops up, never doubles, never takes away', () => {
   assert.deepEqual(partly.add, [['worker_folks:Licence_Junior', 1], ['worker_folks:Mastery_Token_Hiring', 2]]);
 });
 
+test('restorePlan counts what the crew of now hands back: an item moved to a Folk since the backup isn\'t made twice', () => {
+  const b = sample();
+  const have = { items: { 'worker_folks:Mastery_Token_Hiring': 1 } };
+  const back = [['worker_folks:Mastery_Token_Hiring', 1], ['worker_folks:Licence_Junior', 1]];
+  assert.deepEqual(B.restorePlan(b, have, back).add, [['worker_folks:Mastery_Token_Hiring', 1]]);
+  assert.deepEqual(have.items, { 'worker_folks:Mastery_Token_Hiring': 1 }, 'the counts passed in stay as they were');
+});
+
+test('a backup carries every rule setting, a line for each thing the quartermaster buys included', () => {
+  const src = (name) => readFileSync(new URL(`../src/${name}.mjs`, import.meta.url), 'utf8');
+  for (const kind of QM_KINDS) assert.ok(B.SETTINGS.Hiring.includes(`qmLine_${kind}`), kind);
+  for (const name of ['eatAt', 'healMode']) assert.ok(B.SETTINGS.Hiring.includes(name) && src('health').includes(`'${name}'`), name);
+  assert.ok(B.SETTINGS.Wages.includes('strikeDemands'));
+  assert.equal(new Set(Object.values(B.SETTINGS).flat()).size, Object.values(B.SETTINGS).flat().length, 'one flat list in the code: no name twice');
+});
+
 test('a walking Folk stands still without Voyage; other travel stays', () => {
   assert.equal(B.travelAfter('walking', false), 'idle');
   assert.equal(B.travelAfter('walking', true), 'walking');
@@ -227,4 +247,19 @@ test('a Master\'s path rides in the backup; a backup from before paths restores 
   const restored = parseRoot(old);
   assert.deepEqual(restored.applied, [11, 12, 13]);
   assert.equal(restored.root.folks[0].path, null);
+});
+
+test('a backup from before a setting was carried still reads, and says nothing about that setting', async () => {
+  const { backup } = await B.decode(await B.encode(sample()));
+  assert.deepEqual(backup.settings, { wageDifficulty: 'standard', quietFolkPopups: true });
+  const carried = Object.values(B.SETTINGS).flat().filter((name) => backup.settings[name] !== undefined);
+  assert.deepEqual(carried, ['quietFolkPopups', 'wageDifficulty'], 'the rest stay as the player has them');
+});
+
+test('a date follows the game language, in the browser\'s own form of it when they match', () => {
+  assert.equal(B.dateLocale('de', 'en-US'), 'de');
+  assert.equal(B.dateLocale('en', 'en-GB'), 'en-GB');
+  assert.equal(B.dateLocale('de', 'de-AT'), 'de-AT');
+  assert.equal(B.dateLocale('zh-TW', 'zh-CN'), 'zh-TW');
+  assert.equal(B.dateLocale('en', undefined), 'en');
 });

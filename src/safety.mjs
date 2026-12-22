@@ -2,13 +2,17 @@
 // IndexedDB, outside the save, so a save made without this mod can't touch them. They stay on this device.
 //
 // A character whose save has no block for this mod is marked as soon as it loads; once the game is ready the best copy
-// is written back, saved and the game reloaded. Voyage and Worker Folks share one save and one reload through a small
-// queue on globalThis, so either can run alone and both together reload once. Their writes wait in that queue and run
-// in `rank` order: Worker Folks' crew first, then Voyage, which puts its Folks back on their hexes and roads.
+// is written back, saved and the game reloaded. The next load is the proof: only a save that has its block again clears
+// the mark and tells the player, so a save that failed is tried again. A mark left beside a block of the save's own (a
+// recovery cut short, then another save in the slot) is only cleared.
+//
+// Voyage and Worker Folks share one save and one reload through a small queue on globalThis, so either can run alone
+// and both together reload once. Their writes wait in that queue and run in `rank` order: Worker Folks' crew first,
+// then Voyage, which puts its Folks back on their hexes and roads.
 
 const QUEUE = '__melvorModSafety';
 const RELOAD_MS = 800;
-/** Tries per browser session, so a copy that can't be written back never becomes a reload loop. */
+/** Tries per browser session, so a copy that can't be written back never becomes a reload loop. The player is then told, once. */
 const MAX_TRIES = 2;
 
 /** A small key-value store in IndexedDB; every call rejects if the browser refuses. */
@@ -54,19 +58,20 @@ const gameWho = (M) => () => ({
   progress: M.progressOf([...game.skills.allObjects].map((s) => ({ xp: s.xp, modded: s.isModded === true }))),
 });
 
-const gameFinish = (failed) => {
-  // After a failed write nothing is saved: the reload brings back the last save and the mark tries again.
-  if (!failed) { try { saveData(); } catch (e) { console.error('[Safety copies] save failed', e); } }
-  location.reload();
-};
+const gameSave = () => { saveData(); };
+/** After a failure nothing was saved: the reload brings back the last save and the mark tries again. */
+const gameFinish = () => { location.reload(); };
 
 /**
  * `ns` the mod's namespace, `rank` its place in a shared restore (lowest first), `active` false while the mod has switched itself off, `hadSave` whether this save held the
  * mod's block, and from the backup: `take` a backup of the game now or undefined, `encode`, `decode`, `writeBack` (in
- * memory; no save, no reload), `notify` ({ xp, at }) the popup after the reload. The rest are for tests.
+ * memory; no save, no reload), `notify` ({ xp, at }) the popup after the reload, `gaveUp` ({ xp, at, code }) the one
+ * when every try failed, `placeholder(marked)` whether the block it held only stands in for a lost one (`marked`: this device saw the loss), `xpNow` that block's XP, `settled` told
+ * when the block is the character's own after all. The rest are for tests.
  */
 export function install(ctx, deps) {
-  const { M, ns, rank = 0, active = () => true, hadSave, take, encode, decode, writeBack, notify, log = () => {} } = deps;
+  const { M, ns, rank = 0, active = () => true, hadSave, placeholder = () => false, xpNow = () => 0, settled = () => {}, take, encode, decode, writeBack, notify, gaveUp, log = () => {} } = deps;
+  const save = deps.save ?? gameSave;
   const store = deps.store ?? idbStore(`${ns}-safety-copies`);
   const who = deps.who ?? gameWho(M);
   const local = deps.local ?? quietStorage('localStorage');
@@ -92,7 +97,10 @@ export function install(ctx, deps) {
           queue.failed = true;
         }
       }
-      // One failure saves nothing for either mod: the marks stay and the next load tries again.
+      // One failure saves nothing for either mod: the marks stay and the next load tries again. A save that fails is one.
+      if (!queue.failed) {
+        try { save(); } catch (e) { console.error('[Safety copies] save failed', e); queue.failed = true; }
+      }
       if (!queue.failed) for (const w of writes) w.done();
       finish(queue.failed);
     };
@@ -122,31 +130,38 @@ export function install(ctx, deps) {
     } catch (e) { log('safety copy failed', e); return false; } finally { copying = false; }
   };
 
-  /** True when a copy was written back and the game is about to save and reload. */
+  /** True when a copy was written back and the game is about to save and reload, or waits for the next session. */
   const heal = async (key, me) => {
-    const best = M.candidates((await store.get(key)) ?? [], me);
+    // A block standing in for a lost one may have been played on: a copy with less would take that away.
+    const floor = hadSave() ? xpNow() : 0;
+    const best = M.candidates((await store.get(key)) ?? [], me).filter((c) => c.xp >= floor);
     const tries = Number(session.get(triesKey(key))) || 0;
-    // No copy: a first install or a new character. Out of tries: the mark stays for the next session.
-    if (best.length === 0) { local.remove(lostKey(key)); return false; }
-    if (tries >= MAX_TRIES) return true;
+    // No copy: a first install or a new character.
+    if (best.length === 0) { local.remove(lostKey(key)); settled(); return false; }
     for (const c of best) {
       const r = await decode(c.code);
       if (r?.backup === undefined) continue;
+      // Out of tries: the mark and the copy stay for the next session, and the player hears of it once.
+      if (tries >= MAX_TRIES) {
+        if (tries === MAX_TRIES) {
+          session.set(triesKey(key), String(MAX_TRIES + 1));
+          queue.chain = queue.chain.then(() => gaveUp?.({ xp: c.xp, at: c.at, code: c.code })).catch((e) => log('safety notice failed', e));
+        }
+        return true;
+      }
       session.set(triesKey(key), String(tries + 1));
       queue.writes.push({
         ns,
         rank,
         write: () => writeBack(r.backup),
-        done: () => {
-          local.remove(lostKey(key));
-          session.set(noteKey, JSON.stringify({ xp: c.xp, at: c.at }));
-          console.info(`[${ns}] progress restored from the safety copy of ${new Date(c.at).toISOString()}`);
-        },
+        // The other mod's queue may call this before it saves: the mark stays until the next load finds the block.
+        done: () => { session.set(noteKey, JSON.stringify({ xp: c.xp, at: c.at })); },
       });
       reloadSoon();
       return true;
     }
     local.remove(lostKey(key));
+    settled();
     return false;
   };
 
@@ -156,15 +171,22 @@ export function install(ctx, deps) {
     try {
       const me = who();
       const key = M.slotKey(me.slot, me.name, me.mode);
-      if (local.get(lostKey(key)) === '1' || !hadSave()) {
+      if (!hadSave() || placeholder(local.get(lostKey(key)) === '1')) {
+        // Still missing: a copy written back before this load was not saved, so nothing came back to tell of.
+        session.remove(noteKey);
         local.set(lostKey(key), '1');
         if (await heal(key, me)) return;
-      } else session.remove(triesKey(key));
+      } else {
+        // The save has a block of its own: brought back, or never lost. Either way a copy must not replace it.
+        local.remove(lostKey(key));
+        session.remove(triesKey(key));
+      }
       const raw = session.get(noteKey);
       if (raw !== null) {
         session.remove(noteKey);
         let note;
         try { note = JSON.parse(raw); } catch {}
+        if (note !== undefined) console.info(`[${ns}] progress restored from the safety copy of ${new Date(note.at).toISOString()}`);
         // One popup after another when both mods came back.
         if (note !== undefined) queue.chain = queue.chain.then(() => notify(note)).catch((e) => log('safety notice failed', e));
       }

@@ -92,7 +92,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, time, po
     const stopped = [];
     for (const r of rows()) {
       if (!r.working) continue;
-      try { hiring.stopFolk(r.folk); } catch (err) { log('stop all: stop failed', r.folk.name, err); }
+      try { hiring.stopFolk(r.folk, { evenStunned: true }); } catch (err) { log('stop all: stop failed', r.folk.name, err); }
       if (!hiring.delegated.has(r.skill)) stopped.push(r.folk);
     }
     if (stopped.length > 0) notify('info', done('MOD_WF_BULK_STOPPED', stopped));
@@ -137,18 +137,17 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, time, po
   const restockBill = () => {
     const bank = model.runningBank((id) => hiring.game.bank.getQty(hiring.game.items.getObjectByID(id)));
     const fill = [];
-    const nothing = [];
-    const noInputs = [];
+    const left = [];
     for (const r of rows()) {
       if (!r.ownStock || r.onHaul || !r.hasSkill) continue;
-      // Said apart: "room full or no inputs in your bank" would send you to the bank for a skill that takes nothing.
-      if (r.noInputs) { noInputs.push(r); continue; }
+      // Each one left out with its own reason: a full room, an item the bank is short of, or a skill that takes nothing.
+      if (r.noInputs) { left.push({ folk: r.folk, why: 'inputs', skill: r.skill }); continue; }
       const plan = room().restockPlanOf(r.folk, bank.qty);
-      if (plan === undefined || plan.actions === 0) { nothing.push(r.folk); continue; }
+      if (plan === undefined || plan.actions === 0) { left.push({ folk: r.folk, why: (plan?.short ?? null) === null ? 'full' : 'bank', item: plan?.short }); continue; }
       plan.items.forEach(({ itemId, qty }) => bank.take(itemId, qty));
       fill.push({ folk: r.folk, actions: plan.actions, ms: plan.ms, items: plan.items.map(({ itemId, qty }) => ({ id: itemId, qty })) });
     }
-    return { fill, nothing, noInputs, total: model.mergeItems(fill.map((f) => f.items)) };
+    return { fill, left, total: model.mergeItems(fill.map((f) => f.items)) };
   };
 
   const line = (text, cls = '') => el('div', `wf-bulk-line ${cls}`.trim(), text);
@@ -210,8 +209,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, time, po
     });
   };
 
-  const restockAll = () => {
-    const bill = restockBill();
+  const restockBody = (bill) => {
     const body = el('div', 'text-center wf-help-body wf-bulk');
     if (bill.fill.length === 0) body.append(line(getLangString('MOD_WF_BULK_RESTOCK_NOTHING'), 'wf-subtle'));
     else {
@@ -229,19 +227,45 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, time, po
       }
       body.append(work);
     }
-    // Who is left out stays a quiet line under the bands: nothing to do there.
-    if (bill.nothing.length > 0) body.append(line(templateLangString('MOD_WF_BULK_RESTOCK_SKIP', { names: names(bill.nothing) }), 'wf-subtle wf-part-note'));
-    for (const r of bill.noInputs) body.append(line(templateLangString('MOD_WF_BULK_RESTOCK_NO_INPUTS', { name: r.folk.name, skill: hiring.skillName(r.skill) }), 'wf-subtle wf-part-note'));
+    // Who is left out, a row each with its reason; amber only where the bank is short, the one thing to act on.
+    if (bill.left.length > 0) {
+      body.append(popupParts.head(getLangString('MOD_WF_BULK_RESTOCK_LEFT_HEAD')));
+      const left = popupParts.band('wf-part-list');
+      for (const r of bill.left) {
+        const text = templateLangString(`MOD_WF_BULK_RESTOCK_WHY_${r.why}`, {
+          name: r.folk.name,
+          item: hiring.game.items.getObjectByID(r.item)?.name ?? r.item ?? '',
+          skill: r.skill === undefined ? '' : hiring.skillName(r.skill),
+        });
+        left.append(popupParts.faceRow(hiring.portraitOf?.(r.folk), line(text, r.why === 'bank' ? 'text-warning' : ''), { small: true }));
+      }
+      body.append(left);
+    }
+    return body;
+  };
+
+  const restockAll = () => {
+    let bill = restockBill();
     confirm({
       title: getLangString('MOD_WF_BULK_RESTOCK'),
-      body,
+      body: restockBody(bill),
       go: getLangString('MOD_WF_BUTTON_RESTOCK'),
       ok: bill.fill.length > 0,
+      // A queue moved on to another recipe, or a Folk came or went: the bill is drawn again. Amounts alone, which move
+      // with every action, leave it standing.
+      watch: () => {
+        const next = restockBill();
+        if (model.billKey(next) === model.billKey(bill)) return null;
+        bill = next;
+        return { body: restockBody(bill), ok: bill.fill.length > 0 };
+      },
       onConfirm: () => {
         // Each Folk's own Restock, capped at the bill's actions: the bank may have changed while the popup was open. A
         // Folk let go meanwhile is left out.
         const still = bill.fill.filter((f) => hiring.crew.all.includes(f.folk));
-        const filled = still.filter((f) => room().restockResult(f.folk, f.actions, { quiet: true }).ok).map((f) => f.folk);
+        // The bill may be up to one refresh old: a Folk on other ingredients by now than it showed takes nothing.
+        const sameItems = (f) => model.sameItems(f.items, room().restockPlanOf(f.folk)?.items ?? []);
+        const filled = still.filter((f) => sameItems(f) && room().restockResult(f.folk, f.actions, { quiet: true }).ok).map((f) => f.folk);
         if (filled.length > 0) notify('success', done('MOD_WF_BULK_RESTOCKED', filled));
         if (filled.length < still.length) notify('error', templateLangString('MOD_WF_BULK_RESTOCK_FAILED', { names: names(still.map((f) => f.folk).filter((f) => !filled.includes(f))) }));
         log(`restock all: ${filled.length} of ${bill.fill.length}`);

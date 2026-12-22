@@ -60,6 +60,13 @@ export function startAgain(skill, pick) {
   else if (typeof skill.start === 'function') skill.start();
 }
 
+/** The realm id of what a pick (selectionOf) works on, or undefined: a recipe skill's pick is null. */
+export function realmOf(pick) {
+  if (pick === null || typeof pick !== 'object') return undefined;
+  const on = pick.rock ?? pick.vein ?? pick.npc ?? pick.digSite ?? pick.trees?.[0] ?? pick.recipe ?? pick.area;
+  return on?.realm?.id;
+}
+
 const idOf = (x) => (typeof x === 'string' ? x : typeof x?.id === 'string' ? x.id : undefined);
 const coordsOf = (hex) => (Number.isInteger(hex?.q) && Number.isInteger(hex?.r) ? { q: hex.q, r: hex.r } : undefined);
 const defined = (x) => x !== undefined;

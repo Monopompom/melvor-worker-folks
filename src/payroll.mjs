@@ -7,7 +7,7 @@ const AP_ID = 'melvorItA:AbyssalPieces';
 const TICK_MS = 50;
 
 export function install(ctx, { getHiring, numbers, wages, pricing, milestones, resume, log }) {
-  const { selectionOf, startAgain, toSaved, fromSaved } = resume;
+  const { selectionOf, startAgain, toSaved, fromSaved, realmOf } = resume;
   let hiring;
   const section = ctx.settings.section('Wages');
   section.add([
@@ -48,13 +48,19 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
   const multiplier = () => wages.presetMultiplier(section.get('wageDifficulty'));
   const currency = (id) => game.currencies.getObjectByID(id);
   // The realm of the tree, rock, recipe or NPC the skill works on. A skill with nothing picked throws on some
-  // getters (a recipe skill's activeRecipe): no realm, so GP.
+  // getters (a recipe skill's activeRecipe). Some forget their pick as they stop, and a run to town or standing by a
+  // full room is paid after that: what its Folk last started on answers then (from the save after a reload), else the
+  // realm it last worked in. None known: GP.
+  const lastRealm = new WeakMap();
   const workRealmOf = (skill) => {
+    if (skill === undefined || skill === null) return undefined;
+    let realm;
     try {
-      return skill?.masteryAction?.realm?.id;
-    } catch {
-      return undefined;
-    }
+      realm = skill.masteryAction?.realm?.id;
+    } catch {}
+    if (realm === undefined) return realmOf(hiring?.lastPick?.(skill)) ?? lastRealm.get(skill);
+    lastRealm.set(skill, realm);
+    return realm;
   };
 
   const api = {
@@ -97,9 +103,9 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
       if (folk.demand.length > 0) log(`${folk.name} demands ${folk.demand.map((d) => `${d.qty} ${d.id}`).join(', ')}`);
     },
     /** Currency a skill's wages are charged in: by the realm of what it works on, whichever realm the player is in. */
-    currencyIdFor(skill) {
+    currencyIdFor(skill, pick = null) {
       return wages.wageCurrencyId({
-        workRealmId: workRealmOf(skill),
+        workRealmId: realmOf(pick) ?? workRealmOf(skill),
         apWages: section.get('abyssalWagesInAP') === true,
         apExists: currency(AP_ID) !== undefined,
         gpId: GP_ID,
@@ -332,7 +338,7 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
       return false;
     }
     try {
-      startAgain(skill, pick);
+      hiring.startForFolk(skill, () => startAgain(skill, pick));
     } catch (err) {
       console.warn('[Worker Folks] auto-restart failed', err);
     }
@@ -372,16 +378,22 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
       folk.debtCurrency = null;
       log(`${folk.name} repaid its debt (${r.fromReserve + r.fromBank} ${id})`);
     }
+    // repaid: wages of earlier work, for Welcome Back's wages line (Work Orders leave them out).
+    hiring.events.emit('folkPaid', { folk, skill: hiring.skillOf(folk), currencyId: id, amount: r.fromReserve + r.fromBank, run: false, repaid: true, offline: !game._isInOnlineLoop });
     hiring.renderQueue.folks = true;
   };
 
+  /** The currency of each Folk's leftover fraction of a coin (`wageCarry`), this session's: a fraction of a GP is no AP. */
+  const carryIn = new WeakMap();
+
   /** One finished action: collect old debt if possible, charge the prorated wage; unpaid wages pile up into a strike. */
-  const charge = ({ skill, folk, intervalMs, run = false }) => {
+  const charge = ({ skill, folk, intervalMs, run = false, pick = null }) => {
     if (folk === undefined || !api.enabled || !(intervalMs > 0)) return;
     repayDebt(folk);
-    const id = api.currencyIdFor(skill);
-    const { amount, carry } = wages.wholeCharge(wages.wageForAction(folk.tier, intervalMs, { multiplier: multiplier() * (hiring.wageFactor?.(folk, skill) ?? 1), discount: hiring.wageDiscount?.(folk) ?? 0, ap: id === AP_ID }), folk.wageCarry);
+    const id = api.currencyIdFor(skill, pick);
+    const { amount, carry } = wages.wholeCharge(wages.wageForAction(folk.tier, intervalMs, { multiplier: multiplier() * (hiring.wageFactor?.(folk, skill) ?? 1), discount: hiring.wageDiscount?.(folk) ?? 0, ap: id === AP_ID }), (carryIn.get(folk) ?? id) === id ? folk.wageCarry : 0);
     folk.wageCarry = carry;
+    carryIn.set(folk, id);
     if (amount === 0) return;
     const cur = currency(id);
     const bank = cur === undefined ? 0 : cur.amount;
@@ -398,7 +410,9 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
       return;
     }
     const wasClear = !(folk.debt > 0);
-    const next = wages.onUnpaid({ debt: folk.debt, debtMs: folk.debtMs }, split.unpaid, intervalMs, api.graceMsOf(folk));
+    // A debt from work paid in the other currency becomes the same work's worth of this one before the two add up.
+    const owed = !wasClear && folk.debtCurrency !== null && folk.debtCurrency !== id ? wages.convertDebt(folk.debt, folk.tier, { toAp: id === AP_ID }) : folk.debt;
+    const next = wages.onUnpaid({ debt: owed, debtMs: folk.debtMs }, split.unpaid, intervalMs, api.graceMsOf(folk));
     folk.debt = next.debt;
     folk.debtCurrency = id;
     folk.debtMs = next.debtMs;
@@ -457,7 +471,10 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
       hiring.crew.assignJob(folk.id, null);
       folk.restartPick = { job: skill.id };
     } else {
-      const pick = selectionOf(skill);
+      let pick = selectionOf(skill);
+      // Struck while its skill stood (the wage of a run to town, of standing by a full room): the stop cleared the pick
+      // in some skills, so what the Folk last worked on there is what it goes back to.
+      if (toSaved(pick) === null && !skill.isActive && hiring.skillOf(folk)?.id === skill.id) pick = hiring.lastPick?.(skill) ?? pick;
       if (pick !== null) strikeSelection.set(folk.id, pick);
       folk.restartPick = toSaved(pick);
       hiring.forceStop(skill);
@@ -562,8 +579,14 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
     hiring.payroll = api;
     /** The general strike's look after a strike, at once (tests, the dev panel). */
     api.checkGeneral = generalStrike;
-    /** The wage for `ms` of a Folk's time that made nothing: a run to town for a Township commission (build .163). */
-    api.chargeTime = (folk, skill, ms) => charge({ skill, folk, intervalMs: ms, run: true });
+    /**
+     * The wage for `ms` of a Folk's time that made nothing: a run to town for a Township commission (build .163).
+     * `pick`: what it worked on before (selectionOf), when the skill may be on something else by now.
+     */
+    api.chargeTime = (folk, skill, ms, pick = null) => {
+      if (folk !== undefined && api.enabled && ms > 0) hiring.events.emit('folkTimeCharged', { folk, skill, ms, currencyId: api.currencyIdFor(skill, pick) });
+      charge({ skill, folk, intervalMs: ms, run: true, pick });
+    };
     /** The wage for `ms` of a job's time (src/jobs.mjs): GP, as a skill's; Work Orders leave it out like a run. */
     api.chargeJob = (folk, kind, ms) => charge({ skill: kind, folk, intervalMs: ms, run: true });
   });

@@ -181,3 +181,14 @@ test('weights pick among the Folks and moments that fit', () => {
   w.api.check();
   assert.equal(folk.moment.id, 'worker_folks:Common');
 });
+
+test('an answer for a Folk that has died since the popup was drawn does nothing', () => {
+  const folk = w.crew.hire('Junior');
+  w.api.register(def('worker_folks:Gone'));
+  w.crew.moments = { gapMs: 0, warned: false };
+  w.api.check();
+  assert.equal(folk.moment.id, 'worker_folks:Gone');
+  w.crew.fire(folk.id, { reason: 'died' });
+  assert.equal(w.api.answer(folk, 'yes'), false);
+  assert.equal(folk.said, undefined);
+});

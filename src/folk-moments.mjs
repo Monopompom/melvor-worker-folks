@@ -53,8 +53,8 @@ export function install(ctx, { getHiring, bulk, numbers, rand = Math.random, log
   /** At work on a skill of its own, not a job, not on the road. */
   const atWork = (folk) => folk.job === null && folk.travel !== 'walking' && hiring.isWorking(folk) && hiring.skillOf(folk) !== undefined;
   const grudge = (folk, h) => traits()?.grudge(folk, 'Resentful', h * H);
-  // No grudge line for a Folk that holds Resentful or waits on it: the answer adds nothing toward it then.
-  const grudgeHint = (folk, h) => (has(folk, 'Resentful') ? '' : templateLangString('MOD_WF_MOMENT_HINT_GRUDGE', { hours: hours(h), trait: trait('Resentful') }));
+  // A Folk that holds Resentful or waits on it gains nothing toward it: said too, or the button had no tooltip at all.
+  const grudgeHint = (folk, h) => (has(folk, 'Resentful') ? getLangString('MOD_WF_MOMENT_HINT_NOTHING') : templateLangString('MOD_WF_MOMENT_HINT_GRUDGE', { hours: hours(h), trait: trait('Resentful') }));
   const breakHint = (h) => templateLangString(hiring.levels?.autoRestart() ? 'MOD_WF_MOMENT_HINT_BREAK_BACK' : 'MOD_WF_MOMENT_HINT_BREAK', { hours: hours(h) });
   const named = (key) => (folk) => templateLangString(key, { name: folk.name });
   /** The card's own text: its head names the Folk already (the UI review, 7 Dec 2026). */
@@ -67,6 +67,9 @@ export function install(ctx, { getHiring, bulk, numbers, rand = Math.random, log
   const specialistMs = (folk) => Object.entries(folk.traitState?.counts ?? {})
     .filter(([k]) => k.startsWith('Specialist:'))
     .reduce((top, [, v]) => Math.max(top, v), 0);
+  /** Whether a Guild Elder has taught it toward Specialist, in any skill: those lessons go with the progress. */
+  const hasLessons = (folk) => Object.entries(folk.traitState?.counts ?? {})
+    .some(([k, v]) => k.startsWith('Specialist:') && k.endsWith('.lesson') && v > 0);
   const health = () => hiring.health;
   const hpShare = (folk) => {
     const h = health();
@@ -174,7 +177,7 @@ export function install(ctx, { getHiring, bulk, numbers, rand = Math.random, log
         {
           id: 'let',
           label: label('MOD_WF_MOMENT_TryOther_YES'),
-          hint: () => templateLangString('MOD_WF_MOMENT_HINT_TRY', { trait: trait('QuickLearner') }),
+          hint: (folk) => templateLangString(hasLessons(folk) ? 'MOD_WF_MOMENT_HINT_TRY_LESSONS' : 'MOD_WF_MOMENT_HINT_TRY', { trait: trait('QuickLearner') }),
           tone: 'go',
           apply: (folk) => {
             traits()?.clearLearning(folk, 'Specialist');

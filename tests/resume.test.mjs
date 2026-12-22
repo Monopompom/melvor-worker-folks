@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectionOf, startAgain, toSaved, fromSaved } from '../src/resume.mjs';
+import { selectionOf, startAgain, toSaved, fromSaved, realmOf } from '../src/resume.mjs';
 
 test('trees: the pick is the tree set, replayed through selectTree', () => {
   const calls = [];
@@ -171,4 +171,10 @@ test('a saved pick another skill or a gone id cannot use gives null: a plain sta
   assert.equal(toSaved(null), null);
   assert.equal(toSaved({ trees: [] }), null);
   assert.equal(toSaved({ mode: 0 }), null);
+});
+
+test('the realm of a pick is its action\'s; a recipe skill has no pick and so none', () => {
+  const abyss = { realm: { id: 'melvorItA:Abyssal' } };
+  for (const pick of [{ rock: abyss }, { vein: abyss }, { trees: [abyss] }, { area: {}, npc: abyss }, { digSite: abyss }]) assert.equal(realmOf(pick), 'melvorItA:Abyssal');
+  for (const pick of [null, undefined, { trees: [] }, { area: {} }, { mode: 2, hex: {} }]) assert.equal(realmOf(pick), undefined);
 });

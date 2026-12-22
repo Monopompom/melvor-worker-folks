@@ -174,4 +174,9 @@ test('a Folk saved idle is moved but never started, and stopped on its skill', (
   crew[0].working = false;
   assert.equal(m.planChanges(plan, crew)[0].kind, 'same', 'idle on its skill: nothing to do');
   assert.equal(m.planDoesSomething(m.planChanges(plan, crew).slice(0, 1)), false);
+  // Idle as saved, but its queue is another one now: the plan has something to put back, and starts nothing.
+  crew[0].queue = [{ recipeId: 'r2', count: 5 }];
+  const [row] = m.planChanges(plan, crew);
+  assert.deepEqual([row.kind, row.idle, row.queueOnly], ['recipe', true, true]);
+  assert.equal(m.planDoesSomething([row]), true);
 });

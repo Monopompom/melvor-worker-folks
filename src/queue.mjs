@@ -230,9 +230,13 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       log(`queue: ${folk.name} + ${recipeId} ×${count ?? 'out'}`);
       return { ok: true };
     },
-    /** Removes step `index`; removing the first moves the Folk to the next step at once. */
-    remove(folk, index) {
+    /**
+     * Removes step `index`; removing the first moves the Folk to the next step at once. `shown`: the steps as the button
+     * was drawn, for a step may have ended since; the one meant is taken, or none when it is gone.
+     */
+    remove(folk, at, shown) {
       const before = queueOf(folk);
+      const index = shown === undefined ? at : model.indexNow(before, shown, at);
       if (!(index >= 0 && index < before.length)) return false;
       folk.queue = index === 0 ? model.advance(before) : model.removeStep(before, index);
       changed(folk);
@@ -282,6 +286,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
           : (p.count === null ? getLangString('MOD_WF_QUEUE_OUT') : templateLangString('MOD_WF_QUEUE_TO_MAKE', { count: numberWithCommas(p.count) }));
         return { i, recipe, name: nameOf(recipe), amount };
       });
+      const shown = api.stepsOf(folk);
       const key = JSON.stringify(rows.map((r) => [r.recipe?.id, r.name, r.amount]));
       return {
         key,
@@ -311,7 +316,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
             remove.className = 'btn btn-sm btn-outline-danger wf-queue-remove';
             remove.innerHTML = '<i class="fa fa-times" aria-hidden="true"></i>';
             remove.setAttribute('aria-label', templateLangString('MOD_WF_QUEUE_REMOVE_LABEL', { step: `${r.i + 1}`, recipe: r.name }));
-            remove.onclick = () => api.remove(folk, r.i);
+            remove.onclick = () => api.remove(folk, r.i, shown);
             row.append(img, text, remove);
             el.append(row);
           });
@@ -354,7 +359,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       root.replaceChildren();
       const head = document.createElement('small');
       head.className = 'wf-subtle d-block text-center wf-gear-head';
-      head.textContent = `${hiring.roleName(folk.tier)} · ${hiring.skillName(skill)}`;
+      head.textContent = `${hiring.roleName(folk.tier)}${getLangString('MOD_WF_DOT_SEP')}${hiring.skillName(skill)}`;
       const hint = document.createElement('span');
       hint.className = 'd-block';
       hint.textContent = getLangString('MOD_WF_QUEUE_HINT');
@@ -367,6 +372,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       // Recipe names hold skill names ("Melee Strength Potion"): no skill icon inside them.
       list.dataset.noSkillNames = '';
       const steps = queueOf(folk);
+      const shown = api.stepsOf(folk);
       if (steps.length === 0) {
         const none = document.createElement('div');
         none.className = 'wf-trait-row wf-trait-empty';
@@ -401,7 +407,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
         remove.className = 'btn btn-sm btn-outline-danger';
         remove.textContent = getLangString('MOD_WF_QUEUE_REMOVE');
         remove.setAttribute('aria-label', templateLangString('MOD_WF_QUEUE_REMOVE_LABEL', { step: `${i + 1}`, recipe: nameOf(recipe) }));
-        remove.onclick = () => { api.remove(folk, i); draw(); };
+        remove.onclick = () => { api.remove(folk, i, shown); draw(); };
         row.append(img, text, remove);
         list.append(row);
       });
@@ -519,6 +525,16 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     };
 
     draw();
+    // A step ends while the popup is open: its steps follow, with the count being typed and the recipes' scroll kept.
+    const off = hiring.events.on('queueChanged', ({ folk: whose }) => {
+      if (whose !== folk || !root.isConnected) return;
+      const typing = document.activeElement?.classList.contains('wf-picker-qty') === true && root.contains(document.activeElement);
+      const scroll = root.querySelector('.wf-picker-grid')?.scrollTop ?? 0;
+      draw();
+      const grid = root.querySelector('.wf-picker-grid');
+      if (grid !== null) grid.scrollTop = scroll;
+      if (typing) root.querySelector('.wf-picker-qty')?.focus();
+    });
     SwalLocale.fire({
       didRender: popupDidRender,
       title,
@@ -529,7 +545,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       imageAlt: folk.name,
       showConfirmButton: false,
       showCloseButton: true,
-      willClose: clearTips,
+      willClose: () => { off?.(); clearTips(); },
       customClass: swalClass({ popup: 'wf-ui wf-tool wf-pic wf-queue-popup' }),
     });
   };

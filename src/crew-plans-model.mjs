@@ -110,7 +110,8 @@ const sameQueue = (a, b) => a.length === b.length && a.every((s, i) => s.recipeI
  *   'same'   already so and working (or, for a Folk saved idle, idle on that skill): left alone
  *   'start'  already so, idle: started
  *   'stop'   saved idle, now at work on that skill: stopped, so its Shift Slot is free for the plan's workers
- *   'recipe' its skill kept, another recipe or queue (`queueOnly` true: the same recipe, only the queue differs)
+ *   'recipe' its skill kept, another recipe or queue (`queueOnly` true: the same recipe, only the queue differs; with
+ *            `idle` too: a Folk saved idle and idle now, which takes the plan's queue and is not started)
  *   'move'   another skill (`idle` true: the Folk was saved idle, so it takes the skill and its queue, not started)
  *   'job'    another job, or a job instead of a skill
  *   'skip'   it can't: why 'gone' (no longer in the crew) | 'walking' | 'unavailable' (strike, cooldown) | 'held'
@@ -130,7 +131,8 @@ export function planChanges(plan, crew, { refusal = () => '', sharedJob = () => 
     } else if (!e.working && f.skillId === e.skillId && f.jobId === null) {
       // Saved idle, and it already has that skill: a plan starts only the Folks that were at work, and stops one that
       // works now, so the Shift Slots go to the plan's workers.
-      return row(f.working ? 'stop' : 'same');
+      if (f.working) return row('stop');
+      return sameQueue(f.queue ?? [], e.queue) ? row('same') : row('recipe', { queueOnly: true, idle: true });
     } else if (f.skillId === e.skillId && f.jobId === null && (e.recipeId === null || f.recipeId === e.recipeId) && sameQueue(f.queue ?? [], e.queue)) {
       if (f.working) return row('same');
       if (!f.available) return row('skip', { why: 'unavailable' });

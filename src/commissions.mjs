@@ -3,8 +3,8 @@
 //
 // Only with Township in the game (the full game), once your town is founded and Hiring reaches 30. A Folk sent on a
 // commission is the one that holds its skill; from then on every item of the commission it makes goes to its room's
-// town side (room.mjs asks `claim`). After each of its actions, when the room holds the rest of the amount or has no
-// space for one more action, the Folk stops at the next tick and sets off: for 45 minutes of game time it makes
+// town side (room.mjs asks `claim`). After each of its actions, when the room holds the rest of the amount or what it
+// made leaves no space for one more action (its own stock left out), the Folk stops at the next tick and sets off: for 45 minutes of game time it makes
 // nothing, the 'work' guard refuses a start ("On its way to the Miller"), and at the end what it carried is delivered,
 // its time is paid as wages, anything past the amount goes home and the Folk starts its skill again on what it was
 // doing. The clocks (the board's day, each commission's deadline, runs, Standing's fading) are our own tick count on
@@ -313,6 +313,18 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     return served(folk) && !claimsMore(folk, c) ? undefined : c;
   };
 
+  /** On no run and not working its skill: sent, but making nothing. */
+  const idle = (folk) => {
+    if (state?.runs[folk.id] !== undefined) return false;
+    const skill = hiring.skillOf(folk);
+    return skill === undefined || !hiring.delegated.has(skill);
+  };
+  /** The Folk still walking for this commission after you recalled it, or undefined. */
+  const walkerOf = (c) => {
+    const id = Object.keys(state?.runs ?? {}).find((folkId) => state.runs[folkId].commissionId === c.id && folkId !== c.folkId);
+    return id === undefined ? undefined : byId(id);
+  };
+
   const send = (c) => {
     if (state === null || c.state !== 'open' || c.folkId !== null) return;
     const folk = hiring.crew.bySkill(c.skillId);
@@ -322,7 +334,8 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     if (other !== undefined) { notify('error', templateLangString('MOD_WF_COMM_BUSY', { name: folk.name, figure: figureName(other.figure) })); return; }
     if (hiring.struck(folk)) { notify('error', templateLangString('MOD_WF_ORDER_FOOT_STRIKE', { name: folk.name })); return; }
     c.folkId = folk.id;
-    notify('success', templateLangString('MOD_WF_COMM_SENT', { name: folk.name, figure: figureName(c.figure), item: itemOf(c.itemId)?.name ?? c.itemId }), portraitOf(c.figure));
+    // A Folk not at work makes nothing for the town until its skill is started: the notice asks for it.
+    notify('success', templateLangString(idle(folk) ? 'MOD_WF_COMM_SENT_IDLE' : 'MOD_WF_COMM_SENT', { name: folk.name, figure: figureName(c.figure), item: itemOf(c.itemId)?.name ?? c.itemId }), portraitOf(c.figure));
     log(`commission ${c.id}: ${folk.name} sent`);
     hiring.renderQueue.folks = true;
     markDirty();
@@ -417,18 +430,19 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     const c = model.commissionOf(state, folk.id);
     if (c === undefined || hiring.room === undefined) return;
     const townQty = hiring.room.townQty(folk, c.itemIds);
-    const usedMs = hiring.room.usedMs(folk);
+    const madeMs = hiring.room.madeMs(folk);
     const capMs = hiring.room.capMs(folk);
     if (served(folk)) {
-      if (townQty > 0 && claimsMore(folk, c) && usedMs + Math.max(0, nextMs(folk, intervalMs)) > capMs) fullDue.add(folk.id);
+      if (townQty > 0 && claimsMore(folk, c) && madeMs + Math.max(0, nextMs(folk, intervalMs)) > capMs) fullDue.add(folk.id);
       return;
     }
-    if (model.runDue({ townQty, remaining: model.remaining(c), usedMs, capMs, nextMs: nextMs(folk, intervalMs) })) due.add(folk.id);
+    if (model.runDue({ townQty, remaining: model.remaining(c), madeMs, capMs, nextMs: nextMs(folk, intervalMs) })) due.add(folk.id);
   };
 
   /**
-   * Once a second. A Folk with town goods and no courier now sets off by itself when its room is full or holds the rest
-   * (one stopped full starts again after the run). Town goods nothing will hand in go over to the haul side.
+   * Once a second. A Folk with town goods and no courier now sets off by itself with a room's worth of them or the rest
+   * (one stopped full starts again after the run). Town goods nothing will hand in go over to the haul side. Stock the
+   * growing load leaves no space for goes home.
    */
   const townCheck = () => {
     for (const folk of hiring.crew.all) {
@@ -439,10 +453,11 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
         if (model.townStray({ hasCommission: false, onRun, onStrike: folk.onStrike === true, carrier: hiring.room?.isCarrier(folk) === true || hiring.jobs?.isReturningCarrier(folk) === true })) hiring.room?.townHome(folk);
         continue;
       }
+      if (!onRun) hiring.room.trimStock(folk);
       if (onRun || due.has(folk.id) || !hiring.folkAvailable(folk) || served(folk)) continue;
       const townQty = hiring.room.townQty(folk, c.itemIds);
       const wasFull = hiring.room.isFull(folk);
-      if (townQty > 0 && (wasFull || model.runDue({ townQty, remaining: model.remaining(c), usedMs: hiring.room.usedMs(folk), capMs: hiring.room.capMs(folk), nextMs: nextMs(folk, 0) }))) startRun(folk.id, { wasFull });
+      if (townQty > 0 && (wasFull || model.runDue({ townQty, remaining: model.remaining(c), madeMs: hiring.room.madeMs(folk), capMs: hiring.room.capMs(folk), nextMs: nextMs(folk, 0) }))) startRun(folk.id, { wasFull });
     }
   };
 
@@ -482,15 +497,18 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     if (c === undefined || state.runs[folkId] !== undefined) return;
     const skill = hiring.skillOf(folk);
     const working = skill !== undefined && hiring.delegated.has(skill);
+    // Its last inputs often go into the load's last action: it goes back to work once it has inputs again.
+    const wasDry = !working && hiring.room?.stoppedDry(folk) === true;
     // A Folk stopped full has lost its pick in some skills: what it last worked on is what it goes back to.
-    const pick = working ? resume.selectionOf(skill) : wasFull ? hiring.lastPick?.(skill) ?? null : null;
+    const pick = working ? resume.selectionOf(skill) : wasFull || wasDry ? hiring.lastPick?.(skill) ?? null : null;
     if (working) {
       picks.set(folkId, pick);
       hiring.forceStop(skill);
     }
     // The pick goes into the save as ids too, so the Folk starts on the same thing after a reload.
     // A Local Folk knows the way: half the time.
-    state.runs[folkId] = { ticks: model.runTicksFor(folk.townsfolk === true), commissionId: c.id, restart: working || wasFull, pick: resume.toSaved(pick) };
+    // The skill too: its wage pays for the run, whatever the Folk is put on meanwhile.
+    state.runs[folkId] = { ticks: model.runTicksFor(folk.townsfolk === true), commissionId: c.id, restart: working || wasFull || wasDry, pick: resume.toSaved(pick), skillId: skill?.id ?? null };
     const carried = hiring.room?.townQty(folk, c.itemIds) ?? 0;
     notify('success', templateLangString('MOD_WF_COMM_RUN_START', { name: folk.name, figure: figureName(c.figure), qty: n(carried), item: itemOf(c.itemId)?.name ?? c.itemId }), portraitOf(c.figure));
     hiring.events.emit('commissionRun', { commission: c, folk, qty: carried, offline: !online() });
@@ -506,7 +524,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     if (skill === undefined || skill.isActive || hiring.delegated.has(skill) || !hiring.folkAvailable(folk)) return;
     if (hiring.workRefusal(folk, skill) !== '') return;
     try {
-      resume.startAgain(skill, pick ?? resume.selectionOf(skill));
+      hiring.startForFolk(skill, () => resume.startAgain(skill, pick ?? resume.selectionOf(skill)));
     } catch (err) {
       log('commission restart failed', err);
     }
@@ -531,11 +549,14 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     } else {
       hiring.room?.townHome(folk);
     }
-    if (skill !== undefined) hiring.payroll?.chargeTime?.(folk, skill, model.runTicksFor(folk.townsfolk === true) * TICK_INTERVAL);
+    // Taken off its skill during the run (You picked there), it walked all the same: paid by the skill it left from,
+    // for what it worked on there.
+    const paidFor = hiring.delegableSkills.find((s) => s.id === run.skillId) ?? skill;
+    const workedOn = picks.get(folkId) ?? resume.fromSaved(paidFor, run.pick, game);
+    if (paidFor !== undefined) hiring.payroll?.chargeTime?.(folk, paidFor, model.runTicksFor(folk.townsfolk === true) * TICK_INTERVAL, workedOn);
     if (run.restart) {
       // A Folk stopped full: its room has space again.
-      hiring.room?.roomMoved(folk);
-      restart(folk, run.pick);
+      if (hiring.room?.afterRun(folk) !== false) restart(folk, run.pick);
     }
     hiring.renderQueue.folks = true;
     markDirty();
@@ -598,9 +619,14 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
   const cardView = (folk) => {
     if (state === null || folk === undefined) return undefined;
     const c = model.commissionOf(state, folk.id);
+    const run = state.runs[folk.id];
+    // Recalled on its way: it still finishes the trip, and its card says for how long.
+    if (run !== undefined && run.commissionId !== c?.id) {
+      const from = commissionById(run.commissionId);
+      return { icon: from === undefined ? township()?.media : portraitOf(from.figure), text: templateLangString('MOD_WF_COMM_FOLK_RECALLED', { name: folk.name, time: time.shortTime(run.ticks * TICK_INTERVAL) }), warn: true, tip: [] };
+    }
     if (c === undefined) return undefined;
     const figure = figureName(c.figure);
-    const run = state.runs[folk.id];
     if (run !== undefined) {
       return { icon: portraitOf(c.figure), text: templateLangString('MOD_WF_COMM_CARD_RUN', { figure, time: time.shortTime(run.ticks * TICK_INTERVAL) }), warn: false, tip: [askText(c)] };
     }
@@ -615,7 +641,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
       icon: portraitOf(c.figure),
       text: templateLangString('MOD_WF_COMM_CARD', { figure, done: n(Math.min(c.qty, c.delivered + (hiring.room?.townQty(folk, c.itemIds) ?? 0) + aboardFor(c))), qty: n(c.qty), item: itemOf(c.itemId)?.name ?? c.itemId }),
       sub: makes === false ? templateLangString('MOD_WF_COMM_CARD_WRONG', { skill: hiring.skillName(c.skillId), item: itemOf(c.itemId)?.name ?? c.itemId })
-        : `${way} · ${when}`,
+        : `${way}${getLangString('MOD_WF_DOT_SEP')}${when}`,
       warn: makes === false || left <= 0,
       tip: [templateLangString('MOD_WF_COMM_ASK', { qty: full(c.qty), item: itemOf(c.itemId)?.name ?? c.itemId }), templateLangString('MOD_WF_COMM_CARD_TIP', { figure })],
     };
@@ -855,7 +881,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
       const tip = short ? roomTip : exactResource(shown.resources);
       // The reason in the line itself, not only its colour and tooltip (the UI review, 7 Dec 2026).
       const room = !short ? '' : free > 0 ? templateLangString('MOD_WF_COMM_STORAGE_ROOM', { free: n(free) }) : getLangString('MOD_WF_COMM_STORAGE_FULL');
-      rewardRow(list, resource?.media, room === '' ? resourceText(c.resourceId, shown.resources) : `${resourceText(c.resourceId, shown.resources)} · ${room}`, tip, short ? 'text-warning' : '');
+      rewardRow(list, resource?.media, room === '' ? resourceText(c.resourceId, shown.resources) : `${resourceText(c.resourceId, shown.resources)}${getLangString('MOD_WF_DOT_SEP')}${room}`, tip, short ? 'text-warning' : '');
     } else {
       // What went in, and apart from it what a full storage turned away; no row at all when nothing was paid
       // (a withdrawn commission nothing came for), never a "0 Food" line.
@@ -881,22 +907,25 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
         // room, the whole sentence in the tooltip) and Recall at the right (the user, 4 Nov 2026).
         const run = state.runs[folk.id];
         const backIn = run === undefined ? '' : time.shortTime(run.ticks * TICK_INTERVAL);
+        const still = idle(folk);
         const text = run !== undefined
           ? templateLangString('MOD_WF_COMM_FOLK_RUN', { name: folk.name, time: backIn })
-          : templateLangString('MOD_WF_COMM_FOLK_ON', { name: folk.name });
+          : still ? templateLangString('MOD_WF_COMM_FOLK_IDLE', { name: folk.name, item: itemOf(c.itemId)?.name ?? c.itemId })
+            : templateLangString('MOD_WF_COMM_FOLK_ON', { name: folk.name });
         const row = el('div', 'd-flex align-items-center wf-comm-folk');
         const who = el('div', 'd-flex align-items-center wf-min0 flex-fill wf-comm-folk');
         const words = el('div', 'wf-min0 flex-fill');
         words.append(marquee('div', 'font-w600 wf-comm-folk-name', folk.name),
-          marquee('small', 'wf-subtle', run !== undefined
+          marquee('small', still ? 'text-warning' : 'wf-subtle', run !== undefined
             ? templateLangString('MOD_WF_COMM_FOLK_RUN_SHORT', { time: backIn })
-            : getLangString('MOD_WF_COMM_FOLK_ON_SHORT')));
+            : getLangString(still ? 'MOD_WF_COMM_FOLK_IDLE_SHORT' : 'MOD_WF_COMM_FOLK_ON_SHORT')));
         who.append(img(hiring.portraitOf(folk), 'wf-comm-icon'), words);
         tips?.set(who, text);
         const back = el('button', 'btn btn-sm btn-outline-info flex-shrink-0', getLangString('MOD_WF_COMM_RECALL'));
         back.type = 'button';
         back.addEventListener('click', () => recall(c));
-        tips?.set(back, getLangString('MOD_WF_COMM_RECALL_TIP'));
+        tips?.set(back, run === undefined ? getLangString('MOD_WF_COMM_RECALL_TIP')
+          : [getLangString('MOD_WF_COMM_RECALL_TIP'), templateLangString('MOD_WF_COMM_RECALL_RUN_TIP', { time: backIn })]);
         row.append(who, back);
         foot.append(row);
       } else {
@@ -911,6 +940,10 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
         tips?.set(no, templateLangString('MOD_WF_COMM_DECLINE_TIP', { points: standingText(model.declinePrice(state, c)) }));
         const pair = el('div', 'd-flex align-items-center wf-comm-pair');
         pair.append(no);
+        const walker = walkerOf(c);
+        if (walker !== undefined) {
+          foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_COMM_FOLK_RECALLED', { name: walker.name, time: time.shortTime(state.runs[walker.id].ticks * TICK_INTERVAL) })));
+        }
         if (holder === undefined) {
           foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_COMM_NO_FOLK', { skill: hiring.skillName(c.skillId) })));
         } else if (busy !== undefined) {
@@ -920,11 +953,14 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
           foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_ORDER_FOOT_STRIKE', { name: holder.name })));
         } else {
           // The button keeps its whole verb in every language; the Folk's name goes on the line above it and wraps.
-          foot.append(el('small', 'wf-subtle wf-comm-who', holder.name));
+          if (walker !== holder) foot.append(el('small', 'wf-subtle wf-comm-who', holder.name));
           const go = el('button', 'btn btn-sm btn-success flex-shrink-0 ml-auto', getLangString('MOD_WF_COMM_SEND'));
           go.type = 'button';
           go.addEventListener('click', () => send(c));
-          tips?.set(go, templateLangString('MOD_WF_COMM_SEND_TIP', { name: holder.name, figure: figureName(c.figure) }));
+          // Its own trip: a Folk of the town walks half as long, and one a courier serves makes none.
+          tips?.set(go, templateLangString(served(holder) ? 'MOD_WF_COMM_SEND_TIP_SERVED' : 'MOD_WF_COMM_SEND_TIP', {
+            name: holder.name, figure: figureName(c.figure), minutes: `${Math.round((model.runTicksFor(holder.townsfolk === true) * TICK_INTERVAL) / 60_000)}`,
+          }));
           pair.append(go);
         }
         foot.append(pair);
@@ -944,7 +980,12 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     lv: level(),
     tier: tier(),
     points: Math.floor(state?.standing.points ?? 0),
-    crew: hiring.crew.all.map((f) => [f.id, f.skillId, f.name]),
+    crew: hiring.crew.all.map((f) => [f.id, f.skillId, f.name, f.townsfolk === true]),
+    // Who works, and whom a courier serves: only for the Folks a card names.
+    at: state?.commissions.filter((c) => c.state === 'open').map((c) => {
+      const f = byId(c.folkId) ?? hiring.crew.bySkill(c.skillId);
+      return f === undefined ? null : [idle(f), served(f)];
+    }) ?? null,
     c: state?.commissions.map((c) => [c.id, c.story?.step ?? 0, c.delivered, c.state, c.late, c.folkId, Math.floor(model.deadlineLeft(c) / 72000),
       c.folkId === null ? 0 : (hiring.room?.townQty(byId(c.folkId), c.itemIds) ?? 0) + aboardFor(c)]) ?? null,
     runs: state === null ? null : Object.entries(state.runs).map(([id, r]) => [id, Math.floor(r.ticks / 1200)]),

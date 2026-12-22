@@ -39,6 +39,18 @@ export function removeStep(queue, index) {
   return list.filter((_, i) => i !== index).map((s) => ({ ...s }));
 }
 
+/**
+ * Where step `index` of a queue drawn as `shown` is in `queue` now: steps leave at the front while the Folk works, so
+ * the rest have moved up. -1 when it is gone, or the queue is another one by now.
+ */
+export function indexNow(queue, shown, index) {
+  const now = Array.isArray(queue) ? queue : [];
+  const gone = shown.length - now.length;
+  if (gone < 0 || index < gone || index >= shown.length) return -1;
+  const same = now.every((s, i) => s.recipeId === shown[i + gone].recipeId && s.count === shown[i + gone].count);
+  return same ? index - gone : -1;
+}
+
 /** The step a Folk works now, or undefined. */
 export const headOf = (queue) => (Array.isArray(queue) && queue.length > 0 ? queue[0] : undefined);
 
