@@ -217,9 +217,9 @@ Abyssal NPCs hit Folks at a tenth of their listed damage.
 
 ## Folk moments
 
-Now and then a Folk brings you a question with two answers, on its card in the amber row, with what each answer does
-under it: it wants an afternoon off, found better tools, quarrels with another Folk, wants to try another skill, asks
-for a bonus, feels poorly, or offers a double shift. There are a few days between moments across the whole crew, and
+Now and then a Folk brings you a question with two answers, on its card in the amber row; hover an answer (press and
+hold on touch) to see what it does. The Folk wants an afternoon off, found better tools, quarrels with another Folk,
+wants to try another skill, asks for a bonus, feels poorly, or offers a double shift. There are a few days between moments across the whole crew, and
 the **N asking** badge in the Overview's At work head takes you to them. A moment waits **48 hours** of game time;
 unanswered, it takes the cautious answer shown on the card (often a small grudge toward Resentful). Moments open and
 run out offline too: when you come back, after the game's Welcome Back, one popup lists what was answered for you
@@ -422,7 +422,8 @@ Work Order rewards +15%, Town Standing +15%, trait progress +20%. Each wing ends
 stops the whole crew until it is settled), **Abyssal crews** (Abyssal Realm Produce Rate +15,
 but their wages there ×1.5) or **Council of Elders** (each Elder's bonus ×1.5, but retiring
 needs 48 hours on the skill). **Re-plan** un-buys every node and gives the points back for
-500,000 Abyssal Pieces, and the price doubles each time. Backups carry the tree.
+500,000 Abyssal Pieces, and the price doubles each time. If that takes away a Shift Slot in use,
+one Folk stops working, and the popup names it first. Backups carry the tree.
 
 ## Work Orders
 
@@ -634,7 +635,8 @@ classes. Mods that only add items, modifiers or UI are unaffected.
 
 **Safety copies.** Worker Folks keeps a few automatic copies of its progress in this browser, outside the game's save, about
 every 10 minutes and when you leave the tab. If the game ever saves without the mod, the next load with the mod brings
-the highest copy back for the same character, saves and reloads. They stay on this device, so a backup code is still the
+the highest copy back for the same character, saves and reloads. If that fails twice (often the browser is out of storage
+space), a popup says so and gives you the copy as a backup code. The copies stay on this device, so a backup code is still the
 way to move or keep your progress for good.
 
 At the foot of the Hiring page, **Back up Worker Folks** makes a code to copy or download: your
