@@ -360,6 +360,9 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
         price.append(coin, text('span', `font-w600 ${canPay ? 'text-warning' : 'text-danger'}`, short(cost)));
         line.append(before, price, after);
         root.append(line);
+      } else if (s.traits.length > 0) {
+        // On a phone the level stands here once: in every button it left no room for the trait's name.
+        root.append(text('div', 'wf-trait-price wf-trait-opens wf-subtle', templateLangString('MOD_WF_FORGET_OPENS', { level: hiring.levels.lockText(hiring.levels.forgetLevel) })));
       }
       const local = hiring.commissions?.localView(folk) ?? null;
       if (local !== null) {
@@ -386,8 +389,8 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'btn btn-sm btn-outline-danger';
-        const label = getLangString('MOD_WF_BUTTON_FORGET');
-        button.textContent = forgetUnlocked() ? label : templateLangString('MOD_WF_NAME_PAREN', { name: label, detail: hiring.levels.lockText(hiring.levels.forgetLevel) });
+        button.append(text('span', '', getLangString('MOD_WF_BUTTON_FORGET')));
+        if (!forgetUnlocked()) button.append(text('span', 'wf-trait-lock', templateLangString('MOD_WF_NAME_PAREN', { name: '', detail: hiring.levels.lockText(hiring.levels.forgetLevel) })));
         button.disabled = !forgetUnlocked() || !canPay;
         button.onclick = () => confirmForget(folk, trait);
         r.append(img, body, button);
@@ -415,6 +418,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       // The rules as help bands (build .136; a 300-character paragraph before), one idea a band.
       const note = document.createElement('div');
       note.className = 'wf-trait-note wf-help-body text-left';
+      note.id = 'wf-trait-note';
       for (const part of ['LEARN', 'SLOTS', 'FORGET']) {
         const band = document.createElement('div');
         band.className = 'wf-band';
@@ -422,8 +426,26 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
         note.append(band);
       }
       root.append(note);
+      // A phone has no room for the rules under the traits: a "?" after the name opens them in place, above the traits
+      // (a popup would close this one). Wider screens show the rules and no "?" (the stylesheet).
+      const help = document.createElement('button');
+      help.type = 'button';
+      help.className = 'btn btn-sm wf-help wf-trait-help';
+      help.setAttribute('aria-label', getLangString('MOD_WF_HELP_LABEL_traits'));
+      help.setAttribute('aria-expanded', 'false');
+      help.setAttribute('aria-controls', note.id);
+      const mark = document.createElement('i');
+      mark.className = 'fa fa-question-circle';
+      mark.setAttribute('aria-hidden', 'true');
+      help.append(mark);
+      help.onclick = () => {
+        const shown = note.classList.toggle('wf-open');
+        help.setAttribute('aria-expanded', shown ? 'true' : 'false');
+        if (shown && root.parentElement !== null) root.parentElement.scrollTop = 0;
+      };
       SwalLocale.fire({
-        didRender: popupDidRender,
+        // Into the name's own span before the title is fitted, so the "?" never starts a line alone.
+        didRender: (popup) => { popup.querySelector('.wf-title-name')?.append(help); popupDidRender(popup); },
         title: templateLangString('MOD_WF_TRAITS_TITLE', { name: titleName(folk.name) }),
         html: root,
         imageUrl: hiring.portraitOf(folk),
@@ -432,7 +454,7 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
         imageAlt: folk.name,
         showConfirmButton: false,
         showCloseButton: true,
-        customClass: swalClass({ popup: 'wf-ui wf-tool wf-pic' }),
+        customClass: swalClass({ popup: 'wf-ui wf-tool wf-pic wf-traits-popup' }),
       });
     },
     nameOf,

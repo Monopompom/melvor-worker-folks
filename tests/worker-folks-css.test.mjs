@@ -35,3 +35,21 @@ test('no plain rule further down undoes a property a container or media query se
   });
   assert.deepEqual(undone, []);
 });
+
+// Gear, Traits and Queue on a phone (build .417): no picture, and in Traits the rules stand behind a "?". The "?" and
+// the hidden rules must never meet in one layout without the other: a wide screen would lose the rules or show both.
+test('the Traits rules are behind the "?" on a phone and always shown on a wider screen', () => {
+  const PHONE = '@media (max-width: 575.98px), (max-height: 519.98px)';
+  const WIDE = '@media (min-width: 576px) and (min-height: 520px)';
+  const of = (selector) => rules(css).filter((r) => r.selector === selector && r.props.has('display')).map((r) => r.at.join(' '));
+  assert.deepEqual(of('.wf-trait-help'), [WIDE]);
+  assert.deepEqual(of('.wf-trait-note'), [PHONE]);
+  assert.deepEqual(of('.wf-trait-note.wf-open'), [PHONE]);
+  assert.deepEqual(of('.wf-ui.wf-tool.wf-pic > .swal2-image'), [PHONE]);
+});
+
+test('the level a locked Forget opens at is said once: over the traits on a narrow screen, in the button on a wider one', () => {
+  const of = (selector) => rules(css).filter((r) => r.selector === selector && r.props.has('display')).map((r) => r.at.join(' '));
+  assert.deepEqual(of('.wf-trait-opens'), ['@media (min-width: 576px)']);
+  assert.deepEqual(of('.wf-trait-lock'), ['@media (max-width: 575.98px)']);
+});

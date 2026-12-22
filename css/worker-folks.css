@@ -107,6 +107,9 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-ui .swal2-validation-message::before { display: none; }
 /* Tool windows with a ✕ (Worker, Gear): the title keeps clear of it on both sides, so it stays centred (scan B-05). */
 .wf-ui.wf-tool .swal2-title { padding-left: 3rem; padding-right: 3rem; }
+/* On a phone, upright or sideways, Gear, Traits and Queue drop the picture: the title names the Folk, and the room goes
+   to the window's own content. The library sets the picture's display inline. */
+@media (max-width: 575.98px), (max-height: 519.98px) { .wf-ui.wf-tool.wf-pic > .swal2-image { display: none !important; } }
 /* A long popup title wraps onto balanced lines, never cut (build .109); skill-names.mjs ties where it may break. */
 .wf-ui .swal2-title { text-wrap: balance; }
 /* 1rem inputs: iOS Safari zooms the page into a smaller one on focus. */
@@ -436,7 +439,34 @@ html.wf-popup-steady { scrollbar-gutter: stable; }
 .wf-trait-price { text-align: center; text-wrap: balance; }
 .wf-trait-note { border-top: 1px solid var(--wf-line); padding-top: 8px; margin-top: 8px; }
 .wf-trait-note .wf-band { padding: 12px; }
-@media (max-width: 480px) { .wf-trait-row { grid-template-columns: 40px minmax(0, 1fr); } .wf-trait-row .btn { grid-column: 1 / -1; } }
+/* On a phone the rules wait behind the "?" beside the title, and open above the traits; wider screens always show them. */
+@media (min-width: 576px) and (min-height: 520px) { .wf-trait-help { display: none; } }
+@media (max-width: 575.98px), (max-height: 519.98px) {
+  .wf-trait-note { display: none; }
+  .wf-trait-note.wf-open { display: block; order: -1; border-top: 0; padding-top: 0; margin-top: 0; }
+}
+/* On a narrow one: icon, name and Forget on the top line, a thin line, then the effect and how long it lasts over the
+   row's full width (the user, 22 Dec 2026). The name asks for its longest word only, so a long name wraps beside the
+   button, and a word too long for that sends the button to the next line, never breaks. A locked Forget names its level
+   once, over the traits; wider screens name it in the button. */
+@media (min-width: 576px) { .wf-trait-opens { display: none; } }
+@media (max-width: 575.98px) {
+  /* Narrower sides than the library's: at 360px "Landwirtschaft-Spezialist" needs them to stand beside its button. */
+  .wf-traits-popup .swal2-html-container { margin-left: 12px; margin-right: 12px; }
+  .wf-trait-lock { display: none; }
+  .wf-traits { gap: 10px; }
+  .wf-trait-row:not(.wf-trait-empty):not(.wf-trait-locked) { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 10px; }
+  .wf-trait-row > .wf-trait-icon { flex: none; width: 32px; height: 32px; }
+  .wf-trait-row > .wf-trait-body { display: contents; }
+  .wf-trait-row > .wf-trait-body > * { order: 3; flex: 0 0 100%; text-wrap: pretty; }
+  .wf-trait-row > .wf-trait-body > * + small + small { margin-top: 4px; }
+  .wf-trait-row > .wf-trait-body > :first-child { order: 0; flex: 1 1 auto; width: min-content; }
+  /* A Specialist's skill: its icon is in the effect right under, and in the name it pushed the button off the line. */
+  .wf-trait-row > .wf-trait-body > :first-child .wf-skill-name { white-space: normal; }
+  .wf-trait-row > .wf-trait-body > :first-child .wf-skill-name-icon { display: none; }
+  .wf-trait-row > .btn { order: 1; margin-left: auto; padding-left: .5rem; padding-right: .5rem; }
+  .wf-trait-row:not(.wf-trait-empty):not(.wf-trait-locked)::after { content: ''; order: 2; flex: 0 0 100%; height: 1px; margin: 10px 0; background: var(--wf-line-soft); }
+}
 .wf-effect { min-width: 0; }
 .wf-worker-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 /* Worn gear on a Worker popup tile (build .54): 20px icons; amber ring when a charge item ran out. */
