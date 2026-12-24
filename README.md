@@ -38,7 +38,8 @@ while you fight, raid or train something else.
 5. **Shift Slots** limit how many Folks work at the same time. Buy more in the Shop; your
    highest Licence caps them (Trainee 2 · Apprentice 4 · Journeyman 7 · Master 10 · Foreman
    unlimited).
-6. Folks work **offline** like your own action. The offline summary lists what each Folk did.
+6. Folks work **offline** like your own action. The game's Welcome Back gets one line for the crew and one for what
+   needs you; press the arrow for what each Folk did, orders and commissions.
 
 ## Tiers
 
@@ -215,6 +216,7 @@ fills it to its amount, then takes the next. The order of the list is the priori
 - With everything in stock the Folk waits, with no wage, no XP and its Shift Slot free, or goes on with its last item:
   your pick. It also waits when what it needs is missing, says for what, and starts again by itself.
 - Your bank links the lists: a miner keeps ore, a smith keeps bars from it, a fletcher keeps arrows from those.
+- The item list has a search field and folds away.
 - A recipe queue or a Township commission goes first. Picking another recipe yourself pauses the list, **Stop** stops
   the Folk, and a new skill clears the list. Crew plans keep the lists. It all runs offline too.
 
@@ -468,7 +470,7 @@ one Folk stops working, and the popup names it first. Backups carry the tree.
 ## Work Orders
 
 From Hiring 8 the Hiring page has a **Work Orders** board: orders for items your Folks make.
-Only what a Folk's work puts in your bank counts, from the moment the order appears; what you
+Only what a Folk's work puts in your bank counts, perfect dishes too, from the moment the order appears; what you
 make yourself doesn't, and selling or using the items later changes nothing. An order asks for
 about 2 (Small), 6 (Medium), 16 (Large) or, from Hiring 114, 24 (Guild) hours of work on a recipe you have unlocked, picked
 from the newest recipes of the skills a Folk can work, Abyssal Realm ones included (by your
@@ -686,7 +688,7 @@ way to move or keep your progress for good.
 
 At the foot of the Hiring page, **Back up Worker Folks** makes a code to copy or download: your
 Hiring level, XP, mastery and relics, every Folk with its gear, room, place, wages, job and supply
-line, the tent depots, the Payroll Reserve, Work Orders, Township Commissions, Worker Folks' items in your bank and worn, its shop
+line, its keep-in-stock list, the workshops, the tent depots, the Payroll Reserve, Work Orders, Township Commissions, Worker Folks' items in your bank and worn, its shop
 purchases, its Township buildings, its pet and your settings. Keep it somewhere safe: the game
 drops all of that the first time it saves while the mod is off.
 
