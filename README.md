@@ -187,17 +187,57 @@ skill), so its Shift Slot goes to the plan's workers. Folks not in the plan are 
 ## Supply lines
 
 From Hiring 60, **Supplies** on a Folk's card sends what it makes straight to another Folk whose
-current recipe uses it: a fisher feeding a cook, an Iron miner and a Coal miner feeding a smith on
-Steel Bars. Each Folk supplies one other, and a receiver takes each input from one supplier.
+current recipe uses it: a fisher feeding a cook, a miner feeding a smith, a woodcutter and a smith
+feeding a fletcher. Each Folk supplies one other, and a receiver takes each input from one supplier.
 
 - What a supplier sends goes into the receiver's room as far as it holds; the rest goes to your
   bank, as do the supplier's other finds (gems and the like).
 - The receiver takes its inputs from what it was sent first, then from your bank (with Own stock
   on, never from the bank). A receiver that ran dry starts again once a delivery covers an action.
-- While at least one of its suppliers works, the receiver gets **+20 Produce Rate**; its card
-  shows who supplies it.
+- The receiver gets up to **+20 Produce Rate**, by the share of its inputs that really came from its
+  suppliers over its last 10 minutes of work: all of them +20, half of them +10. Its card shows who
+  supplies it and the bonus now.
+- A crew plan saves who supplies whom and sets it up again.
 - With Voyage, a line needs you by the supplier and the two Folks within a hex of each other (or
   by one tent); a move that breaks that ends the line.
+
+## Keep in stock
+
+From Hiring 18, **Keep in stock** on a Folk's card (or in the Worker box) gives it a list: an item and the amount you
+want in your bank, for the skills that make one known item (Mining, Woodcutting, Fishing, Firemaking, Cooking,
+Smithing, Fletching, Crafting, Runecrafting, Herblore and Summoning). The Folk works the first item that is short,
+fills it to its amount, then takes the next. The order of the list is the priority.
+
+- An item is short once it falls under a mark you pick: a quarter, half or three quarters of its amount.
+- Changing to another item takes the Folk time in which it makes nothing, learns nothing and still earns its wage: 10 minutes for a
+  Trainee, 8, 6, 4 and 3 for a Foreman. Small amounts change over often, big ones tie up goods.
+- A list holds 2 items for a Trainee or Apprentice, 3, 4 and 5 for a Foreman; a workshop adds up to 2.
+- With everything in stock the Folk waits, with no wage, no XP and its Shift Slot free, or goes on with its last item:
+  your pick. It also waits when what it needs is missing, says for what, and starts again by itself.
+- Your bank links the lists: a miner keeps ore, a smith keeps bars from it, a fletcher keeps arrows from those.
+- A recipe queue or a Township commission goes first. Picking another recipe yourself pauses the list, **Stop** stops
+  the Folk, and a new skill clears the list. Crew plans keep the lists. It all runs offline too.
+
+## Production
+
+From Hiring 12 the **Production** block on the Hiring page counts the last hour of game time: what your Folks made and
+used, what your bank holds and how long it lasts, and how much of its time each Folk worked, changed over or waited.
+Its head names what is short, or what runs out first.
+
+**Workshops.** From Hiring 22 every skill with a keep-in-stock list can get a workshop, in four levels (Hiring 22, 42,
+62 and 82). A level asks for goods and GP. Only what your Folks make after you open the site counts, one site is open
+at a time, and Build takes the goods from your bank.
+
+| Level | GP | Changeover | Items on the list | Room of the Folk working there |
+| --- | --- | --- | --- | --- |
+| I | 2,500,000 | −15% | — | +0.5 h |
+| II | 10,000,000 | −30% | +1 | +1 h |
+| III | 40,000,000 | −45% | +1 | +1.5 h |
+| IV | 150,000,000 | −60% | +2 | +2 h |
+
+**Planner.** From Hiring 48, pick an item and how many you want an hour. The planner lists every step down to raw
+goods, the Folk who holds each skill and the share of its time it takes, and says when it is more than one Folk can
+do. **Write the lists** fills in the keep-in-stock lists for it, after showing you what it will write.
 
 ## Folk health
 

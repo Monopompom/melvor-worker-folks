@@ -333,6 +333,8 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
     // popup opening on whatever page is shown (together-check, 16 Oct 2026).
     const why = hiring.workRefusal(folk, skill);
     if (why !== '') {
+      // Refused what the page shows; its stock list may hold something else.
+      if (hiring.keep?.waits(folk, 'refused') === true) return true;
       game.notifications.createInfoNotification('worker_folks:restart', templateLangString('MOD_WF_AUTO_RESTART_REFUSED', { name: folk.name, skill: hiring.skillName(skill), reason: why }), hiring.portraitOf(folk));
       log(`${folk.name} not restarted on ${skill.id}: ${why}`);
       return false;
@@ -348,6 +350,8 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
       if (skill.isActive && game.activeAction !== skill) {
         try { skill.stop(); } catch { skill.isActive = false; }
       }
+      // Its inputs ran out meanwhile: with goods to keep in stock it waits for them and starts by itself.
+      if (hiring.keep?.waits(folk, 'notStarted') === true) return true;
       log(`${folk.name} could not restart ${skill.id}: nothing picked to work on`);
       return false;
     }

@@ -7,6 +7,9 @@
 export const PLANS_MAX = 5;
 /** The most steps in a Folk's recipe queue. */
 export const QUEUE_MAX = 3;
+/** The most goods a Folk keeps in stock, and the restart mark a list starts with. */
+export const KEEP_LINES_MAX = 7;
+export const KEEP_MARK = 50;
 /** A namespaced id ("voyage:Courier"). */
 export const NS_ID = /^[A-Za-z0-9_]+:[A-Za-z0-9_]+$/;
 /** The longest plan name, in characters. */
@@ -35,10 +38,23 @@ function normalizeStep(raw) {
   return count === undefined ? null : { recipeId: raw.recipeId, count, made: 0 };
 }
 
+/** What a Folk keeps in stock, as a plan holds it: its goods and amounts and the list's two choices; null = none. */
+export function planKeep(raw) {
+  if (!plainObject(raw) || !Array.isArray(raw.lines)) return null;
+  const lines = [];
+  for (const l of raw.lines) {
+    if (!plainObject(l) || str(l.id) === null || !(Number.isInteger(l.qty) && l.qty > 0) || lines.some((x) => x.id === l.id)) continue;
+    lines.push({ id: l.id, qty: l.qty });
+    if (lines.length === KEEP_LINES_MAX) break;
+  }
+  return lines.length === 0 ? null : { lines, mark: Number.isInteger(raw.mark) ? raw.mark : KEEP_MARK, last: raw.last === true, on: raw.on !== false };
+}
+
 /**
  * One Folk's line of a plan, or null: a skill (with its recipe, its saved pick, its queue and whether it was at work)
  * or a job, never both. A queue's steps start again from nothing made when the plan is applied. A line saved before
- * plans kept `working` counts as at work.
+ * plans kept `working` counts as at work. `keep` (the goods it keeps in stock, null none) and `supplies` (the Folk it
+ * supplies, null none) are left out of a line saved before plans kept them: applying it leaves both as they are.
  */
 export function normalizeEntry(raw) {
   if (!plainObject(raw) || str(raw.folkId) === null) return null;
@@ -47,7 +63,10 @@ export function normalizeEntry(raw) {
   if ((skillId === null) === (jobId === null)) return null;
   if (jobId !== null) return NS_ID.test(jobId) ? { folkId: raw.folkId, skillId: null, jobId, recipeId: null, pick: null, queue: [], working: true } : null;
   const queue = (Array.isArray(raw.queue) ? raw.queue : []).map(normalizeStep).filter((s) => s !== null).slice(0, QUEUE_MAX);
-  return { folkId: raw.folkId, skillId, jobId: null, recipeId: str(raw.recipeId), pick: plainObject(raw.pick) ? raw.pick : null, queue, working: raw.working !== false };
+  const entry = { folkId: raw.folkId, skillId, jobId: null, recipeId: str(raw.recipeId), pick: plainObject(raw.pick) ? raw.pick : null, queue, working: raw.working !== false };
+  if (raw.keep !== undefined) entry.keep = planKeep(raw.keep);
+  if (raw.supplies !== undefined) entry.supplies = str(raw.supplies);
+  return entry;
 }
 
 /** A plan as saved, or null: an id, a fine name, and its entries (one per Folk, one Folk per skill). */
@@ -99,15 +118,23 @@ export function savePlan(plans, name, entries, id) {
 
 export const deletePlan = (plans, id) => plans.filter((p) => p.id !== id);
 
+const sameKeep = (a, b) => JSON.stringify(planKeep(a ?? null)) === JSON.stringify(planKeep(b ?? null));
+/** What of a line's set-up differs from the Folk's now: { keep, supply }. A Folk no longer in the crew is no receiver. */
+const setupChange = (e, f, known) => ({
+  keep: e.keep !== undefined && !sameKeep(e.keep, f.keep),
+  supply: e.supplies !== undefined && e.supplies !== (f.supplies ?? null) && (e.supplies === null || known(e.supplies)),
+});
+
 const sameQueue = (a, b) => a.length === b.length && a.every((s, i) => s.recipeId === b[i].recipeId && s.count === b[i].count);
 
 /**
  * What applying `plan` would do, Folk by Folk, in the plan's order. `crew` is the crew now:
- * [{ id, name, skillId, jobId, recipeId, queue, working, walking, available }] (`recipeId` the recipe its skill has
- * selected, `queue` its steps). Options: `refusal(folk, entry)` → '' or why another rule refuses it (qualification, the
+ * [{ id, name, skillId, jobId, recipeId, queue, keep, supplies, working, walking, available }] (`recipeId` the recipe
+ * its skill has selected, `queue` its steps). Options: `refusal(folk, entry)` → '' or why another rule refuses it (qualification, the
  * Folk's hex, a job's own rule); `sharedJob(jobId)` → true when several Folks may hold that job.
  * Each row: { folkId, name, kind, why?, holder?, holderInPlan?, idle?, queueOnly? } with kind
  *   'same'   already so and working (or, for a Folk saved idle, idle on that skill): left alone
+ *   'setup'  its work is as saved, but not the goods it keeps in stock (`keep` true) or whom it supplies (`supply`)
  *   'start'  already so, idle: started
  *   'stop'   saved idle, now at work on that skill: stopped, so its Shift Slot is free for the plan's workers
  *   'recipe' its skill kept, another recipe or queue (`queueOnly` true: the same recipe, only the queue differs; with
@@ -117,26 +144,39 @@ const sameQueue = (a, b) => a.length === b.length && a.every((s, i) => s.recipeI
  *   'skip'   it can't: why 'gone' (no longer in the crew) | 'walking' | 'unavailable' (strike, cooldown) | 'held'
  *            (`holder` keeps the skill or job: a Folk the plan leaves alone, or with `holderInPlan` one of the plan
  *            that can't move itself) | 'refused' (`reason` the rule's text)
+ * 'start', 'recipe' and 'move' carry `keep` and `supply` too when the plan changes those as well.
  */
 export function planChanges(plan, crew, { refusal = () => '', sharedJob = () => false } = {}) {
   const byId = new Map(crew.map((f) => [f.id, f]));
   const inPlan = new Set(plan.entries.map((e) => e.folkId));
   const holderOf = (pred) => crew.find((f) => pred(f) && !inPlan.has(f.id));
+  // A Folk that keeps goods in stock picks its recipe itself: the one it was on when saved says nothing.
+  const onRecipe = (e, f) => e.recipeId === null || f.recipeId === e.recipeId || (e.keep?.on === true && e.queue.length === 0);
   const rows = plan.entries.map((e) => {
     const f = byId.get(e.folkId);
     if (f === undefined) return { folkId: e.folkId, name: null, kind: 'skip', why: 'gone' };
     const row = (kind, more = {}) => ({ folkId: f.id, name: f.name, kind, ...more });
+    /** A row that starts or moves the Folk, with what of its set-up the plan changes too (a new skill drops its goods). */
+    const moves = (kind, more = {}) => {
+      const { keep, supply } = setupChange(e, f, (id) => byId.has(id));
+      const list = keep && (f.skillId === e.skillId || e.keep !== null);
+      return row(kind, { ...more, ...(list ? { keep: true } : {}), ...(supply ? { supply: true } : {}) });
+    };
+    const same = () => {
+      const { keep, supply } = setupChange(e, f, (id) => byId.has(id));
+      return keep || supply ? row('setup', { keep, supply }) : row('same');
+    };
     if (e.jobId !== null) {
       if (f.jobId === e.jobId) return row(f.available ? 'same' : 'skip', f.available ? {} : { why: 'unavailable' });
     } else if (!e.working && f.skillId === e.skillId && f.jobId === null) {
       // Saved idle, and it already has that skill: a plan starts only the Folks that were at work, and stops one that
       // works now, so the Shift Slots go to the plan's workers.
       if (f.working) return row('stop');
-      return sameQueue(f.queue ?? [], e.queue) ? row('same') : row('recipe', { queueOnly: true, idle: true });
-    } else if (f.skillId === e.skillId && f.jobId === null && (e.recipeId === null || f.recipeId === e.recipeId) && sameQueue(f.queue ?? [], e.queue)) {
-      if (f.working) return row('same');
+      return sameQueue(f.queue ?? [], e.queue) ? same() : moves('recipe', { queueOnly: true, idle: true });
+    } else if (f.skillId === e.skillId && f.jobId === null && onRecipe(e, f) && sameQueue(f.queue ?? [], e.queue)) {
+      if (f.working) return same();
       if (!f.available) return row('skip', { why: 'unavailable' });
-      return row('start');
+      return moves('start');
     }
     if (f.walking) return row('skip', { why: 'walking' });
     if (!f.available) return row('skip', { why: 'unavailable' });
@@ -147,14 +187,14 @@ export function planChanges(plan, crew, { refusal = () => '', sharedJob = () => 
     const reason = refusal(f, e);
     if (reason !== '') return row('skip', { why: 'refused', reason });
     if (e.jobId !== null) return row('job');
-    if (!e.working) return row('move', { idle: true });
-    if (f.skillId === e.skillId && f.jobId === null) return row('recipe', e.recipeId === null || f.recipeId === e.recipeId ? { queueOnly: true } : {});
-    return row('move');
+    if (!e.working) return moves('move', { idle: true });
+    if (f.skillId === e.skillId && f.jobId === null) return moves('recipe', onRecipe(e, f) ? { queueOnly: true } : {});
+    return moves('move');
   });
   // A Folk of the plan that can't move keeps what it holds, so a line that needs that skill or job can't move either,
   // and so on down the chain.
   const kept = new Map(rows.map((r) => [r.folkId, r]));
-  const stays = (id) => { const k = kept.get(id)?.kind; return k === undefined || k === 'skip' || k === 'same' || k === 'stop'; };
+  const stays = (id) => { const k = kept.get(id)?.kind; return k === undefined || k === 'skip' || k === 'same' || k === 'setup' || k === 'stop'; };
   for (let changed = true; changed;) {
     changed = false;
     for (const [i, r] of rows.entries()) {

@@ -1,13 +1,21 @@
 // Folk record model, validation and save-root migrations. Pure: no game globals.
 
 export const TIERS = ['Newbie', 'Junior', 'Middle', 'Senior', 'Expert'];
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 /** A Master's or Foreman's path (v12, round 6): the same list as src/paths-model.mjs PATH_IDS. */
 export const PATH_IDS = ['Hustler', 'Steady', 'Scholar'];
 /** The most steps a Folk's recipe queue holds (v11, round 5). */
 export const QUEUE_MAX = 3;
 /** The most saved crew plans (v11, round 5). */
 export const PLANS_MAX = 5;
+/** A keep list (v15): the most lines a save may bring in, the biggest amount, the restart marks and why a Folk waits. */
+export const KEEP_LINES_MAX = 7;
+export const KEEP_QTY_MAX = 1e9;
+export const KEEP_MARKS = Object.freeze([25, 50, 75]);
+export const KEEP_MARK = 50;
+export const KEEP_WAITS = Object.freeze(['full', 'inputs']);
+/** The levels a workshop has (v15). */
+export const WORKSHOP_LEVELS = 4;
 /** A moment's or job's id: the registering mod's namespace, a colon, a name ('worker_folks:DayOff', 'voyage:Ford'). */
 export const NS_ID = /^[A-Za-z0-9_]+:[A-Za-z0-9_]+$/;
 /**
@@ -158,6 +166,8 @@ export function createFolk({ id, slot, tier, name, hiredAt = 0, paid = null }) {
     moment: null,
     /** Its recipe queue (v11): up to QUEUE_MAX steps in its skill, [{ recipeId, count (null: until inputs run out), made }]. */
     queue: [],
+    /** Its keep lines (v15, normalizeKeep): the goods of its skill it keeps in stock; null = none. */
+    keep: null,
     /** What it last started, as plain ids (src/resume.mjs toSaved), for Restart all and crew plans (v11); null = none. */
     pick: null,
     /** Its path (v12): one of PATH_IDS at Master or Foreman, null below Master or while a Master has not picked one. */
@@ -191,6 +201,37 @@ export function normalizeQueue(raw) {
       count: Number.isInteger(s.count) && s.count > 0 ? s.count : null,
       made: Number.isInteger(s.made) && s.made > 0 ? s.made : 0,
     }));
+}
+
+const plainObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+
+/** A Folk's keep lines from the save, or null: clean lines, each action once, and what the Folk was doing with them. */
+export function normalizeKeep(raw) {
+  if (!plainObject(raw) || !Array.isArray(raw.lines)) return null;
+  const seen = new Set();
+  const lines = [];
+  for (const l of raw.lines) {
+    if (!plainObject(l) || typeof l.id !== 'string' || l.id === '' || seen.has(l.id)) continue;
+    if (!(Number.isInteger(l.qty) && l.qty > 0)) continue;
+    seen.add(l.id);
+    lines.push({ id: l.id, qty: Math.min(KEEP_QTY_MAX, l.qty) });
+    if (lines.length === KEEP_LINES_MAX) break;
+  }
+  if (lines.length === 0) return null;
+  const at = (Array.isArray(raw.at) ? raw.at : []).filter((id) => typeof id === 'string' && id !== '').slice(0, KEEP_LINES_MAX);
+  return {
+    on: raw.on !== false,
+    mark: KEEP_MARKS.includes(raw.mark) ? raw.mark : KEEP_MARK,
+    last: raw.last === true,
+    lines,
+    // The lines the Folk is set up for (its last work), whether it works them now, and a changeover under way.
+    at,
+    busy: raw.busy === true,
+    changing: raw.changing === true,
+    // The lines not filled yet since they were added or changed: each goes up to its amount once.
+    todo: lines.map((l) => l.id).filter((id) => Array.isArray(raw.todo) && raw.todo.includes(id)),
+    wait: KEEP_WAITS.includes(raw.wait) ? raw.wait : null,
+  };
 }
 
 /** { slotId: { id, qty } } with whole positive quantities; anything else is dropped. */
@@ -285,6 +326,7 @@ export function normalizeFolk(raw) {
   folk.moment = normalizeMoment(raw.moment);
   // A queue belongs to a skill: a Folk on none keeps none.
   folk.queue = folk.skillId === null ? [] : normalizeQueue(raw.queue);
+  folk.keep = folk.skillId === null ? null : normalizeKeep(raw.keep);
   folk.pick = savedPick(raw.pick);
   // Only a Master or Foreman holds a path; an unknown id is dropped, so the Folk picks again for free.
   folk.path = (folk.tier === 'Senior' || folk.tier === 'Expert') && PATH_IDS.includes(raw.path) ? raw.path : null;
@@ -416,8 +458,26 @@ export function normalizePlans(raw) {
 export function createEmptyRoot() {
   return {
     v: SAVE_VERSION, folks: [], reserve: createEmptyReserve(), frozen: {}, board: null, lost: {}, commissions: null, depots: {},
-    moments: normalizeMomentClock(null), plans: [], cairns: {}, elders: [], elderSkills: {}, tree: normalizeTree(null),
+    moments: normalizeMomentClock(null), plans: [], cairns: {}, elders: [], elderSkills: {}, tree: normalizeTree(null), workshops: normalizeWorkshops(null),
   };
+}
+
+/**
+ * The workshops (v15): `levels` each skill's level (1-4), `site` the one being built ({ skillId, made: { itemId: qty made
+ * by Folks since it was opened } }) or null. Which skills can have one and what a level takes: src/workshops-model.mjs.
+ */
+export function normalizeWorkshops(raw) {
+  const levels = {};
+  if (plainObject(raw) && plainObject(raw.levels)) {
+    for (const [id, n] of Object.entries(raw.levels)) if (id !== '' && Number.isInteger(n) && n > 0) levels[id] = Math.min(WORKSHOP_LEVELS, n);
+  }
+  let site = null;
+  if (plainObject(raw) && plainObject(raw.site) && typeof raw.site.skillId === 'string' && raw.site.skillId !== '' && (levels[raw.site.skillId] ?? 0) < WORKSHOP_LEVELS) {
+    const made = {};
+    if (plainObject(raw.site.made)) for (const [id, n] of Object.entries(raw.site.made)) if (id !== '' && Number.isFinite(n) && n > 0) made[id] = Math.floor(n);
+    site = { skillId: raw.site.skillId, made };
+  }
+  return { site, levels };
 }
 
 /**
@@ -540,6 +600,13 @@ export const MIGRATIONS = {
     folks: (Array.isArray(root.folks) ? root.folks : []).map((f) => ({ ...f, unionHold: false })),
     tree: { replans: 0, nodes: [] },
   }),
+  // v15: production lines: no Folk keeps anything in stock yet, no workshop built.
+  14: (root) => ({
+    ...root,
+    v: 15,
+    folks: (Array.isArray(root.folks) ? root.folks : []).map((f) => ({ ...f, keep: null })),
+    workshops: { site: null, levels: {} },
+  }),
 };
 
 /**
@@ -619,9 +686,10 @@ export function parseRoot(input) {
   const seats = migrated.root.elderSkills;
   const elderSkills = seats !== null && typeof seats === 'object' && !Array.isArray(seats) ? seats : {};
   const tree = normalizeTree(migrated.root.tree);
-  return { root: { v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills, tree }, applied: migrated.applied, dropped, corrupt: false };
+  const workshops = normalizeWorkshops(migrated.root.workshops);
+  return { root: { v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills, tree, workshops }, applied: migrated.applied, dropped, corrupt: false };
 }
 
-export function serializeRoot(folks, reserve = {}, frozen = {}, board = null, lost = {}, commissions = null, depots = {}, moments = normalizeMomentClock(null), plans = [], cairns = {}, elders = [], elderSkills = {}, tree = normalizeTree(null)) {
-  return JSON.stringify({ v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills, tree });
+export function serializeRoot(folks, reserve = {}, frozen = {}, board = null, lost = {}, commissions = null, depots = {}, moments = normalizeMomentClock(null), plans = [], cairns = {}, elders = [], elderSkills = {}, tree = normalizeTree(null), workshops = normalizeWorkshops(null)) {
+  return JSON.stringify({ v: SAVE_VERSION, folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills, tree, workshops });
 }

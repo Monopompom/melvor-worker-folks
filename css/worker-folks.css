@@ -116,6 +116,8 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-ui input.form-control { font-size: 1rem; }
 /* Only disabled buttons are grey. */
 .wf-ui .btn:disabled, .wf-ui .btn.disabled { color: var(--wf-dis-text); border-color: var(--wf-dis-line); background-color: transparent; opacity: 1; }
+/* A field that can't be used yet too: the game paints it a bright grey, on black as well. */
+.wf-ui .form-control:disabled { color: var(--wf-dis-text); border-color: var(--wf-dis-line); background-color: transparent; opacity: 1; }
 .wf-line-icon { width: 18px; height: 18px; object-fit: contain; vertical-align: -4px; margin-right: 5px; }
 .bg-worker-folks { background-color: #7e2828 !important; }
 .border-worker-folks { border-color: #329389 !important; }
@@ -1197,3 +1199,82 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
   scrollbar-width: thin;
   scrollbar-color: var(--wf-thumb) transparent;
 }
+/* Production lines (24 Dec 2026). Keep in stock: the card's strip of goods, each with a bar under its count, and the
+   window's rows (the queue's row with a bar and two lines of text; the text is the button that changes the amount). */
+.wf-keep-tile .wf-room-bar { width: 100%; height: 4px; margin-top: 2px; }
+.wf-keep-tile.wf-keep-now { box-shadow: inset 0 0 0 1px var(--wf-working); }
+.wf-keep-tile.wf-keep-off .wf-item-tile-icon { opacity: var(--wf-dim); filter: grayscale(0.8); }
+.wf-keep-open { width: 100%; display: inline-flex; align-items: center; justify-content: center; white-space: normal; }
+.wf-keep-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.wf-keep-state .btn { min-height: 40px; min-width: 5.5rem; }
+.wf-keep-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--wf-line-soft); }
+.wf-keep-list .wf-room-bar { display: flex; width: 100%; margin: 4px 0; }
+.wf-keep-pick { min-width: 0; padding: 4px 6px; color: inherit; text-align: left; white-space: normal; line-height: 1.3; }
+.wf-ui .wf-keep-pick:focus-visible { box-shadow: 0 0 0 2px var(--wf-cooldown); }
+@media (hover: hover) { .wf-ui .wf-keep-pick:hover { background: var(--wf-tile); color: inherit; } }
+/* A name and its figure: the figure stays at the right end of the first line in every row, a long name wraps by itself. */
+.wf-keep-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0 12px; min-width: 0; }
+.wf-keep-top > :first-child { min-width: 0; overflow-wrap: break-word; }
+.wf-keep-top > :last-child:not(:first-child) { flex: none; }
+/* On a phone the stock list's two buttons go under the text, and every amount under its name. */
+@media (max-width: 575.98px) {
+  .wf-keep-list .wf-keep-top { flex-direction: column; }
+  .wf-keep-row > :nth-child(2), .wf-keep-row > .wf-keep-acts { grid-column: 2 / -1; }
+  .wf-keep-row > .wf-keep-acts { padding: 0 6px; } /* in line with the text's own padding */
+  .wf-keep-row > .wf-keep-acts > .btn { flex: 1 1 0; }
+}
+.wf-keep-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wf-keep-acts { display: flex; gap: 6px; }
+.wf-keep-pop .wf-picker-grid { margin-top: 12px; min-height: 0; } /* one skill's goods, never filtered: no empty rows held */
+.wf-keep-rule { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 8px; }
+.wf-keep-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.wf-keep-choices .btn { min-height: 32px; min-width: 3.25rem; white-space: normal; }
+@media (pointer: coarse) { .wf-keep-choices .btn, .wf-keep-open { min-height: 40px; } }
+/* The Production block: goods in a table, each Folk's hour beside it. In a narrow block the two stack, and a good's
+   figures go under its name, each with its column's label. */
+#worker-folks-flow > .wf-dash-content { padding: 16px !important; container-type: inline-size; }
+.wf-flow-pill { white-space: normal; text-align: center; }
+.wf-flow-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+.wf-flow-grid > .wf-band > .wf-band-head { margin-bottom: 8px; }
+.wf-flow-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 3.6rem) 5rem; gap: 0 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--wf-row-line); }
+.wf-flow-row.wf-flow-top { border-top: 0; padding-top: 0; font-size: 0.9rem; }
+.wf-flow-row > span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.wf-flow-item { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: break-word; }
+.wf-flow-icon { width: 24px; height: 24px; flex: none; object-fit: contain; }
+.wf-flow-more { display: block; margin: 8px auto 0; }
+.wf-flow-folk { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--wf-row-line); }
+.wf-flow-folk .wf-room-bar { margin: 3px 0; }
+.wf-flow-foot { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 8px 12px; margin-top: 12px; }
+.wf-flow-foot .btn { min-width: 9.5rem; min-height: 40px; }
+.wf-flow-act { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 16rem; text-align: center; }
+@container (max-width: 860px) { .wf-flow-grid { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 520px) {
+  .wf-flow-row.wf-flow-top { display: none; }
+  .wf-flow-row { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, 1.1fr); gap: 4px 6px; align-items: start; padding: 8px 0; }
+  .wf-flow-row > .wf-flow-item { grid-column: 1 / -1; }
+  .wf-flow-row > span.wf-flow-cell:not(:first-child) { text-align: left; }
+  .wf-flow-cell::before { content: attr(data-label); display: block; color: var(--wf-subtle); font-weight: 400; font-size: 0.9rem; }
+}
+/* Workshops and the planner: the skills as tiles (icon, level), one band a fact, one line that says what stands in the way. */
+.wf-workshops-skills { display: grid; grid-template-columns: repeat(auto-fit, 56px); justify-content: center; gap: 6px; margin-bottom: 12px; }
+.wf-workshops-skill { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 56px; min-height: 56px; padding: 4px 2px; line-height: 1.1; }
+.wf-workshops-skill img { width: 32px; height: 32px; object-fit: contain; }
+.wf-ui .btn.wf-workshops-skill.wf-workshops-site { box-shadow: 0 0 0 2px var(--wf-alert); }
+.wf-workshops-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wf-workshops-head .badge { margin-left: auto; }
+.wf-workshops-gives { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+.wf-workshops-row { grid-template-columns: 32px minmax(0, 1fr); }
+.wf-workshops-row + .wf-workshops-row, .wf-planner-row + .wf-planner-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--wf-line-soft); }
+.wf-workshops-row .wf-room-bar { margin-top: 4px; }
+.wf-workshops-say { margin: 12px 0; text-align: center; text-wrap: pretty; }
+.wf-workshops-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.wf-workshops-foot .btn { min-width: 8rem; min-height: 40px; }
+.wf-planner-goal { display: grid; grid-template-columns: 32px minmax(0, auto) auto; justify-content: center; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.wf-planner-steps > .wf-band-head { margin-bottom: 8px; }
+.wf-planner-row > .wf-min0:last-child { grid-column: 2 / -1; }
+.wf-planner-row .btn, .wf-planner-goal .btn { min-height: 32px; }
+@media (pointer: coarse) { .wf-planner-row .btn, .wf-planner-goal .btn { min-height: 40px; } }
+@media (max-width: 575.98px) { .wf-planner-row > .wf-min0 { grid-column: 2 / -1; } .wf-planner-row > .btn { grid-column: 2 / -1; margin-top: 4px; } }
+.wf-planner-most { display: block; margin: 0 auto 12px; }
+.wf-planner-write { display: flex; flex-wrap: wrap; gap: 0 8px; margin-bottom: 6px; }
+.wf-planner-out > .wf-workshops-foot { margin-top: 12px; }

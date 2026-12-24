@@ -1,13 +1,15 @@
 // Supply lines (joint order round 3): a Folk sends what it makes straight to another Folk whose recipe uses it. The
 // link is set on the supplier's card; each supplier feeds one receiver, and a receiver has at most one supplier per
 // input item. The supplier's output goes into the receiver's room (its stock side), what doesn't fit to your bank; the
-// receiver takes its inputs from that stock first, then from your bank. While one of its suppliers works, the receiver
-// gets one tier's step of Produce Rate. Pure: no game globals.
+// receiver takes its inputs from that stock first, then from your bank. The receiver gets up to one tier's step of
+// Produce Rate: as much of it as the lines' share of the inputs it used lately. Pure: no game globals.
 
 /** Hiring level supply lines open at. */
 export const UNLOCK_LEVEL = 60;
-/** Produce Rate a receiver gains while at least one of its suppliers works (one tier's step). */
+/** Produce Rate a receiver gains when all it uses comes by its lines (one tier's step); half of it, half the step. */
 export const LINK_BONUS = 20;
+/** The work the share looks back over, in milliseconds: a change shows in minutes, not from one action to the next. */
+export const SHARE_MS = 600_000;
 
 /**
  * Who this supplier may feed now. `supplier`: { id, products: [itemIds] } (what its action makes). `folks`: every
@@ -71,11 +73,25 @@ export function covers(perAction, stockOf, bankOf) {
 }
 
 /**
- * The receiver's Produce Rate bonus: LINK_BONUS while at least one Folk supplying it works. `links`:
- * [{ supplierId, receiverId }], `working(id)` whether that supplier works now.
+ * The share of one action's inputs that came by a line, each input an even part of it, as Restock weighs them: `used`
+ * is [{ qty, line }] (what it took, and how much of that a line had brought). undefined when it took nothing.
  */
-export function bonus(receiverId, links, working) {
-  return links.some((l) => l.receiverId === receiverId && working(l.supplierId)) ? LINK_BONUS : 0;
+export function coverage(used) {
+  const parts = (used ?? []).filter(({ qty }) => qty > 0);
+  if (parts.length === 0) return undefined;
+  return parts.reduce((sum, { qty, line }) => sum + Math.min(1, Math.max(0, line) / qty), 0) / parts.length;
+}
+
+/** The running share after an action of `ms` whose own share was `part`; the first action sets it. */
+export function blend(share, part, ms) {
+  if (part === undefined) return share;
+  if (share === undefined) return part;
+  return share + (part - share) * (1 - Math.exp(-Math.max(0, ms) / SHARE_MS));
+}
+
+/** The receiver's Produce Rate bonus at that share. */
+export function bonus(share) {
+  return Math.round(LINK_BONUS * Math.min(1, Math.max(0, share ?? 0)));
 }
 
 /** How a line's goods reach the receiver: 'carried' by a courier, anything else 'direct'. */
@@ -84,8 +100,7 @@ export function normalizeReach(answer) {
 }
 
 /**
- * Whether the receiver's stock holds one action of every input this line brings: a carried line's bonus needs delivered
- * goods. `perAction`: [{ id, qty }], `linkedIds` what the supplier makes, `stockOf(id)` the count in stock.
+ * Whether the receiver's stock holds one action of every input this line brings: whether a carried line has arrived. `perAction`: [{ id, qty }], `linkedIds` what the supplier makes, `stockOf(id)` the count in stock.
  */
 export function holdsAction(perAction, linkedIds, stockOf) {
   const linked = new Set(linkedIds ?? []);

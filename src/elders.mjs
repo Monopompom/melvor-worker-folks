@@ -424,6 +424,13 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, traitMod
     markDirty();
   };
 
+  /** The block goes, to be built again in the game's new language (its titles and buttons are written once). */
+  const unwire = () => {
+    block?.remove();
+    block = null;
+    grid = null;
+  };
+
   const render = () => {
     if (block === null || !dirty) return;
     // At most once a second: offline catch-up and a busy crew send many changes.
@@ -516,6 +523,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, traitMod
     skillName,
     traitName,
     wire,
+    unwire,
     render,
   };
 

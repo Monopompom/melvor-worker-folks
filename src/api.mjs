@@ -683,7 +683,7 @@ export function createApi({ getHiring, model, pricing, rules, getBackup, version
     /**
      * How a supply line's goods travel (v12): fn(supplierView, receiverView) answers 'direct' (they reach the receiver
      * at once) or 'carried' (they wait in the supplier's room for a courier, up to its free room, the rest to your bank;
-     * the +20 Produce Rate holds only while the receiver's stock has an action of them). Anything else reads 'direct', as
+     * they count towards the receiver's Produce Rate step once they are delivered and used). Anything else reads 'direct', as
      * does no hook. One hook at a time. Kept per line and asked again on folkMoved, a load and refreshLinks(). Register
      * and settle it before offline progress. Returns the function that removes it.
      */

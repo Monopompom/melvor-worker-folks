@@ -196,6 +196,7 @@ export function install(ctx, { getHiring, model, roomModel, depotModel, log }) {
       roomModel.put(place.room, id, got.qty, part, 'stock');
       total.set(id, (total.get(id) ?? 0) + got.qty);
       ms += part;
+      if (place.folk !== undefined) hiring.supply?.carried?.(place.folk, id, got.qty);
     });
     if (place.folk !== undefined) {
       const { perAction, intervalMs } = hiring.room.inputsOf(place.folk);

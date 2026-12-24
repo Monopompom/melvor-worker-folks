@@ -43,6 +43,18 @@ export function folkYield(rate) {
   return { chance: Math.min(r, 100) / 100, batches: r > 100 ? r / 100 : 1 };
 }
 
+/**
+ * What one mining action takes with the rock's waits in it. A rock loses a hit point an action (`safeChance`: the
+ * percent it doesn't) and gains one every `regenMs`; at none left it is gone for `respawnMs`. A rock that mends as
+ * fast as it is hit never goes.
+ */
+export function rockMs({ intervalMs, hp, respawnMs, regenMs = 0, safeChance = 0 }) {
+  const ms = num(intervalMs);
+  const loss = 1 - pct(safeChance) - (regenMs > 0 ? ms / regenMs : 0);
+  if (!(loss > 0) || !(respawnMs > 0)) return ms;
+  return ms + respawnMs / Math.max(1, num(hp) / loss);
+}
+
 const sum = (list) => (Array.isArray(list) ? list : []).reduce((s, e) => s + Math.max(0, num(e?.qty)) * Math.max(0, num(e?.value)), 0);
 
 /**

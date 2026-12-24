@@ -223,6 +223,8 @@ export function install(ctx, { getHiring, rate, createTablePool, isDisabled = ()
   // 3. Timers started for a delegated skill use the Folk's interval.
   ctx.patch(GatheringSkill, 'startActionTimer').replace(function (original) {
     if (!isFolkRun(this)) return original();
+    // Keep lines: a changeover under way keeps its own timer (src/keep.mjs).
+    if (hiring.keep?.holdTimer(this) === true) return undefined;
     return runAsFolk(this, () => original());
   });
 
@@ -230,6 +232,11 @@ export function install(ctx, { getHiring, rate, createTablePool, isDisabled = ()
   const wrapAction = (Class, { rewardsInsideBody = false } = {}) => {
     ctx.patch(Class, 'action').replace(function (original) {
       if (hiring === undefined || !hiring.delegated.has(this)) return original();
+      // Keep lines: this timer was a changeover, so no action is done, only the time is worked.
+      if (hiring.keep?.changeDone(this) === true) {
+        hiring.lastOutcome = 'change';
+        return undefined;
+      }
       return runAsFolk(this, () => {
         // No Folk on a delegated skill (it left between ticks): the action runs as the player's rather than throwing.
         if (hiring.acting === undefined) return original();

@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-22.417';
+export const BUILD = '2026-12-24.438';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -169,6 +169,7 @@ export async function setup(ctx) {
   const qualificationRules = await ctx.loadModule('src/qualification-model.mjs');
   const qualification = await ctx.loadModule('src/qualification.mjs');
   const materialRules = await ctx.loadModule('src/material-cost-model.mjs');
+  const profitRules = await ctx.loadModule('src/profit-model.mjs');
   const materialCosts = await ctx.loadModule('src/material-cost.mjs');
   const workOrderRules = await ctx.loadModule('src/work-orders-model.mjs');
   const workOrders = await ctx.loadModule('src/work-orders.mjs');
@@ -452,6 +453,53 @@ export async function setup(ctx) {
     log,
   });
 
+  // 5d3'''b. Keep in stock (Hiring 18): a Folk holds a list of goods and amounts and works whatever runs short.
+  (await ctx.loadModule('src/skill-actions.mjs')).install(ctx, {
+    getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
+  });
+  const keepModel = await ctx.loadModule('src/keep-model.mjs');
+  (await ctx.loadModule('src/keep.mjs')).install(ctx, {
+    getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
+    model: keepModel,
+    normalizeKeep: folkModel.normalizeKeep,
+    log,
+  });
+  (await ctx.loadModule('src/keep-view.mjs')).install(ctx, { swalClass, numbers, time,
+    getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
+    model: keepModel,
+    popupDidRender,
+    titleName,
+    tips,
+  });
+
+  // 5d3'''c. Production: workshops (Hiring 22), the planner (48) and the Production block (12) that opens both.
+  const workshopRules = await ctx.loadModule('src/workshops-model.mjs');
+  (await ctx.loadModule('src/workshops.mjs')).install(ctx, { swalClass, time,
+    getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
+    model: workshopRules,
+    data: await ctx.loadData('data/workshops.json'),
+    popupDidRender,
+    tips,
+    log,
+  });
+  const plannerRules = await ctx.loadModule('src/planner-model.mjs');
+  (await ctx.loadModule('src/planner.mjs')).install(ctx, { swalClass, numbers,
+    getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
+    model: plannerRules,
+    keepModel,
+    popupDidRender,
+    tips,
+  });
+  (await ctx.loadModule('src/flow.mjs')).install(ctx, { swalClass, numbers, time,
+    getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
+    model: await ctx.loadModule('src/flow-model.mjs'),
+    workshopsLevel: workshopRules.HIRING_LEVELS[0],
+    plannerLevel: plannerRules.UNLOCK_LEVEL,
+    popupDidRender,
+    tips,
+    log,
+  });
+
   // 5d3'''. Tent depots (with Voyage): shared rooms another mod registers; the room shares them with their Folks.
   depots.install(ctx, {
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
@@ -532,7 +580,7 @@ export async function setup(ctx) {
   // 7a. Net GP/h in the Worker popup: the recipe on the page read as each Folk, at sale prices, less its wage.
   (await ctx.loadModule('src/profit.mjs')).install(ctx, {
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
-    model: await ctx.loadModule('src/profit-model.mjs'),
+    model: profitRules,
     rate: produceRate,
     log,
   });
@@ -632,7 +680,7 @@ export async function setup(ctx) {
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: workOrderRules,
     pace: milestones,
-    costs: materialCosts.create({ model: materialRules, log }),
+    costs: materialCosts.create({ model: materialRules, rockMs: profitRules.rockMs, log }),
     time,
     numbers,
     tips,

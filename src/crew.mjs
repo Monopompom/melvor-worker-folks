@@ -33,6 +33,9 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
   /** The guild tree's own save part (v14): { replans, nodes }; `treeNodes` reads the bought nodes from the game when set. */
   let tree = normalizeTree(null);
   let treeNodes = null;
+  /** The workshops (v15, folk.mjs normalizeWorkshops; workshops.mjs owns them): { site, levels }. */
+  const normalizeWorkshops = model.normalizeWorkshops ?? ((raw) => raw ?? { site: null, levels: {} });
+  let workshops = normalizeWorkshops(null);
   const rebuildChairs = () => { chairs = elderModel === undefined ? new Map() : elderModel.chairTable(elders, elderSkills); };
   const cleanElders = (raw, folkIds) => (elderModel === undefined ? [] : elderModel.normalizeElders(raw, { folkIds, look: model.normalizeLook, marks: model.normalizeMarks }));
 
@@ -362,6 +365,12 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
     set tree(value) {
       tree = normalizeTree(value);
     },
+    get workshops() {
+      return workshops;
+    },
+    set workshops(value) {
+      workshops = normalizeWorkshops(value);
+    },
     /** Lets the tree slice hand the game's bought nodes to every save and backup (null: keep the saved copy). */
     setTreeReader(fn) {
       treeNodes = typeof fn === 'function' ? fn : null;
@@ -423,7 +432,7 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
       if (treeNodes !== null) {
         try { tree = normalizeTree({ ...tree, nodes: treeNodes() }); } catch { /* keep the last copy */ }
       }
-      return serializeRoot(folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills, tree);
+      return serializeRoot(folks, reserve, frozen, board, lost, commissions, depots, moments, plans, cairns, elders, elderSkills, tree, workshops);
     },
     /**
      * Replaces the crew from a serialised root. Returns the parse report. `restored` (a backup's Restore): every
@@ -446,6 +455,7 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
       elders = cleanElders(report.root.elders, folks.map((f) => f.id));
       elderSkills = elderModel === undefined ? {} : elderModel.normalizeElderSkills(report.root.elderSkills, elders, { teachable, resetAt: restored ? now() : null });
       tree = normalizeTree(report.root.tree);
+      workshops = normalizeWorkshops(report.root.workshops);
       rebuildChairs();
       report.dropped += report.root.folks.length - folks.length;
       emitChange();
@@ -466,6 +476,7 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
       elderSkills = {};
       chairs = new Map();
       tree = normalizeTree(null);
+      workshops = normalizeWorkshops(null);
       emitChange();
     },
     /** Announces an in-place change to Folk fields (debt, cooldown...). */

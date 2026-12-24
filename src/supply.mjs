@@ -1,8 +1,9 @@
 // Supply lines in the game (joint order round 3): a Folk sends what it makes to another Folk whose recipe uses it. The
 // rules are in supply-model.mjs. The link is set on the supplier's card ("Supplies"); what it makes goes into the
 // receiver's stock as far as its room holds (room.mjs routes it from Bank.addItem, offline too), the rest to your bank.
-// The receiver takes its inputs from that stock first, then your bank (room.mjs), and gains one tier's step of Produce
-// Rate while a supplier of it works. A receiver stopped for want of inputs starts again once a delivery covers an
+// The receiver takes its inputs from that stock first, then your bank (room.mjs), and gains up to one tier's step of
+// Produce Rate: the share of the inputs it used lately that its lines brought (what a line delivers is written down as
+// credit, and spent as the receiver takes it). The share is this session's; the first action after a load sets it. A receiver stopped for want of inputs starts again once a delivery covers an
 // action. Another mod's staff guard is asked at a pick ({ action: 'link', folk, receiverId }). Game-facing.
 
 export function install(ctx, { getHiring, model, log }) {
@@ -15,6 +16,10 @@ export function install(ctx, { getHiring, model, log }) {
   const toWake = new Set();
   /** `supplierId|receiverId` → 'direct' | 'carried', another mod's answer, kept until a move, a load or refreshLinks. */
   const reach = new Map();
+  /** Folk id → item id → how much of its stock a line brought. */
+  const credit = new Map();
+  /** Folk id → the lines' share of what it used lately (the model's running share). */
+  const share = new Map();
   /** True while a recipe is being read: its modifiers may ask for a rate, which must not read a recipe again. */
   let readingInputs = false;
 
@@ -65,6 +70,14 @@ export function install(ctx, { getHiring, model, log }) {
     const skill = folk === undefined || folk.job !== null ? undefined : hiring.skillOf(folk);
     if (skill === undefined) return [...ids];
     const add = (item) => { if (typeof item?.id === 'string') ids.add(item.id); };
+    // What it keeps in stock it makes in turn, whatever it is on now.
+    const kept = hiring.keep?.of(folk) ?? null;
+    if (kept?.on === true) {
+      kept.lines.forEach((l) => {
+        const action = hiring.skillActions?.find(skill, l.id);
+        if (action !== undefined) hiring.skillActions.itemsOf(skill, action).forEach(add);
+      });
+    }
     try {
       if (typeof Woodcutting !== 'undefined' && skill instanceof Woodcutting) [...(skill.activeTrees ?? [])].forEach((t) => add(t.product));
       else if (typeof Fishing !== 'undefined' && skill instanceof Fishing) add(skill.activeFish?.product);
@@ -75,6 +88,8 @@ export function install(ctx, { getHiring, model, log }) {
           : skill.categories?.allObjects?.map((c) => skill.selectedRecipes?.get(c)).find((r) => r !== undefined);
         add(recipe?.product);
         add(recipe?.perfectItem);
+      } else if (typeof Firemaking !== 'undefined' && skill instanceof Firemaking) {
+        (hiring.skillActions?.itemsOf(skill, skill.selectedRecipe) ?? []).forEach(add);
       } else if (typeof AltMagic !== 'undefined' && skill instanceof AltMagic) {
         add(skill.selectedSmithingRecipe?.product);
         if (typeof skill.selectedSpell?.produces === 'object') add(skill.selectedSpell.produces);
@@ -125,15 +140,47 @@ export function install(ctx, { getHiring, model, log }) {
       if (Object.keys(folk.room.stock ?? {}).length > 0) return true;
       return unlocked() && crew().suppliersOf(folk.id).length > 0;
     },
+    /** The lines' share of what the receiver used lately, 0 to 1; before its first action, of what its next one needs. */
+    share(folk) {
+      const known = share.get(folk?.id);
+      if (known !== undefined || folk === undefined) return known ?? 0;
+      const mine = credit.get(folk.id);
+      if (mine === undefined) return 0;
+      return model.coverage(inputsOf(folk).perAction.map(({ id, qty }) => ({ qty, line: Math.min(mine.get(id) ?? 0, room()?.stockQty?.(folk, id) ?? 0) }))) ?? 0;
+    },
     /** The receiver's Produce Rate bonus now. */
     bonus(folk) {
-      if (!unlocked() || folk === undefined) return 0;
-      return model.bonus(folk.id, crew().links, (id) => {
-        const f = crew().byId(id);
-        if (f === undefined || !hiring.isWorking(f)) return false;
-        // A carried line counts only while delivered goods are here.
-        return reachOf(f, folk) !== 'carried' || stocked(f, folk);
+      if (folk === undefined || !unlocked() || crew().suppliersOf(folk.id).length === 0) return 0;
+      return model.bonus(api.share(folk));
+    },
+    /** Goods a line brought into the receiver's stock (a delivery here, or a courier's). */
+    arrived(folk, itemId, qty) {
+      if (folk === undefined || !(qty > 0)) return;
+      const mine = credit.get(folk.id) ?? new Map();
+      mine.set(itemId, (mine.get(itemId) ?? 0) + qty);
+      credit.set(folk.id, mine);
+    },
+    /** A courier's delivery: a line's goods when a supplier of this Folk makes them, else goods from anywhere. */
+    carried(folk, itemId, qty) {
+      if (unlocked() && crew().suppliersOf(folk.id).some((s) => productsOf(s).includes(itemId))) api.arrived(folk, itemId, qty);
+    },
+    /**
+     * What one action of a Folk used (room.mjs, as it pays): [{ id, qty, stock, left }], `stock` what its stock gave and
+     * `left` what is still there; `ms` the action's time.
+     */
+    used(folk, items, ms) {
+      const mine = credit.get(folk.id);
+      if (mine === undefined && crew().suppliersOf(folk.id).length === 0) return;
+      const parts = items.map(({ id, qty, stock, left }) => {
+        const have = mine?.get(id) ?? 0;
+        const line = Math.min(have, stock);
+        const rest = Math.min(have - line, left);
+        if (rest > 0) mine.set(id, rest);
+        else mine?.delete(id);
+        return { qty, line };
       });
+      const next = model.blend(share.get(folk.id), model.coverage(parts), ms);
+      if (next !== undefined) share.set(folk.id, next);
     },
     reachOf,
     /** Forgets the kept answers, for one Folk's lines or all, so the next look asks the hook again. */
@@ -181,6 +228,7 @@ export function install(ctx, { getHiring, model, log }) {
       const { toRoom } = model.split(quantity, free, per);
       if (toRoom === 0) return 0;
       room().putStock(receiver, item.id, toRoom, toRoom * per);
+      api.arrived(receiver, item.id, toRoom);
       hiring.events.emit('folkSupplied', { folk, receiver, item, quantity: toRoom, offline: !game._isInOnlineLoop });
       toWake.add(receiver.id);
       return toRoom;
@@ -221,8 +269,8 @@ export function install(ctx, { getHiring, model, log }) {
       };
     },
     /**
-     * The receiver card's panel: "Supplied by", the rate step (green while a supplier works), and each supplier with
-     * the items of its recipe it brings. undefined for none.
+     * The receiver card's panel: "Supplied by", the rate step its lines earn now (green), and each supplier with the
+     * items of its recipe it brings. undefined for none.
      */
     suppliedView(folk) {
       if (!unlocked()) return undefined;
@@ -235,13 +283,13 @@ export function install(ctx, { getHiring, model, log }) {
           .map((i) => ({ name: i.name, media: i.media })),
       }));
       const bonus = api.bonus(folk);
-      const step = `${model.LINK_BONUS}`;
+      const vars = { bonus: `${bonus}`, max: `${model.LINK_BONUS}`, percent: `${Math.round(api.share(folk) * 100)}` };
       const waiting = bonus === 0 && suppliers.some((s) => reachOf(s, folk) === 'carried' && !stocked(s, folk));
       return {
         head: getLangString('MOD_WF_SUPPLY_BY_HEAD'),
-        rate: waiting ? getLangString('MOD_WF_SUPPLY_WAITING') : templateLangString('MOD_WF_SUPPLY_BY_RATE', { bonus: step }),
+        rate: waiting ? getLangString('MOD_WF_SUPPLY_WAITING') : templateLangString('MOD_WF_SUPPLY_BY_RATE', vars),
         on: bonus > 0,
-        rateTip: templateLangString(waiting ? 'MOD_WF_SUPPLY_WAITING_TIP' : bonus > 0 ? 'MOD_WF_SUPPLY_BY_RATE_ON_TIP' : 'MOD_WF_SUPPLY_BY_RATE_OFF_TIP', { bonus: step }),
+        rateTip: templateLangString(waiting ? 'MOD_WF_SUPPLY_WAITING_TIP' : 'MOD_WF_SUPPLY_BY_RATE_TIP', vars),
         rows,
       };
     },
@@ -272,12 +320,29 @@ export function install(ctx, { getHiring, model, log }) {
     // A new skill makes other things.
     hiring.events.on('folkAssigned', ({ folk }) => { madeBy.delete(folk.id); inputsCache.delete(folk.id); });
     // A fired Folk's lines go with it, and so do the kept answers about them.
-    hiring.events.on('folkFired', ({ folk }) => { madeBy.delete(folk.id); inputsCache.delete(folk.id); api.refreshLinks(folk); });
-    hiring.events.on('folkSupplyChanged', () => { hiring.renderQueue.folks = true; });
+    const forget = (folk) => { credit.delete(folk.id); share.delete(folk.id); };
+    hiring.events.on('folkFired', ({ folk }) => { madeBy.delete(folk.id); inputsCache.delete(folk.id); forget(folk); api.refreshLinks(folk); });
+    // On another item of its list: its inputs are others from now on.
+    hiring.events.on('keepChanged', ({ folk }) => { inputsCache.delete(folk.id); });
+    hiring.events.on('folkSupplyChanged', () => {
+      // A Folk nobody supplies any more keeps no share from the lines it had.
+      crew().all.forEach((f) => { if (share.has(f.id) && crew().suppliersOf(f.id).length === 0) forget(f); });
+      hiring.renderQueue.folks = true;
+    });
     hiring.events.on('folkMoved', ({ folk } = {}) => { if (folk !== undefined) api.refreshLinks(folk); });
   });
 
-  ctx.onCharacterLoaded(() => { reach.clear(); });
+  ctx.onCharacterLoaded(() => {
+    reach.clear();
+    credit.clear();
+    share.clear();
+    // Which part of a saved stock its lines brought isn't saved: what a supplier makes counts as theirs.
+    if (!unlocked()) return;
+    crew().all.forEach((folk) => {
+      const ids = new Set(crew().suppliersOf(folk.id).flatMap((s) => productsOf(s)));
+      Object.keys(folk.room?.stock ?? {}).filter((id) => ids.has(id)).forEach((id) => api.arrived(folk, id, room()?.stockQty?.(folk, id) ?? 0));
+    });
+  });
 
   return api;
 }

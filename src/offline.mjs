@@ -15,18 +15,9 @@ export function install(ctx, { getHiring, time, log }) {
     hiring = getHiring();
   });
 
-  // Summary modal when the main slot is idle but Folks are working.
-  ctx.patch(Game, 'enterOfflineLoop').after(function () {
-    if (hiring === undefined) return;
-    reset();
-    // What each currency held when you left: if the wages are all you spent, Welcome Back's line skips the sum the
-    // game's own "You spent" line has just given.
-    tracker.startAmounts = new Map((this.currencies?.allObjects ?? []).map((c) => [c.id, c.amount]));
-    hiring.delegated.forEach((skill) => skill.createOfflineSnapshot?.());
-    const info = this._offlineInfo;
-    if (info.action !== undefined || hiring.delegated.size === 0) return;
-    const [first] = hiring.delegated;
-    info.action = first;
+  /** The game's summary popup, headed by a Folk's skill: the game makes its own only when you were doing something. */
+  const openSummary = (info, skill) => {
+    info.action = skill;
     const offlineProgress = createElement('offline-progress');
     addModalToQueue({
       title: getLangString('MISC_STRING_3'),
@@ -39,6 +30,20 @@ export function install(ctx, { getHiring, time, log }) {
       allowEscapeKey: false,
     });
     info.offlineProgress = offlineProgress;
+  };
+
+  // Summary modal when the main slot is idle but Folks are working.
+  ctx.patch(Game, 'enterOfflineLoop').after(function () {
+    if (hiring === undefined) return;
+    reset();
+    // What each currency held when you left: if the wages are all you spent, Welcome Back's line skips the sum the
+    // game's own "You spent" line has just given.
+    tracker.startAmounts = new Map((this.currencies?.allObjects ?? []).map((c) => [c.id, c.amount]));
+    hiring.delegated.forEach((skill) => skill.createOfflineSnapshot?.());
+    const info = this._offlineInfo;
+    if (info.action !== undefined || hiring.delegated.size === 0) return;
+    const [first] = hiring.delegated;
+    openSummary(info, first);
   });
 
   let exiting;
@@ -140,6 +145,11 @@ export function install(ctx, { getHiring, time, log }) {
       // Stopped by a full bank and room (build .151), or out of its own stock (build .152): that reason and its fix,
       // not "out of materials".
       const folk = hiring.crew.bySkill(skillId);
+      // It waits on its stock list and starts by itself: nothing to say with all in stock, else what it waits for.
+      if (hiring.keep?.running(folk) === true && hiring.keep.of(folk).wait !== null) {
+        if (!hiring.keep.allFull(folk)) lines.push({ media: d.media, html: fill('MOD_WF_OFFLINE_WAITS', { name: d.name, skill: d.skill, why: hiring.keep.waitText(folk) }, {}, d.media) });
+        return;
+      }
       const full = hiring.room?.isFull(folk) === true;
       const out = !full && hiring.room?.isDry(folk) === true;
       // On another mod's haul (API v10) a full room is a full haul: collecting it is the fix.
@@ -208,6 +218,7 @@ export function install(ctx, { getHiring, time, log }) {
       const text = fill(key, { name: folk.name, trait: t.nameOf(trait), effect: (t.effectAfter ?? t.effectOf)(trait) }, tone === '' ? {} : { trait: tone });
       lines.push({ html: `<span class="text-nowrap"><img class="skill-icon-xs" src="${t.mediaOf(trait)}" alt=""></span> ${text}` });
     });
+    if (lines.length === 0) return;
     // The header: icon and text on one centred flex row. The lines: plain centred text that wraps, the icon inline.
     const header = createElement('h5', { className: 'd-flex align-items-center justify-content-center font-w600 mb-1 mt-3', parent: container });
     header.innerHTML = `<img class="skill-icon-xs mr-1" src="${hiring.media}" alt=""><span>${esc(getLangString('MOD_WF_OFFLINE_HEADER'))}</span>`;
@@ -220,6 +231,15 @@ export function install(ctx, { getHiring, time, log }) {
   });
 
   ctx.onCharacterLoaded(() => {
+    // Nobody at work when you left, and a Folk that waited on its stock list started while you were away: from here on
+    // there is something to tell. The popups wait for the end of the catch-up.
+    hiring.events.on('folkStarted', ({ folk } = {}) => {
+      const info = game._offlineInfo;
+      const skill = tracker.active ? hiring.skillOf?.(folk) : undefined;
+      if (skill === undefined || info === undefined || info.action !== undefined || info.offlineProgress !== undefined) return;
+      skill.createOfflineSnapshot?.();
+      openSummary(info, skill);
+    });
     hiring.events.on('folkActionDone', ({ skill, intervalMs }) => {
       if (!tracker.active) return;
       tracker.actions.set(skill.id, (tracker.actions.get(skill.id) ?? 0) + 1);

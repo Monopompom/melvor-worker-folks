@@ -7,6 +7,8 @@ test('the limits match the save shape', () => {
   assert.equal(m.PLANS_MAX, folk.PLANS_MAX);
   assert.equal(m.QUEUE_MAX, folk.QUEUE_MAX);
   assert.equal(String(m.NS_ID), String(folk.NS_ID));
+  assert.equal(m.KEEP_LINES_MAX, folk.KEEP_LINES_MAX);
+  assert.equal(m.KEEP_MARK, folk.KEEP_MARK);
 });
 
 const smith = { folkId: 'a', skillId: 'melvorD:Smithing', recipeId: 'melvorD:Bronze_Bar', queue: [{ recipeId: 'melvorD:Bronze_Bar', count: 5, made: 3 }] };
@@ -179,4 +181,34 @@ test('a Folk saved idle is moved but never started, and stopped on its skill', (
   const [row] = m.planChanges(plan, crew);
   assert.deepEqual([row.kind, row.idle, row.queueOnly], ['recipe', true, true]);
   assert.equal(m.planDoesSomething([row]), true);
+});
+
+test('a plan keeps the goods a Folk holds in stock and whom it supplies; an old line leaves both alone', () => {
+  const keep = { on: true, mark: 25, last: false, lines: [{ id: 'x:Coal', qty: 500 }], at: ['x:Coal'], busy: true, wait: null };
+  const saved = m.normalizeEntry({ ...miner, keep, supplies: 'a' });
+  assert.deepEqual(saved.keep, { lines: [{ id: 'x:Coal', qty: 500 }], mark: 25, last: false, on: true }, 'what it is at stays out');
+  assert.equal(saved.supplies, 'a');
+  assert.equal(m.normalizeEntry({ ...miner, keep: null, supplies: null }).keep, null);
+  assert.ok(!('keep' in m.normalizeEntry(miner)) && !('supplies' in m.normalizeEntry(miner)));
+  const now = { id: 'b', name: 'B', skillId: 'melvorD:Mining', jobId: null, recipeId: null, queue: [], keep, supplies: 'a', working: true, available: true };
+  const other = { id: 'a', name: 'A', skillId: 'melvorD:Smithing', jobId: null, recipeId: null, queue: [], working: true, available: true };
+  const kinds = (entry, folk) => m.planChanges(m.normalizePlan({ id: 'p', name: 'P', entries: [entry] }), [folk, other]).map(({ kind, keep: k, supply }) => [kind, k, supply]);
+  assert.deepEqual(kinds(saved, { ...now, keep: { ...keep, at: [], busy: false } }), [['same', undefined, undefined]]);
+  assert.deepEqual(kinds(saved, { ...now, keep: null }), [['setup', true, false]]);
+  assert.deepEqual(kinds(saved, { ...now, supplies: null }), [['setup', false, true]]);
+  assert.deepEqual(kinds({ ...miner, keep: null, supplies: 'gone' }, { ...now, keep: null, supplies: null }), [['same', undefined, undefined]], 'a receiver that left the crew');
+  assert.deepEqual(kinds(miner, { ...now, keep: null, supplies: null }), [['same', undefined, undefined]], 'saved before plans kept them');
+  // A Folk that is started or moved says so too: the list it has now is replaced.
+  assert.deepEqual(kinds(saved, { ...now, keep: null, supplies: null, working: false }), [['start', true, true]]);
+  assert.deepEqual(kinds(saved, { ...now, working: false }), [['start', undefined, undefined]]);
+  assert.deepEqual(kinds({ ...miner, keep: null }, { ...now, skillId: 'melvorD:Fishing' }), [['move', undefined, undefined]], 'its old goods go with the old skill anyway');
+});
+
+test('a Folk that keeps goods in stock is as saved on any of its recipes', () => {
+  const keep = { on: true, lines: [{ id: 'x:Bar', qty: 5 }] };
+  const now = { id: 'a', name: 'A', skillId: 'melvorD:Smithing', jobId: null, recipeId: 'x:Other', queue: [], keep: { ...keep, mark: 50, last: false }, supplies: null, working: true, available: true };
+  const plan = (e) => m.normalizePlan({ id: 'p', name: 'P', entries: [e] });
+  const e = { folkId: 'a', skillId: 'melvorD:Smithing', recipeId: 'x:Bar', keep };
+  assert.equal(m.planChanges(plan(e), [now])[0].kind, 'same');
+  assert.equal(m.planChanges(plan({ ...e, keep: null }), [now])[0].kind, 'recipe');
 });

@@ -12,8 +12,9 @@
 
 export const STORAGE_KEY = 'worker_folks:layout';
 export const COLUMNS = ['wide'];
+// The Production block sits under the Overview (Hiring 12).
 // Township Commissions (build .163) sit under Work Orders; the Guild Elders (round 7) after them, before the cards.
-export const DEFAULT_COLS = { wide: ['dashboard', 'orders', 'commissions', 'elders', 'crew'] };
+export const DEFAULT_COLS = { wide: ['dashboard', 'flow', 'orders', 'commissions', 'elders', 'crew'] };
 /** Blocks without a title row: they never fold. */
 export const FIXED = ['crew'];
 /** Most Folk ids kept (the mod's 24 slots, with room for ids of Folks since fired). */

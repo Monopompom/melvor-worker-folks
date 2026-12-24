@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MS_PER_HOUR, courierPerHour, expectedPrimaryQuantity, folkYield, netPerHour, prefersOtherCurrency } from '../src/profit-model.mjs';
+import { MS_PER_HOUR, courierPerHour, expectedPrimaryQuantity, folkYield, netPerHour, prefersOtherCurrency, rockMs } from '../src/profit-model.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
 
@@ -141,4 +141,13 @@ test('currency: anything worth GP keeps the GP reading, and nothing in either ke
   assert.equal(prefersOtherCurrency({ outputs: [], inputs: [{ qty: 1, value: 1 }] }, { outputs: [{ qty: 1, value: 40 }] }), false);
   assert.equal(prefersOtherCurrency({ outputs: [] }, { outputs: [] }), false);
   assert.equal(prefersOtherCurrency({ outputs: [] }, null), false);
+});
+
+test('a rock\'s respawns are part of an ore\'s time', () => {
+  // 55 hit points, one lost an action and 0.3 back: 78.6 actions between two waits of 60 s.
+  assert.ok(Math.abs(rockMs({ intervalMs: 3000, hp: 55, respawnMs: 60_000, regenMs: 10_000 }) - 3763.6) < 1);
+  assert.equal(rockMs({ intervalMs: 3000, hp: 5, respawnMs: 60_000 }), 15_000, 'no mending: a wait every five');
+  assert.equal(rockMs({ intervalMs: 12_000, hp: 5, respawnMs: 60_000, regenMs: 10_000 }), 12_000, 'mends faster than it is hit');
+  assert.equal(rockMs({ intervalMs: 3000, hp: 5, respawnMs: 60_000, safeChance: 100 }), 3000);
+  assert.equal(rockMs({ intervalMs: 3000, hp: 5, respawnMs: 0 }), 3000);
 });

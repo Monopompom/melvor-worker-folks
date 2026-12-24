@@ -144,7 +144,7 @@ test('a shared job keeps every holder; a plain job still has one', () => {
 test('load migrates a pre-version root', () => {
   const { crew } = make(4);
   const report = crew.load({ folks: [{ id: 'old', slot: 1, tier: 'Junior', name: 'Old' }] });
-  assert.deepEqual(report.applied, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(report.applied, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
   assert.equal(crew.bySlot(1).strikes, 0);
   assert.equal(crew.bySlot(1).paid, null);
 });

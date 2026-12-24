@@ -62,9 +62,11 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, time, po
       folk,
       skill,
       working,
+      waiting: !working && (hiring.keep?.stateOf(folk) ?? null) !== null,
       hasSkill: skill !== undefined,
       // May start now: not on strike or cooldown, its skill free (not yours) and nothing refusing it there.
-      available: skill !== undefined && !working && !skill.isActive && hiring.folkAvailable(folk) && hiring.workRefusal(folk, skill) === '',
+      available: skill !== undefined && !working && !skill.isActive && hiring.folkAvailable(folk)
+        && (hiring.workRefusal(folk, skill) === '' || (hiring.keep?.running(folk) === true && hiring.keep.refusal(folk).text === '')),
       onStrike: folk.onStrike === true,
       ownStock: room()?.usesStock(folk) === true,
       onHaul: room()?.onHaul(folk) === true,
@@ -91,7 +93,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, time, po
   const stopAll = () => {
     const stopped = [];
     for (const r of rows()) {
-      if (!r.working) continue;
+      if (!r.working && !r.waiting) continue;
       try { hiring.stopFolk(r.folk, { evenStunned: true }); } catch (err) { log('stop all: stop failed', r.folk.name, err); }
       if (!hiring.delegated.has(r.skill)) stopped.push(r.folk);
     }
@@ -103,9 +105,11 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, time, po
     const started = [];
     const misses = [];
     for (const r of rows()) {
-      if (r.working || !r.hasSkill || !hiring.folkAvailable(r.folk)) continue;
+      if (r.working || r.waiting || !r.hasSkill || !hiring.folkAvailable(r.folk)) continue;
       const why = room()?.startFolk(r.folk, hiring.lastPick?.(r.skill) ?? null) ?? 'notStarted';
       if (why === '') started.push(r.folk);
+      // Nothing to work now, but goods to keep in stock: it waits for them and starts by itself.
+      else if (hiring.keep?.waits(r.folk, why) === true && why !== 'noSlot') started.push(r.folk);
       else misses.push({ why, name: r.folk.name, folk: r.folk });
     }
     if (misses.length === 0) {

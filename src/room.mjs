@@ -65,8 +65,8 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
   /** Dev: answers set by workerFolksDev.access(), ahead of the hook (testing depots without the other mod). */
   const devAccess = new Map();
 
-  /** The room's size: its tier and bag, times what its job scales it by (a carrier's load). */
-  const capOf = (folk) => model.capacityMs(folk.tier, model.bagHours(folk.tier, folk.loadout?.[CAPE_SLOT]?.id)) * (hiring?.jobs?.roomScale(folk) ?? 1)
+  /** The room's size: its tier, bag and workshop, times what its job scales it by (a carrier's load). */
+  const capOf = (folk) => model.capacityMs(folk.tier, model.bagHours(folk.tier, folk.loadout?.[CAPE_SLOT]?.id) + (hiring?.workshops?.roomHours(folk) ?? 0)) * (hiring?.jobs?.roomScale(folk) ?? 1)
     * (1 + Math.max(0, hiring?.playerModifier?.('folkRoomSize') ?? 0) / 100);
   /** On a job whose room is a load: its stock is what it carries for others, never spare. */
   const isCarrier = (folk) => folk !== undefined && hiring?.jobs?.isCarrier(folk) === true;
@@ -331,7 +331,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
     const items = moveSide(folk, 'haul', undefined, left);
     if (folk.ownStock !== true && !isCarrier(folk) && !model.isEmpty(folk.room, 'stock')) {
       // What its recipe uses stays, and what any step of its queue uses (a chain's goods, a later step's inputs).
-      const recipe = [...inputsOf(folk).perAction.map(({ id }) => id), ...(hiring.queue?.inputIds(folk) ?? [])];
+      const recipe = [...inputsOf(folk).perAction.map(({ id }) => id), ...(hiring.queue?.inputIds(folk) ?? []), ...(hiring.keep?.inputIds(folk) ?? [])];
       const spare = model.leftoverIds(folk.room, recipe);
       if (spare.length > 0) items.push(...moveSide(folk, 'stock', spare, left));
     }
@@ -373,7 +373,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
    */
   const stockHomeOnMove = (folk) => {
     if (folk?.room === undefined || isCarrier(folk) || onHaul(folk) || model.isEmpty(folk.room, 'stock')) return;
-    const recipe = [...inputsOf(folk).perAction.map(({ id }) => id), ...(hiring.queue?.inputIds(folk) ?? [])];
+    const recipe = [...inputsOf(folk).perAction.map(({ id }) => id), ...(hiring.queue?.inputIds(folk) ?? []), ...(hiring.keep?.inputIds(folk) ?? [])];
     const spare = model.leftoverIds(folk.room, recipe);
     if (spare.length === 0) return;
     const items = moveSide(folk, 'stock', spare, []);
@@ -392,7 +392,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
   const trimStock = (folk) => {
     if (folk?.room === undefined || isCarrier(folk) || onHaul(folk) || model.isEmpty(folk.room, 'stock') || model.usedMs(folk.room) <= capOf(folk)) return;
     const { perAction, intervalMs } = inputsOf(folk);
-    const spare = model.leftoverIds(folk.room, [...perAction.map(({ id }) => id), ...(hiring.queue?.inputIds(folk) ?? [])]);
+    const spare = model.leftoverIds(folk.room, [...perAction.map(({ id }) => id), ...(hiring.queue?.inputIds(folk) ?? []), ...(hiring.keep?.inputIds(folk) ?? [])]);
     if (spare.length > 0) moveSide(folk, 'stock', spare, []);
     model.surplus({ room: folk.room, perAction, intervalMs, capMs: capOf(folk) }).forEach(({ id, qty: max }) => {
       const item = game.items.getObjectByID(id);
@@ -1109,9 +1109,11 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       // A supply line's receiver: each input from its stock first, the rest from your bank through the game's own spending.
       const items = this._items;
       const fromBank = new Map();
+      const used = [];
       items.forEach((qty, item) => {
         const taken = qty > 0 ? model.take(folk.room, item.id, qty, 'stock').qty : 0;
         if (qty - taken > 0) fromBank.set(item, qty - taken);
+        if (qty > 0) used.push({ id: item.id, qty, stock: taken, left: stockQty(folk, item.id) });
       });
       this._items = fromBank;
       try {
@@ -1119,11 +1121,16 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       } finally {
         this._items = items;
       }
+      hiring.supply?.used?.(folk, used, intervalOf(acting.skill));
+      used.forEach(({ id, qty }) => hiring.flow?.used(id, qty));
       touch(folk);
       hiring.markCard(folk);
       return undefined;
     }
-    if (!usesStock(folk)) return original();
+    if (!usesStock(folk)) {
+      if (folk !== undefined) this._items.forEach((qty, item) => hiring.flow?.used(item.id, qty));
+      return original();
+    }
     // The game's own spending for the currencies, the items left out of it.
     const items = this._items;
     this._items = new Map();
@@ -1133,6 +1140,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       this._items = items;
     }
     let short = false;
+    const used = [];
     const depot = depotOf(folk);
     items.forEach((qty, item) => {
       if (qty <= 0) return;
@@ -1141,7 +1149,10 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       const shared = own < qty && depot !== undefined ? model.take(depot.room, item.id, qty - own, 'stock').qty : 0;
       if (shared > 0) hiring.depots.touched(depot.id);
       if (own + shared < qty) short = true;
+      used.push({ id: item.id, qty, stock: own, left: stockQty(folk, item.id) });
     });
+    hiring.supply?.used?.(folk, used, intervalOf(acting.skill));
+    used.forEach(({ id, qty }) => hiring.flow?.used(id, qty));
     touch(folk);
     // Cartography's paper making never checks its logs before it spends them: a stock that falls short stops the Folk.
     if (short) {
@@ -1248,6 +1259,12 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       queue.add = (n) => {
         const acting = hiring.acting;
         const folk = acting?.folk;
+        // Keep lines answer a line out of inputs: another line, or the wait the card shows.
+        const ends = n?.type === 'Player' && n.args?.[0] === acting?.skill && n.args?.[1] === acting?.skill?.noCostsMessage;
+        if (ends && hiring.keep?.running(folk) === true && (folk.queue ?? []).length === 0) {
+          if (isMixed(folk) || usesStock(folk)) markDry(folk);
+          return undefined;
+        }
         if (isMixed(folk) && n?.type === 'Player' && n.args?.[0] === acting.skill && n.args?.[2] === 'danger') markDry(folk);
         if (usesStock(folk) && n?.type === 'Player' && n.args?.[0] === acting.skill && n.args?.[2] === 'danger') {
           markDry(folk);

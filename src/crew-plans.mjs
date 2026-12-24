@@ -32,7 +32,8 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
   const working = (folk) => {
     if (folk.job !== null) return hiring.jobs?.isRunning(folk) === true;
     const skill = hiring.skillOf(folk);
-    return skill !== undefined && hiring.delegated.has(skill);
+    // One that waits to keep its goods in stock is at work too: it starts by itself.
+    return skill !== undefined && (hiring.delegated.has(skill) || (hiring.keep?.stateOf(folk) ?? null) !== null);
   };
 
   // ---- Reading the crew ----
@@ -45,7 +46,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     const atWork = working(folk);
     const pick = atWork ? resume.toSaved(resume.selectionOf(skill)) : folk.pick;
     // Whether it was at work: applying the plan starts only those, so an idle Folk never takes a Shift Slot a worker needs.
-    return [{ folkId: folk.id, skillId: skill.id, recipeId: recipeIdOf(skill), pick: pick ?? folk.pick ?? null, queue: queue()?.stepsOf(folk) ?? [], working: atWork }];
+    return [{ folkId: folk.id, skillId: skill.id, recipeId: recipeIdOf(skill), pick: pick ?? folk.pick ?? null, queue: queue()?.stepsOf(folk) ?? [], working: atWork, keep: folk.keep ?? null, supplies: folk.supplies ?? null }];
   });
 
   const crewView = () => hiring.crew.all.map((folk) => {
@@ -57,6 +58,8 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
       jobId: folk.job,
       recipeId: skill === undefined ? null : recipeIdOf(skill),
       queue: queue()?.stepsOf(folk) ?? [],
+      keep: folk.keep ?? null,
+      supplies: folk.supplies ?? null,
       working: working(folk),
       walking: folk.travel === 'walking',
       available: hiring.folkAvailable(folk),
@@ -234,11 +237,15 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     for (const r of changing) {
       const folk = hiring.crew.byId(r.folkId);
       const to = entryText(byFolk.get(r.folkId));
-      const key = r.kind === 'stop' ? 'MOD_WF_PLANS_LINE_STOP' : r.kind === 'start' ? 'MOD_WF_PLANS_LINE_START'
+      const key = r.kind === 'setup' ? `MOD_WF_PLANS_LINE_${r.keep && r.supply ? 'SETUP' : r.keep ? 'KEEP' : 'SUPPLY'}`
+        : r.kind === 'stop' ? 'MOD_WF_PLANS_LINE_STOP' : r.kind === 'start' ? 'MOD_WF_PLANS_LINE_START'
         // An idle Folk on its skill starts (with the plan's recipe and queue); one at work switches or takes the queue.
         : r.kind === 'recipe' ? (r.idle ? 'MOD_WF_PLANS_LINE_IDLE_QUEUE' : !working(folk) ? 'MOD_WF_PLANS_LINE_START' : r.queueOnly ? 'MOD_WF_PLANS_LINE_QUEUE' : 'MOD_WF_PLANS_LINE_RECIPE')
           : r.idle ? 'MOD_WF_PLANS_LINE_IDLE' : 'MOD_WF_PLANS_LINE_MOVE';
-      changes.append(popupParts.faceRow(hiring.portraitOf?.(folk), line(templateLangString(key, { name: r.name, from: nowText(folk), to })), { small: true }));
+      const text = line(templateLangString(key, { name: r.name, from: nowText(folk), to }));
+      // Its list and line are replaced as well: said, for the ones it has now go.
+      if (r.kind !== 'setup' && (r.keep || r.supply)) text.append(el('small', 'd-block wf-subtle', getLangString(`MOD_WF_PLANS_ALSO_${r.keep && r.supply ? 'SETUP' : r.keep ? 'KEEP' : 'SUPPLY'}`)));
+      changes.append(popupParts.faceRow(hiring.portraitOf?.(folk), text, { small: true }));
     }
     if (changing.length > 0) body.append(changes);
     const same = rows.filter((r) => r.kind === 'same');
@@ -318,6 +325,21 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     }
     const started = [];
     const placed = [];
+    // What each keeps in stock and whom it supplies, once everyone holds the skill saved (a new skill drops its goods).
+    const setup = (folk, e) => {
+      if (e.keep !== undefined && hiring.keep !== undefined && hiring.keep.skillFor(folk) !== undefined && JSON.stringify(model.planKeep(folk.keep ?? null)) !== JSON.stringify(e.keep)) {
+        hiring.keep.set(folk, e.keep ?? { lines: [] });
+      }
+    };
+    const supply = (folk, e) => {
+      if (e.supplies === undefined || folk.job !== null || hiring.supply?.unlocked?.() !== true || folk.supplies === e.supplies) return;
+      const to = e.supplies === null ? null : hiring.crew.byId(e.supplies);
+      if (to === undefined || (to !== null && (to.job !== null || (hiring.refusal('staff', { action: 'link', folk, receiverId: to.id }) ?? '') !== ''))) return;
+      hiring.crew.setSupply(folk.id, to?.id ?? null);
+    };
+    const settled = rows.filter((r) => ['setup', 'start', 'recipe', 'move', 'stop'].includes(r.kind)).map((r) => [hiring.crew.byId(r.folkId), byFolk.get(r.folkId)]);
+    settled.forEach(([folk, e]) => { if (hiring.skillOf(folk)?.id === e.skillId) setup(folk, e); });
+    settled.forEach(([folk, e]) => { if (hiring.skillOf(folk)?.id === e.skillId) supply(folk, e); });
     for (const r of rows) {
       if (r.kind !== 'start' && r.kind !== 'recipe' && r.kind !== 'move' && r.kind !== 'stop') continue;
       const folk = hiring.crew.byId(r.folkId);
@@ -347,6 +369,8 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
       }
       const why = hiring.room?.startFolk(folk, resume.fromSaved(skill, e.pick, hiring.game) ?? hiring.lastPick?.(skill) ?? null) ?? 'notStarted';
       if (why === '') started.push(folk);
+      // Nothing to work now, but goods to keep in stock: it waits for them and starts by itself.
+      else if (hiring.keep?.waits(folk, why) === true && why !== 'noSlot') started.push(folk);
       else misses.push({ why, name: folk.name });
     }
     const stopped = rows.filter((r) => r.kind === 'stop').length;
@@ -354,6 +378,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     report(plan, {
       started: started.length + jobs.length,
       stopped,
+      set: rows.filter((r) => r.kind === 'setup').length,
       idle: placed.length,
       same: rows.filter((r) => r.kind === 'same' || (r.kind === 'skip' && r.why !== 'gone')).length,
     }, misses);
@@ -366,7 +391,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
    */
   const report = (plan, counts, misses) => {
     const did = Object.entries(counts).filter(([, count]) => count > 0);
-    const done = counts.started + counts.stopped + counts.idle;
+    const done = counts.started + counts.stopped + counts.idle + counts.set;
     const head = templateLangString('MOD_WF_PLANS_APPLIED', { name: plan.name, what: did.map(([kind, count]) => templateLangString(`MOD_WF_PLANS_DID_${kind}`, { count: numberWithCommas(count) })).join(sep()) });
     if (misses.length === 0) { notify('success', head); return; }
     const byWhy = new Map();

@@ -531,6 +531,8 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     if (!hiring.delegated.has(skill) && skill.isActive && game.activeAction !== skill) {
       try { skill.stop(); } catch { skill.isActive = false; }
     }
+    // Out of inputs meanwhile: with goods to keep in stock it waits for them and starts by itself.
+    if (!hiring.delegated.has(skill)) hiring.keep?.waits(folk, 'notStarted');
   };
 
   const finishRun = (folkId) => {
@@ -781,6 +783,15 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     block.append(content);
     column.append(block);
     markDirty();
+  };
+
+  /** The block goes, to be built again in the game's new language (its titles and buttons are written once). */
+  const unwire = () => {
+    block?.remove();
+    block = null;
+    grid = null;
+    shownKey = '';
+    lastClockText = '';
   };
 
   /** One reward a line; `exact`: the full number's text, a tooltip when the line shows the short one. */
@@ -1050,7 +1061,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
   const scheduleAlign = () => {
     if (grid !== null && grid.wfAlign !== true && typeof ResizeObserver === 'function') {
       grid.wfAlign = true;
-      new ResizeObserver(() => { if (grid.clientWidth !== alignWidth) { alignWidth = grid.clientWidth; scheduleAlign(); } }).observe(grid);
+      new ResizeObserver(() => { if (grid !== null && grid.clientWidth !== alignWidth) { alignWidth = grid.clientWidth; scheduleAlign(); } }).observe(grid);
     }
     if (alignPending) return;
     alignPending = true;
@@ -1154,10 +1165,13 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     get state() { return state; },
     claim,
     handIn,
+    /** Whether a commission has this Folk: its keep lines wait until it is delivered. */
+    holds(folk) { return state !== null && folk !== undefined && model.commissionOf(state, folk.id) !== undefined; },
     /** Whether this Folk is on its own run to town now. */
     onRun(folk) { return state?.runs[folk?.id] !== undefined; },
     cardView,
     wire,
+    unwire,
     render,
     markDirty,
     /** Why a Folk can't work now ('' when nothing here stops it): on its way to town. */

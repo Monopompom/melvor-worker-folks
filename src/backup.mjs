@@ -227,6 +227,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     const h = getHiring();
     // No tick between here and the reload: a Folk-held skill must never act with half a crew.
     try { game.stopMainLoop(); } catch {}
+    try { h.keep?.settleAll(); } catch (e) { log('backup: changeovers not ended', e); }
     const nowRecord = h.crew.serialize();
     const back = B.returns(nowRecord, b.record);
     // Read before anything is added: gear and stacks moved to the bank since the backup come out of it again.
@@ -243,6 +244,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     const report = h.crew.load(b.record, { restored: true });
     if (h.crew.tree !== undefined) h.crew.tree = { ...h.crew.tree, replans: Math.max(replansNow, h.crew.tree.replans) };
     if (report.corrupt) throw new Error('backup record unreadable');
+    try { h.keep?.settleAll({ restored: true }); } catch (e) { log('backup: stock lists not set back', e); }
     if (live) {
       h.crew.board = boardNow;
       const kept = B.keepCommissions(commissionsNow, h.crew.all);

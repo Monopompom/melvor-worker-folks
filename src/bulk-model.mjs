@@ -8,14 +8,14 @@ export function restockable(r) {
 
 /**
  * What each button has to work on, from one plain row per Folk:
- * { working, hasSkill, available, onStrike, ownStock, onHaul, noInputs }.
- * stop: Folks at work; restart: idle Folks with a skill that may work; restock: Folks a Restock can fill, away from the
+ * { working, waiting, hasSkill, available, onStrike, ownStock, onHaul, noInputs }.
+ * stop: Folks at work, and those that wait to keep goods in stock (they start by themselves); restart: idle Folks with a skill that may work; restock: Folks a Restock can fill, away from the
  * haul (the haul has no bank); settle: Folks on strike.
  */
 export function counts(rows) {
   const c = { stop: 0, restart: 0, restock: 0, settle: 0 };
   for (const r of rows) {
-    if (r.working) c.stop += 1;
+    if (r.working || r.waiting) c.stop += 1;
     else if (r.hasSkill && r.available) c.restart += 1;
     if (restockable(r) && !r.onHaul) c.restock += 1;
     if (r.onStrike) c.settle += 1;

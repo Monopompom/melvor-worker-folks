@@ -397,6 +397,27 @@ function fillCard(col, folk, view) {
     if (q === null) el.replaceChildren();
     else q.fill(el);
   });
+  // Goods it keeps in stock: a tile each, drawn again only when a number or a state changed.
+  set('keep-tiles', (el) => {
+    const k = view.keepTiles?.(folk) ?? null;
+    el.classList.toggle('d-none', k === null);
+    const key = k === null ? '' : k.key;
+    if (el.dataset.wfKey === key) return;
+    el.dataset.wfKey = key;
+    if (k === null) el.replaceChildren();
+    else k.fill(el);
+  });
+  set('keep', (el) => {
+    const k = view.keep?.(folk);
+    el.classList.toggle('d-none', k === undefined);
+    if (k === undefined) return;
+    setText(el.querySelector('[data-wf="keep-label"]'), k.label);
+    const button = el.querySelector('button');
+    setText(button.querySelector('.wf-pick-text'), k.text);
+    setAttr(button, 'aria-label', k.aria);
+    view.tip(el, k.tip);
+    button.onclick = () => view.onKeep(folk);
+  });
   // Health is always shown, so cards in a row keep one height (user, build .55). Food matters on Thieving only:
   // muted elsewhere, amber when low, red with an amber card border when there is none.
   let foodAlert = false;
@@ -994,8 +1015,8 @@ function fillCard(col, folk, view) {
     el.classList.toggle('wf-alert-strike', struck || (roomAlert && room.full));
   });
   set('stop', (el) => {
-    const working = view.isWorking(folk);
-    el.classList.toggle('d-none', !working);
+    // A Folk that waits on its stock list starts by itself: Stop ends that too.
+    el.classList.toggle('d-none', !view.isWorking(folk) && view.waits?.(folk) !== true);
     setText(el, view.stopText());
     el.onclick = () => view.onStop(folk);
   });

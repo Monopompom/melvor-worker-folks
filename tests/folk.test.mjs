@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { NICK_MAX, cleanNick, createFolk, nickProblem, normalizeFolk, migrateRoot, parseRoot, serializeRoot, normalizeLost, normalizeTree, samePlace, SAVE_VERSION, TIERS } from '../src/folk.mjs';
+import { NICK_MAX, cleanNick, createFolk, nickProblem, normalizeFolk, migrateRoot, parseRoot, serializeRoot, normalizeLost, normalizeTree, normalizeWorkshops, samePlace, SAVE_VERSION, TIERS } from '../src/folk.mjs';
 
 test('createFolk fills defaults and rejects bad input', () => {
   const f = createFolk({ id: 'a', slot: 0, tier: 'Newbie', name: 'Ada' });
-  assert.deepEqual(f, { id: 'a', slot: 0, tier: 'Newbie', name: 'Ada', skillId: null, job: null, jobMemory: {}, supplies: null, loadout: {}, debt: 0, debtCurrency: null, debtMs: 0, onStrike: false, cooldownTicks: 0, wageCarry: 0, overtime: false, strikes: 0, restartWhenReady: false, unionHold: false, restartPick: null, hp: null, place: null, travel: 'idle', hiredAt: 0, traitState: { traits: [], waiting: [], counts: {} }, paid: null, room: { haul: {}, stock: {}, town: {}, purse: {} }, ownStock: false, restockAt: null, townsfolk: false, demand: [], moment: null, queue: [], pick: null, path: null, onSkillId: null, onSkillMs: 0 });
+  assert.deepEqual(f, { id: 'a', slot: 0, tier: 'Newbie', name: 'Ada', skillId: null, job: null, jobMemory: {}, supplies: null, loadout: {}, debt: 0, debtCurrency: null, debtMs: 0, onStrike: false, cooldownTicks: 0, wageCarry: 0, overtime: false, strikes: 0, restartWhenReady: false, unionHold: false, restartPick: null, hp: null, place: null, travel: 'idle', hiredAt: 0, traitState: { traits: [], waiting: [], counts: {} }, paid: null, room: { haul: {}, stock: {}, town: {}, purse: {} }, ownStock: false, restockAt: null, townsfolk: false, demand: [], moment: null, queue: [], keep: null, pick: null, path: null, onSkillId: null, onSkillMs: 0 });
   assert.equal(createFolk({ id: 'a', slot: 0, tier: 'Newbie', name: 'Ada', paid: 4200 }).paid, 4200);
   assert.throws(() => createFolk({ id: 'a', slot: -1, tier: 'Newbie', name: 'Ada' }));
   assert.throws(() => createFolk({ id: 'a', slot: 0, tier: 'Boss', name: 'Ada' }));
@@ -26,7 +26,7 @@ test('normalizeFolk repairs optional fields and rejects impossible records', () 
 test('migrateRoot upgrades a pre-version root (v0) to the current version', () => {
   const legacy = { folks: [{ id: 'a', slot: 0, tier: 'Junior', name: 'Cora' }] };
   const { root, applied } = migrateRoot(legacy);
-  assert.deepEqual(applied, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(applied, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
   assert.equal(root.v, SAVE_VERSION);
   assert.equal(root.folks[0].strikes, 0);
   assert.equal(root.folks[0].cooldownTicks, 0);
@@ -35,7 +35,7 @@ test('migrateRoot upgrades a pre-version root (v0) to the current version', () =
 });
 
 test('a broken record in an old save is dropped alone, whatever version the save is', () => {
-  for (const v of [0, 1, 4, 7, 8, 9, 12, 13]) {
+  for (const v of [0, 1, 4, 7, 8, 9, 12, 13, 14]) {
     const folks = [null, { id: 'a', slot: 0, tier: 'Junior', name: 'Cora' }, 'junk', { id: 'b', slot: 1, tier: 'Junior', name: 'Bo' }];
     const parsed = parseRoot({ v, folks });
     assert.deepEqual(parsed.root.folks.map((f) => f.id), ['a', 'b'], `v${v}`);
@@ -118,13 +118,14 @@ test('serializeRoot / parseRoot round-trip preserves every field', () => {
 // A real save: slot 3 (FolksScanB) in the browser, Worker Folks 1.2.0, read from the game save on 20 Oct 2026.
 const realV3 = readFileSync(new URL('./fixtures/save-v3-folksscanb.json', import.meta.url), 'utf8').trim();
 
-test('a real v3 save migrates to v14: every Folk kept as it was, with no place, not travelling, no traits, no known cost, an empty room, no job, no moment, queue or pick, no path and no union hold', () => {
+test('a real v3 save migrates to v15: every Folk kept as it was, with no place, not travelling, no traits, no known cost, an empty room, no job, no moment, queue or pick, no path, no union hold and no keep lines', () => {
   const before = JSON.parse(realV3);
   const r = parseRoot(realV3);
-  assert.deepEqual(r.applied, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(r.applied, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
   assert.equal(r.corrupt, false);
   assert.equal(r.dropped, 0);
-  assert.equal(r.root.v, 14);
+  assert.equal(r.root.v, SAVE_VERSION);
+  assert.deepEqual(r.root.workshops, { site: null, levels: {} });
   assert.deepEqual(r.root.tree, { replans: 0, nodes: [] });
   assert.deepEqual(r.root.moments, { gapMs: null, warned: false });
   assert.deepEqual(r.root.plans, []);
@@ -134,7 +135,8 @@ test('a real v3 save migrates to v14: every Folk kept as it was, with no place, 
   assert.deepEqual(r.root.elderSkills, {});
   assert.equal(r.root.folks.length, before.folks.length);
   r.root.folks.forEach((folk, i) => {
-    const { place, travel, traitState, paid, room, ownStock, restockAt, townsfolk, restartPick, demand, job, jobMemory, supplies, moment, queue, pick, path, onSkillId, onSkillMs, unionHold, ...rest } = folk;
+    const { place, travel, traitState, paid, room, ownStock, restockAt, townsfolk, restartPick, demand, job, jobMemory, supplies, moment, queue, pick, path, onSkillId, onSkillMs, unionHold, keep, ...rest } = folk;
+    assert.equal(keep, null);
     assert.equal(path, null);
     assert.equal(unionHold, false);
     assert.equal(onSkillId, folk.skillId, 'its time on a skill counts from the one it works');
@@ -225,7 +227,7 @@ test('normalizeLost keeps whole stacks of frozen slots only', () => {
 test('v7 → v8 keeps each room as it was, adds an empty town side and no commissions yet', () => {
   const v7 = { v: 7, folks: [{ id: 'a', slot: 0, tier: 'Middle', name: 'Ada', room: { haul: { x: { qty: 2, ms: 10 } }, stock: {} } }], board: null };
   const { root, applied } = migrateRoot(v7);
-  assert.deepEqual(applied, [7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(applied, [7, 8, 9, 10, 11, 12, 13, 14]);
   assert.deepEqual(root.folks[0].room, { haul: { x: { qty: 2, ms: 10 } }, stock: {}, town: {}, purse: {} });
   assert.equal(root.commissions, null);
 });
@@ -233,8 +235,8 @@ test('v7 → v8 keeps each room as it was, adds an empty town side and no commis
 test('v8 → v9 keeps each room as it was, adds an empty purse and auto-restock off', () => {
   const v8 = { v: 8, folks: [{ id: 'a', slot: 0, tier: 'Middle', name: 'Ada', ownStock: true, room: { haul: {}, stock: { c: { qty: 9, ms: 30 } }, town: { t: { qty: 1, ms: 5 } } } }], board: null, commissions: null };
   const { root, applied } = migrateRoot(v8);
-  assert.deepEqual(applied, [8, 9, 10, 11, 12, 13]);
-  assert.equal(root.v, 14);
+  assert.deepEqual(applied, [8, 9, 10, 11, 12, 13, 14]);
+  assert.equal(root.v, SAVE_VERSION);
   assert.deepEqual(root.folks[0].room, { haul: {}, stock: { c: { qty: 9, ms: 30 } }, town: { t: { qty: 1, ms: 5 } }, purse: {} });
   assert.equal(root.folks[0].restockAt, null);
   assert.equal(root.folks[0].ownStock, true);
@@ -243,8 +245,8 @@ test('v8 → v9 keeps each room as it was, adds an empty purse and auto-restock 
 test('v9 → v10 gives every Folk no job and an empty job memory, the rest as it was', () => {
   const v9 = { v: 9, folks: [{ id: 'a', slot: 0, tier: 'Middle', name: 'Ada', skillId: 'melvorD:Mining', restockAt: 2 }], board: null, commissions: null };
   const { root, applied } = migrateRoot(v9);
-  assert.deepEqual(applied, [9, 10, 11, 12, 13]);
-  assert.equal(root.v, 14);
+  assert.deepEqual(applied, [9, 10, 11, 12, 13, 14]);
+  assert.equal(root.v, SAVE_VERSION);
   assert.equal(root.folks[0].job, null);
   assert.deepEqual(root.folks[0].jobMemory, {});
   assert.equal(root.folks[0].skillId, 'melvorD:Mining');
@@ -312,8 +314,8 @@ test('a nickname can not be a reserved word or stack marks on one letter', () =>
 test('v10 → v11 gives every Folk no moment, queue or pick, and the root a fresh moment clock, no plans and no cairns', () => {
   const v10 = { v: 10, folks: [{ id: 'a', slot: 0, tier: 'Middle', name: 'Ada', skillId: 'melvorD:Smithing', job: null, jobMemory: {}, supplies: null }], board: null, commissions: null, depots: {} };
   const { root, applied } = migrateRoot(v10);
-  assert.deepEqual(applied, [10, 11, 12, 13]);
-  assert.equal(root.v, 14);
+  assert.deepEqual(applied, [10, 11, 12, 13, 14]);
+  assert.equal(root.v, SAVE_VERSION);
   assert.equal(root.folks[0].moment, null);
   assert.deepEqual(root.folks[0].queue, []);
   assert.equal(root.folks[0].pick, null);
@@ -350,8 +352,8 @@ test('cairns are kept only for frozen slots, plans only up to five, the moment c
 test('v11 → v12 gives every Folk no path, the rest as it was', () => {
   const v11 = { v: 11, folks: [{ id: 'a', slot: 0, tier: 'Senior', name: 'Ada', skillId: 'melvorD:Smithing', moment: null, queue: [], pick: null }], board: null, commissions: null, depots: {}, moments: { gapMs: null, warned: false }, plans: [], cairns: {} };
   const { root, applied } = migrateRoot(v11);
-  assert.deepEqual(applied, [11, 12, 13]);
-  assert.equal(root.v, 14);
+  assert.deepEqual(applied, [11, 12, 13, 14]);
+  assert.equal(root.v, SAVE_VERSION);
   assert.equal(root.folks[0].path, null);
   assert.equal(root.folks[0].skillId, 'melvorD:Smithing');
 });
@@ -373,8 +375,8 @@ test('a path survives a reload at Master and Foreman; below Master or unknown it
 test('v13 → v14 gives every Folk no union hold and the root an empty Guild tree, the rest as it was', () => {
   const v13 = { v: 13, folks: [{ id: 'a', slot: 0, tier: 'Senior', name: 'Ada', skillId: 'melvorD:Smithing', cooldownTicks: 40, path: 'Hustler' }], elders: [], elderSkills: {} };
   const { root, applied } = migrateRoot(v13);
-  assert.deepEqual(applied, [13]);
-  assert.equal(root.v, 14);
+  assert.deepEqual(applied, [13, 14]);
+  assert.equal(root.v, SAVE_VERSION);
   assert.equal(root.folks[0].unionHold, false);
   assert.equal(root.folks[0].path, 'Hustler');
   assert.deepEqual(root.tree, { replans: 0, nodes: [] });
@@ -398,4 +400,31 @@ test('normalizeTree keeps a whole re-plan count and unique node ids; junk become
   const back = parseRoot(serializeRoot([], undefined, {}, null, {}, null, {}, undefined, [], {}, [], {}, tree));
   assert.deepEqual(back.applied, []);
   assert.deepEqual(back.root.tree, tree);
+});
+
+test('v14 → v15 gives every Folk no keep lines and the root no workshop, the rest as it was', () => {
+  const v14 = { v: 14, folks: [{ id: 'a', slot: 0, tier: 'Senior', name: 'Ada', skillId: 'melvorD:Smithing', queue: [{ recipeId: 'melvorF:Bronze_Bar', count: 5, made: 1 }] }], tree: { replans: 1, nodes: ['worker_folks:H1'] } };
+  const { root, applied } = parseRoot(v14);
+  assert.deepEqual(applied, [14]);
+  assert.equal(root.folks[0].keep, null);
+  assert.equal(root.folks[0].queue.length, 1);
+  assert.deepEqual(root.tree, { replans: 1, nodes: ['worker_folks:H1'] });
+  assert.deepEqual(root.workshops, { site: null, levels: {} });
+});
+
+test('keep lines belong to a skill and survive a save', () => {
+  const base = { id: 'a', slot: 0, tier: 'Junior', name: 'A', keep: { lines: [{ id: 'melvorD:Copper', qty: 500 }], mark: 25, at: ['melvorD:Copper'], busy: true, changing: true } };
+  assert.equal(normalizeFolk(base).keep, null);
+  const f = normalizeFolk({ ...base, skillId: 'melvorD:Mining' });
+  assert.deepEqual(f.keep, { on: true, mark: 25, last: false, lines: [{ id: 'melvorD:Copper', qty: 500 }], at: ['melvorD:Copper'], busy: true, changing: true, todo: [], wait: null });
+  assert.deepEqual(parseRoot(serializeRoot([f])).root.folks[0].keep, f.keep);
+});
+
+test('workshops: known levels and one site with whole counts; a site for a finished one goes', () => {
+  assert.deepEqual(normalizeWorkshops(null), { site: null, levels: {} });
+  assert.deepEqual(normalizeWorkshops({ levels: { a: 2, b: 9, c: 0, d: 1.5, '': 1 }, site: { skillId: 'a', made: { x: 3.9, y: -1, z: 'q' } } }), { site: { skillId: 'a', made: { x: 3 } }, levels: { a: 2, b: 4 } });
+  assert.equal(normalizeWorkshops({ levels: { b: 4 }, site: { skillId: 'b', made: {} } }).site, null);
+  const w = { site: { skillId: 'a', made: { x: 3 } }, levels: { a: 1 } };
+  const back = parseRoot(serializeRoot([], undefined, {}, null, {}, null, {}, undefined, [], {}, [], {}, undefined, w));
+  assert.deepEqual(back.root.workshops, w);
 });

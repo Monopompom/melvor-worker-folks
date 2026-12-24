@@ -264,6 +264,20 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     dirty = true;
   };
 
+  /** The block goes, to be built again in the game's new language (its titles and buttons are written once). */
+  const unwire = () => {
+    block?.remove();
+    block = null;
+    grid = null;
+    work = null;
+    made = null;
+    madeHover = false;
+    madePressed = false;
+    workHeld = false;
+    workDragging = false;
+    Object.assign(shownKeys, { work: '', made: '', next: '' });
+  };
+
   // ---- What the bands show (plain data, so a signature tells when to redraw) ----
 
   const workView = () => {
@@ -289,7 +303,8 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
         skillIcon: skill?.media,
         skillText,
         assigned: skill !== undefined,
-        action: action?.name ?? '',
+        // One that waits with its stock list says for what: "Idle" alone reads as forgotten.
+        action: action?.name ?? (skill === undefined ? '' : hiring.keep?.waitText(folk) ?? ''),
         working: hiring.isWorking(folk),
       };
     }), sort, mine);
@@ -688,5 +703,5 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     } catch (err) { log('overview failed', err); }
   };
 
-  return { wire, render, markDirty: mark, tally };
+  return { wire, unwire, render, markDirty: mark, tally };
 }

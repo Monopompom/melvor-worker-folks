@@ -52,6 +52,7 @@ function world() {
   let used = 0;
   const put = [];
   const starts = [];
+  const refused = new Set();
   const hiring = {
     media: 'hiring.png',
     crew: { all: [folk], bySkill: (id) => (id === skill.id ? folk : undefined) },
@@ -60,6 +61,8 @@ function world() {
     asFolk: (f, s, fn) => fn(),
     forceStop: (s, why) => { notes.push(why); s.isActive = false; },
     noteStop: (f, s, text) => notes.push(text),
+    workRefusal: (f, s) => (refused.has(s.selectedRecipe.id) ? 'no' : ''),
+    shortRefusal: () => ({ text: 'no', tip: '' }),
     release: (s) => delegated.delete(s),
     markCard: () => {},
     renderQueue: {},
@@ -85,7 +88,7 @@ function world() {
   const api = install(ctx, { swalClass: () => '', getHiring: () => hiring, model, log: () => {} });
   const made = (id, quantity, more = {}) => hiring.events.emit('folkMade', { folk, skill, item: item(id), quantity, ...more });
   const actionDone = () => hiring.events.emit('folkActionDone', { folk, skill });
-  return { api, skill, folk, bank, stock, notices, notes, put, starts, made, actionDone, patches, hiring, timers: () => timers, setUsed: (ms) => { used = ms; }, item };
+  return { refused, api, skill, folk, bank, stock, notices, notes, put, starts, made, actionDone, patches, hiring, timers: () => timers, setUsed: (ms) => { used = ms; }, item };
 }
 
 let w;
@@ -265,4 +268,16 @@ test('✕ takes the step it was drawn on, though the step before it has ended si
   assert.equal(w.api.remove(w.folk, 0, shown), false, 'the first has ended: nothing else goes for it');
   assert.equal(w.api.remove(w.folk, 2, shown), true);
   assert.deepEqual(w.folk.queue.map((s) => [s.recipeId, s.count]), [['a:Dagger', 2]]);
+});
+
+test('a step the Folk is refused stops a working Folk on it with the reason', () => {
+  w.api.add(w.folk, 'a:Bar', 1);
+  w.api.add(w.folk, 'a:Dagger', 2);
+  w.bank.set('i:Bar', 10);
+  w.refused.add('a:Dagger');
+  w.made('i:Bar', 1);
+  w.actionDone();
+  assert.equal(w.skill.isActive, false);
+  assert.equal(w.notes.at(-1), 'no');
+  assert.equal(w.folk.queue[0].recipeId, 'a:Dagger', 'the queue waits on it');
 });

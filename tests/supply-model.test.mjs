@@ -10,14 +10,14 @@ test('supply lines open at Hiring 60 with one tier step of Produce Rate', () => 
 test('a supplier may feed a Folk whose recipe uses what it makes and has no other supplier for it', () => {
   const smith = { id: 'smith', inputs: ['iron_ore', 'coal'] };
   const cook = { id: 'cook', inputs: ['raw_shrimp'] };
-  const coal = { id: 'coalMiner', products: ['coal'] };
-  assert.deepEqual(S.receivers(coal, [smith, cook, { id: 'coalMiner', inputs: ['coal'] }], []), [{ id: 'smith', items: ['coal'] }], 'never itself, only a recipe that uses coal');
-  // Steel: an Iron miner and a Coal miner both feed the smith (one supplier per input).
-  const iron = { id: 'ironMiner', products: ['iron_ore'] };
-  const productsOf = (id) => ({ coalMiner: ['coal'], ironMiner: ['iron_ore'], coal2: ['coal'] }[id] ?? []);
-  const links = [{ supplierId: 'coalMiner', receiverId: 'smith' }];
+  const coal = { id: 'coalBurner', products: ['coal'] };
+  assert.deepEqual(S.receivers(coal, [smith, cook, { id: 'coalBurner', inputs: ['coal'] }], []), [{ id: 'smith', items: ['coal'] }], 'never itself, only a recipe that uses coal');
+  // One supplier per input: Mining's ore and Firemaking's coal both feed a smith.
+  const iron = { id: 'ironMaster', products: ['iron_ore'] };
+  const productsOf = (id) => ({ coalBurner: ['coal'], ironMaster: ['iron_ore'], coal2: ['coal'] }[id] ?? []);
+  const links = [{ supplierId: 'coalBurner', receiverId: 'smith' }];
   assert.deepEqual(S.receivers(iron, [smith], links, productsOf), [{ id: 'smith', items: ['iron_ore'] }]);
-  // A second Coal miner finds the smith's coal taken.
+  // Another Folk with coal finds the smith's coal taken.
   assert.deepEqual(S.receivers({ id: 'coal2', products: ['coal'] }, [smith], links, productsOf), []);
   // The linked supplier itself still sees it (to keep or change its pick).
   assert.deepEqual(S.receivers(coal, [smith], links, productsOf), [{ id: 'smith', items: ['coal'] }]);
@@ -52,11 +52,24 @@ test('the receiver takes from its stock first, then your bank', () => {
   assert.equal(S.covers(steel, () => 0, (id) => bank[id] ?? 0), false);
 });
 
-test('the receiver gains the bonus while one of its suppliers works', () => {
-  const links = [{ supplierId: 'a', receiverId: 'r' }, { supplierId: 'b', receiverId: 'r' }];
-  assert.equal(S.bonus('r', links, (id) => id === 'b'), 20);
-  assert.equal(S.bonus('r', links, () => false), 0);
-  assert.equal(S.bonus('a', links, () => true), 0, 'a supplier gains nothing');
+test('the bonus is the share of the inputs the lines brought, each input an even part', () => {
+  assert.equal(S.coverage([{ qty: 1, line: 0 }, { qty: 2, line: 2 }]), 0.5);
+  assert.equal(S.coverage([{ qty: 4, line: 1 }]), 0.25);
+  assert.equal(S.coverage([]), undefined, 'an action that used nothing says nothing');
+  assert.equal(S.bonus(1), 20);
+  assert.equal(S.bonus(0.5), 10);
+  assert.equal(S.bonus(0), 0);
+  assert.equal(S.bonus(undefined), 0);
+});
+
+test('the share follows over minutes of work', () => {
+  assert.equal(S.blend(undefined, 1, 2000), 1, 'the first action sets it');
+  assert.equal(S.blend(0.4, undefined, 2000), 0.4);
+  let share = 1;
+  for (let i = 0; i < 300; i += 1) share = S.blend(share, 0, 2000);
+  assert.ok(share > 0.3 && share < 0.4, `after ten minutes without goods a third is left (${share})`);
+  for (let i = 0; i < 1200; i += 1) share = S.blend(share, 1, 2000);
+  assert.equal(S.bonus(share), 20);
 });
 
 test('a line reads as direct unless the answer is carried', () => {

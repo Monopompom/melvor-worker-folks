@@ -11,8 +11,10 @@
 
 const METEORITE_ID = 'melvorTotH:Meteorite_Ore';
 const REBUILD_MS = 60000;
+/** A rock's hit points in the book: its own and one a mastery level, at mastery 50. Its respawns are part of an ore's work. */
+const ROCK_MASTERY = 50;
 
-export function create({ model, log = () => {} }) {
+export function create({ model, rockMs = ({ intervalMs }) => intervalMs, log = () => {} }) {
   let cached = null;
   let builtAt = 0;
 
@@ -91,7 +93,10 @@ export function create({ model, log = () => {} }) {
       // An abyssal gem vein: not read (no source, see above).
       else if (num(rock.abyssalGemVeinWeight) > 0) return;
       // A rock that only has what something else finds for it (none other in the Melvor realm) is no source.
-      else if (rock.fixedMaxHP === undefined || rock.hasPassiveRegen !== false) add(sources, id, { ms: miningMs / Math.max(1, num(rock.baseQuantity) || 1) });
+      else if (rock.fixedMaxHP === undefined || rock.hasPassiveRegen !== false) {
+        const ms = rock.hasPassiveRegen === false ? miningMs : rockMs({ intervalMs: miningMs, hp: num(rock.fixedMaxHP) || (num(mining?.baseRockHP) || 5) + ROCK_MASTERY, respawnMs: num(rock.baseRespawnInterval), regenMs: num(mining?.passiveRegenInterval) });
+        add(sources, id, { ms: ms / Math.max(1, num(rock.baseQuantity) || 1) });
+      }
     });
     const table = (t) => (Array.isArray(t?.drops) ? t.drops : []).filter((d) => d?.item instanceof Item && num(d.weight) > 0);
     const gems = table(game.randomGemTable);

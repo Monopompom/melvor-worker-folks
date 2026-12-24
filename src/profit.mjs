@@ -64,6 +64,17 @@ export function install(ctx, { getHiring, model, rate, log }) {
     return inputsFrom(costs);
   };
 
+  /** A mining action's time, the rock's respawns shared out over the actions between them. */
+  const rockTime = (skill, rock) => {
+    const intervalMs = skill.actionInterval;
+    // A vein that holds what was found for it never comes back by itself: no waits to share out.
+    if (rock.hasPassiveRegen === false || typeof skill.getRockMaxHP !== 'function') return intervalMs;
+    const query = skill.getActionModifierQuery?.(rock);
+    const m = (id) => skill.game.modifiers.getValue(id, query) ?? 0;
+    const respawnMs = Math.max(250, (rock.baseRespawnInterval ?? 0) * (1 + m('melvorD:miningNodeRespawnInterval') / 100));
+    return model.rockMs({ intervalMs, hp: skill.getRockMaxHP(rock), respawnMs, regenMs: skill.passiveRegenInterval ?? 0, safeChance: m('melvorD:noMiningNodeDamageChance') });
+  };
+
   /** What the recipe on the page makes and costs, read as the Folk: the arguments of model.netPerHour, or null. */
   const readRecipe = (skill) => {
     const yieldOf = (folk) => model.folkYield(hiring.rateOf(folk, skill));
@@ -98,7 +109,9 @@ export function install(ctx, { getHiring, model, rate, log }) {
     }
     if (typeof Mining !== 'undefined' && skill instanceof Mining) {
       const rock = skill.activeRock;
-      return { intervalMs: skill.actionInterval, outputs: [out(rock.product, primary(skill, rock.product, rock.baseQuantity ?? 1, rock))], yieldOf };
+      if (rock === undefined) return null;
+      const intervalMs = rockTime(skill, rock);
+      return { intervalMs, outputs: [out(rock.product, primary(skill, rock.product, rock.baseQuantity ?? 1, rock))], yieldOf };
     }
     if (typeof Cooking !== 'undefined' && skill instanceof Cooking) {
       // Before its first Cook click no category is active: the first category's chosen recipe stands in, as for Restock.
@@ -165,6 +178,39 @@ export function install(ctx, { getHiring, model, rate, log }) {
       };
     }
     return null;
+  };
+
+  /**
+   * What an hour of nothing but `action` makes and uses: { per, inputs: [{ id, perHour }] }, or null when it can't be
+   * read. With a Folk its own pace, tools and Produce Rate; without one the pace you would have, at 100%.
+   */
+  const paceOf = (folk, skill, action) => {
+    const A = hiring.skillActions;
+    if (A?.kindOf(skill) === undefined || action === undefined) return null;
+    const read = () => {
+      const r = readRecipe(skill);
+      if (r === null || !(r.intervalMs > 0)) return null;
+      const perHour = model.MS_PER_HOUR / r.intervalMs;
+      const { chance, batches } = folk === undefined ? { chance: 1, batches: 1 } : r.yieldOf(folk);
+      const odds = chance * (r.cookChance ?? 1);
+      let qty = r.outputs[0]?.qty ?? 0;
+      if (A.kindOf(skill) === 'firemaking') {
+        const item = A.itemOf(skill, action);
+        const left = item === undefined ? undefined : skill.getPrimaryProductInfo?.(item, action);
+        qty = left === undefined ? 0 : pctOf(left.chance) * primary(skill, item, left.quantity, action);
+      }
+      const keeps = 1 - pctOf(r.preservation ?? 0);
+      return {
+        per: perHour * odds * batches * qty,
+        inputs: (r.inputs ?? []).filter((i) => i.item !== undefined).map((i) => ({ id: i.item.id, perHour: perHour * keeps * i.qty })),
+      };
+    };
+    try {
+      return A.withAction(skill, action, () => (folk === undefined ? read() : hiring.asFolk(folk, skill, read)));
+    } catch (err) {
+      log('no pace for', skill?.id, action?.id, err?.message ?? err);
+      return null;
+    }
   };
 
   /** This Folk's part of the couriers now running for it, in GP per hour. A job's wage is always in GP. */
@@ -274,5 +320,6 @@ export function install(ctx, { getHiring, model, rate, log }) {
     hiring = getHiring();
     hiring.profitOf = profitOf;
     hiring.profitWhy = profitWhy;
+    hiring.paceOf = paceOf;
   });
 }

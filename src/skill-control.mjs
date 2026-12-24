@@ -329,7 +329,7 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       // "Cooling down" in blue with the time left, as the card and the popup tile (scan B-02, C-17, build .112).
       status = templateLangString('MOD_WF_CTRL_RESTING', { name: holder.name, time: hiring.cooldownLeft(holder) });
       tone = 'wf-text-cooldown font-w600';
-    } else if (!working && hiring.workRefusal(holder, skill) !== '') {
+    } else if (!working && hiring.refusalLine(holder, skill).text !== '') {
       // Not qualified yet, or refused where it stands (Voyage): idle with the reason, in amber, never "start any action".
       // Short, the whole reason in the line's tooltip (the box repeated the Folk's name inside Voyage's long reason).
       const line = hiring.refusalLine(holder, skill);
@@ -340,7 +340,8 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       // Every Shift Slot taken, or stopped by the mod (haul full): the start would be refused, so not "start any
       // action" but why, in amber, beside the skill's own start button (round 2 finding: only a toast said so).
       status = templateLangString('MOD_WF_CTRL_REFUSED', { name: holder.name, reason: hiring.idleWhy(holder) });
-      tone = 'text-warning font-w600';
+      // All of its list in stock is how it should be, no warning.
+      tone = hiring.keep?.allFull(holder) === true ? 'font-w600' : 'text-warning font-w600';
     } else if (!working) {
       // Ready to work is news, not a footnote: normal text, not muted (build .55); "idle" like the card (B-38).
       status = templateLangString('MOD_WF_CTRL_READY', { name: holder.name });
@@ -352,7 +353,10 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       tone = 'text-warning font-w600';
     } else {
       const action = hiring.currentActionName(skill);
-      status = action === null
+      const change = hiring.keepView?.changeText(holder) ?? '';
+      // A changeover is paid work in a Shift Slot, never "Idle".
+      if (change !== '') status = change;
+      else status = action === null
         ? templateLangString('MOD_WF_CTRL_WORKING', { name: holder.name })
         : templateLangString('MOD_WF_CTRL_WORKING_ON', { name: holder.name, action });
       tone = 'text-success font-w600';
@@ -395,8 +399,22 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       }
     }
 
+    // What it keeps in stock, "Keep in stock 2/3", on the skills that make one known item an action.
+    const keepEl = q('keep');
+    if (keepEl !== null) {
+      const kv = pending === undefined ? hiring.keepView?.buttonView(skill) ?? null : null;
+      keepEl.classList.toggle('d-none', kv === null);
+      if (kv !== null) {
+        if (keepEl.textContent !== kv.label) keepEl.textContent = kv.label;
+        keepEl.setAttribute('aria-haspopup', 'dialog');
+        keepEl.onclick = () => hiring.keepView?.open(kv.folk);
+      }
+    }
+
+    // A Folk that waits to keep its goods in stock starts by itself: Stop ends that too.
+    const waits = holder !== undefined && !working && (hiring.keep?.stateOf(holder) ?? null) !== null;
     const stop = q('stop');
-    stop.classList.toggle('d-none', !working);
+    stop.classList.toggle('d-none', !working && !waits);
     if (stop.textContent !== getLangString('MOD_WF_BUTTON_STOP')) stop.textContent = getLangString('MOD_WF_BUTTON_STOP');
     stop.onclick = () => { if (holder !== undefined) hiring.stopFolk(holder); };
   };
@@ -432,6 +450,8 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       });
     });
     hiring.events.on('folkStruck', renderAll);
+    // A working Folk's stock list: its count, and the changeover that starts or ends.
+    hiring.events.on('keepChanged', renderAll);
     // A cooling-down Folk's time left counts down in the box (build .112), an idle one's reason follows the Shift Slots:
     // its open page redraws once a second, and only the line that changed is written.
     setInterval(() => {
@@ -440,7 +460,8 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       controls.forEach((root, skill) => {
         const holder = hiring.crew.bySkill(skill.id);
         // An idle Folk's line follows the Shift Slots too (one bought in the Shop, a Folk stopped on another page).
-        if (holder === undefined || (!(holder.cooldownTicks > 0) && hiring.delegated.has(skill))) return;
+        // A changeover's time left counts down as well, though its Folk works.
+        if (holder === undefined || (!(holder.cooldownTicks > 0) && hiring.delegated.has(skill) && hiring.keep?.stateOf(holder) !== 'changing')) return;
         if (open !== undefined && !(open.action === skill || open.skills?.includes?.(skill))) return;
         renderOne(skill, root);
       });

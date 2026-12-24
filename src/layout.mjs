@@ -23,6 +23,9 @@ export function install(ctx, { log, tips, model }) {
   /** The hired Folks' ids in slot order, from the last orderFolks(). */
   let live = [];
   let rerender = () => {};
+  /** The foot (Reset layout) and the drag handlers, taken down with the blocks when the language changes. */
+  let foot = null;
+  const sortables = [];
   /** Told when the card order changes (the Overview's My order follows it). */
   let orderListener = null;
   const orderChanged = () => { try { orderListener?.(); } catch (err) { log('order listener failed', err); } };
@@ -149,7 +152,7 @@ export function install(ctx, { log, tips, model }) {
     };
     // The cards: their own group, so a card stays in the grid and no block drops into it.
     try {
-      new Sortable(list, {
+      sortables.push(new Sortable(list, {
         group: { name: 'wf-cards', pull: false, put: false },
         handle: '.wf-card-head',
         filter: 'button, a, input, select, textarea',
@@ -167,10 +170,10 @@ export function install(ctx, { log, tips, model }) {
           rerender(); // the cards' rows changed: their heights are measured again
           orderChanged();
         },
-      });
+      }));
     } catch (err) { log('Sortable failed (cards)', err); }
     try {
-      new Sortable(cols.wide, {
+      sortables.push(new Sortable(cols.wide, {
         group: { name: 'wf-layout', pull: false, put: false },
         handle: '.wf-layout-head',
         filter: 'button, a, input, select, textarea',
@@ -190,7 +193,7 @@ export function install(ctx, { log, tips, model }) {
           save();
           apply();
         },
-      });
+      }));
     } catch (err) { log('Sortable failed', err); }
   };
 
@@ -209,6 +212,10 @@ export function install(ctx, { log, tips, model }) {
     column.dataset.wfCol = 'wide';
     cols.wide = column;
     dress('dashboard', overview, overviewHead);
+    // The Production block (flow.mjs), hidden until its Hiring level.
+    const flow = document.getElementById('worker-folks-flow');
+    const flowHead = flow?.querySelector('.wf-dash-content > .wf-dash-title');
+    if (flow && flowHead) dress('flow', flow, flowHead);
     // The Work Orders block (work-orders.mjs), dressed the same way when it is there.
     const orders = document.getElementById('worker-folks-orders');
     const ordersHead = orders?.querySelector('.wf-dash-content > .wf-dash-title');
@@ -227,7 +234,7 @@ export function install(ctx, { log, tips, model }) {
     blocks.crew = list;
     column.append(list);
 
-    const foot = document.createElement('div');
+    foot = document.createElement('div');
     foot.className = 'wf-layout-foot';
     resetButton = document.createElement('button');
     resetButton.type = 'button';
@@ -246,6 +253,22 @@ export function install(ctx, { log, tips, model }) {
     layout = load();
     wireSortable();
     apply();
+  };
+
+  /**
+   * Before the blocks are built again in a new language: the drag handlers and the foot go, and so do the cards, whose
+   * grips and labels are written once too. The cards' grid stays: the page's template holds it.
+   */
+  const unwire = () => {
+    if (!wired) return;
+    sortables.splice(0).forEach((s) => { try { s.destroy(); } catch (err) { log('Sortable not destroyed', err); } });
+    foot?.remove();
+    foot = null;
+    resetButton = null;
+    heads.clear();
+    Object.keys(blocks).forEach((id) => { delete blocks[id]; });
+    list?.querySelectorAll(':scope > [data-wf-folk]').forEach((col) => col.remove());
+    wired = false;
   };
 
   /** `folks` in the order the player dragged the cards (the rest by slot). */
@@ -286,5 +309,5 @@ export function install(ctx, { log, tips, model }) {
   };
   const onOrderChange = (fn) => { orderListener = fn; };
 
-  return { wire, refresh, orderFolks, dressCards, setCardOrder, onOrderChange };
+  return { wire, unwire, refresh, orderFolks, dressCards, setCardOrder, onOrderChange };
 }

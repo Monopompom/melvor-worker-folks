@@ -135,6 +135,21 @@ test('an action belongs to the Folk that held the skill when it fired, unless th
   assert.deepEqual(done, [a.id, undefined]);
 });
 
+test('a changeover is paid as time: no Folk mastery, no finds, no action done', () => {
+  const a = w.hire(w.mining);
+  const mastery = [];
+  const charged = [];
+  const done = [];
+  w.hiring.addFolkMastery = (f, ms) => mastery.push(ms);
+  w.hiring.payroll = { ...w.hiring.payroll, chargeTime: (f, skill, ms) => charged.push([f?.id, ms]) };
+  w.hiring.events.on('folkActionDone', () => done.push(1));
+  w.hiring.lastOutcome = 'change';
+  w.hiring.delegatedActionDone(w.mining, 600_000, a);
+  assert.deepEqual([mastery, done, charged], [[], [], [[a.id, 600_000]]]);
+  w.hiring.delegatedActionDone(w.mining, 3000, a);
+  assert.equal(done.length, 1);
+});
+
 test('a crew that can\'t be read counts as no block, so the safety copy may bring it back; a readable one counts', () => {
   const reader = (json) => {
     const dataView = new DataView(new ArrayBuffer(8));

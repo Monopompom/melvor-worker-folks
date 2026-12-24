@@ -40,7 +40,7 @@ function world() {
     hooks.exitOfflineLoop.call(self);
     return lines;
   };
-  return { away };
+  return { away, hiring };
 }
 
 let w;
@@ -61,4 +61,38 @@ test('the wages\' hours count the runs to town and the standing by with the work
   });
   const wage = lines.find((l) => l.includes('300'));
   assert.ok(wage?.includes('3h'), lines.join('\n'));
+});
+
+test('a Folk that waits on its stock list did not stop: what it waits for, and nothing with all in stock', () => {
+  const folk = { id: 'f1', name: 'Jel' };
+  let full = false;
+  w.hiring.crew.bySkill = () => folk;
+  w.hiring.isDelegated = () => false;
+  w.hiring.keep = { running: () => true, of: () => ({ wait: full ? 'full' : 'inputs' }), allFull: () => full, waitText: () => 'Waiting for Coal' };
+  const lines = w.away((events, skill) => events.emit('folkReleased', { folk, skill }));
+  assert.equal(lines.filter((l) => l.includes('Waiting for Coal')).length, 1, lines.join('\n'));
+  assert.ok(!lines.some((l) => l.includes('STOPPED')));
+  full = true;
+  lines.length = 0;
+  assert.deepEqual(w.away((events, skill) => events.emit('folkReleased', { folk, skill })), []);
+});
+
+test('nobody at work when you left: a Folk that starts on its list while you are away opens the summary, once', () => {
+  const queued = [];
+  globalThis.addModalToQueue = (m) => queued.push(m);
+  const folk = { id: 'f1', name: 'Jel' };
+  const skill = { id: 's:Mining', media: '' };
+  w.hiring.skillOf = () => skill;
+  w.hiring.delegated.clear();
+  game._offlineInfo = {};
+  w.away((events) => {
+    events.emit('folkStarted', { folk });
+    events.emit('folkStarted', { folk });
+  });
+  assert.equal(queued.length, 1);
+  assert.equal(game._offlineInfo.action, skill);
+  delete game._offlineInfo.action;
+  delete game._offlineInfo.offlineProgress;
+  w.hiring.events.emit('folkStarted', { folk });
+  assert.equal(queued.length, 1, 'a start while you are here is no matter for it');
 });

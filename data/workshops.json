@@ -1,0 +1,68 @@
+{
+  "melvorD:Mining": [
+    {"gp": 2500000, "items": [["melvorD:Coal_Ore", 3500], ["melvorD:Steel_Bar", 900], ["melvorD:Willow_Logs", 1700]]},
+    {"gp": 10000000, "items": [["melvorD:Mithril_Bar", 2000], ["melvorD:Maple_Logs", 3200], ["melvorD:Lobster", 2200]]},
+    {"gp": 40000000, "items": [["melvorD:Adamantite_Bar", 5000], ["melvorD:Mahogany_Logs", 9000], ["melvorD:Shark", 4300]]},
+    {"gp": 150000000, "items": [["melvorD:Dragonite_Bar", 12000], ["melvorD:Redwood_Logs", 28000], ["melvorD:Manta_Ray", 17000]]}
+  ],
+  "melvorD:Woodcutting": [
+    {"gp": 2500000, "items": [["melvorD:Willow_Logs", 2000], ["melvorD:Steel_Bar", 1000], ["melvorD:Earth_Rune", 2300]], "demoItems": [["melvorD:Willow_Logs", 2000], ["melvorD:Steel_Bar", 1000], ["melvorD:Trout", 700]]},
+    {"gp": 10000000, "items": [["melvorD:Maple_Logs", 3500], ["melvorD:Mithril_Bar", 2000], ["melvorF:Nature_Rune", 7000]]},
+    {"gp": 40000000, "items": [["melvorD:Yew_Logs", 9000], ["melvorD:Adamantite_Bar", 4500], ["melvorF:Nature_Rune", 22000]]},
+    {"gp": 150000000, "items": [["melvorD:Redwood_Logs", 40000], ["melvorD:Runite_Bar", 16000], ["melvorF:Spirit_Rune", 108000]]}
+  ],
+  "melvorD:Fishing": [
+    {"gp": 2500000, "items": [["melvorD:Raw_Trout", 1300], ["melvorD:Willow_Logs", 2300], ["melvorD:Iron_Bar", 1600]]},
+    {"gp": 10000000, "items": [["melvorD:Raw_Lobster", 3300], ["melvorF:Mithril_Javelin", 2500], ["melvorD:Maple_Logs", 3800]]},
+    {"gp": 40000000, "items": [["melvorD:Raw_Shark", 8500], ["melvorF:Adamant_Javelin", 6500], ["melvorD:Yew_Logs", 7500]]},
+    {"gp": 150000000, "items": [["melvorD:Raw_Manta_Ray", 28000], ["melvorF:Rune_Javelin", 25000], ["melvorD:Redwood_Logs", 32000]]}
+  ],
+  "melvorD:Firemaking": [
+    {"gp": 2500000, "items": [["melvorF:Ash", 1000], ["melvorD:Iron_Bar", 1600], ["melvorD:Fire_Rune", 2300]], "demoItems": [["melvorD:Teak_Logs", 2200], ["melvorD:Iron_Bar", 1600], ["melvorD:Coal_Ore", 2600]]},
+    {"gp": 10000000, "items": [["melvorF:Ash", 3000], ["melvorD:Steel_Bar", 2000], ["melvorD:Fire_Rune", 7500]]},
+    {"gp": 40000000, "items": [["melvorF:Ash", 10000], ["melvorD:Adamantite_Bar", 3500], ["melvorD:Smoke_Rune", 5000]]},
+    {"gp": 150000000, "items": [["melvorF:Ash", 50000], ["melvorD:Runite_Bar", 16500], ["melvorF:Lava_Rune", 26000]]}
+  ],
+  "melvorD:Cooking": [
+    {"gp": 2500000, "items": [["melvorD:Trout", 1000], ["melvorD:Steel_Bar", 800], ["melvorD:Willow_Logs", 1800]]},
+    {"gp": 10000000, "items": [["melvorD:Lobster", 2500], ["melvorD:Mithril_Bar", 1700], ["melvorD:Maple_Logs", 3300]]},
+    {"gp": 40000000, "items": [["melvorD:Shark", 6000], ["melvorD:Adamantite_Bar", 4000], ["melvorD:Mahogany_Logs", 8000]]},
+    {"gp": 150000000, "items": [["melvorD:Manta_Ray", 22000], ["melvorD:Runite_Bar", 16000], ["melvorD:Redwood_Logs", 26000]]}
+  ],
+  "melvorD:Smithing": [
+    {"gp": 2500000, "items": [["melvorD:Steel_Bar", 1200], ["melvorD:Willow_Logs", 1500], ["melvorD:Fire_Rune", 2300]], "demoItems": [["melvorD:Steel_Bar", 1200], ["melvorD:Willow_Logs", 1500], ["melvorD:Trout", 700]]},
+    {"gp": 10000000, "items": [["melvorD:Mithril_Platebody", 400], ["melvorD:Maple_Logs", 3200], ["melvorD:Fire_Rune", 7500]]},
+    {"gp": 40000000, "items": [["melvorD:Adamant_Platebody", 1000], ["melvorD:Mahogany_Logs", 8500], ["melvorD:Smoke_Rune", 5000]]},
+    {"gp": 150000000, "items": [["melvorD:Rune_Platebody", 4000], ["melvorD:Redwood_Logs", 28000], ["melvorF:Lava_Rune", 24000]]}
+  ],
+  "melvorD:Fletching": [
+    {"gp": 2500000, "items": [["melvorD:Steel_Arrows", 8000], ["melvorF:Oak_Longbow", 1200], ["melvorD:Steel_Bar", 800]]},
+    {"gp": 10000000, "items": [["melvorD:Mithril_Arrows", 15000], ["melvorD:Maple_Shortbow", 2400], ["melvorD:Mithril_Bar", 1800]]},
+    {"gp": 40000000, "items": [["melvorF:Adamant_Javelin", 8000], ["melvorF:Yew_Longbow", 5500], ["melvorD:Adamantite_Bar", 3200]]},
+    {"gp": 150000000, "items": [["melvorD:Rune_Arrows", 100000], ["melvorD:Magic_Longbow", 18500], ["melvorF:Rune_Crossbow", 6000]]}
+  ],
+  "melvorD:Crafting": [
+    {"gp": 2500000, "items": [["melvorF:Hard_Leather_Boots", 2000], ["melvorF:Silver_Topaz_Ring", 15], ["melvorD:Silver_Bar", 1500], ["melvorD:Willow_Logs", 1250]]},
+    {"gp": 10000000, "items": [["melvorF:Hard_Leather_Body", 5000], ["melvorF:Gold_Topaz_Necklace", 40], ["melvorD:Gold_Bar", 5000], ["melvorD:Maple_Logs", 2700]]},
+    {"gp": 40000000, "items": [["melvorD:Green_Dhide_Body", 12000], ["melvorF:Small_Urn", 500], ["melvorF:Gold_Topaz_Necklace", 120], ["melvorD:Mahogany_Logs", 7500]]},
+    {"gp": 150000000, "items": [["melvorD:Red_Dhide_Body", 10000], ["melvorF:Medium_Urn", 1800], ["melvorF:Gold_Topaz_Necklace", 700], ["melvorD:Redwood_Logs", 34000]]}
+  ],
+  "melvorD:Runecrafting": [
+    {"gp": 2500000, "items": [["melvorD:Body_Rune", 3000], ["melvorF:Mud_Rune", 600], ["melvorD:Silver_Bar", 1600]]},
+    {"gp": 10000000, "items": [["melvorF:Nature_Rune", 8000], ["melvorF:Steam_Rune", 1700], ["melvorD:Gold_Bar", 3000], ["melvorD:Maple_Logs", 1700]]},
+    {"gp": 40000000, "items": [["melvorF:Lava_Rune", 6500], ["melvorD:Death_Rune", 22000], ["melvorD:Adamantite_Bar", 2000], ["melvorD:Yew_Logs", 4300]]},
+    {"gp": 150000000, "items": [["melvorF:Mystic_Fire_Staff", 8], ["melvorD:Blood_Rune", 130000], ["melvorD:Runite_Bar", 12000], ["melvorD:Magic_Logs", 16500]]}
+  ],
+  "melvorD:Herblore": [
+    {"gp": 2500000, "items": [["melvorF:Seeing_Gold_Potion_I", 100], ["melvorD:Raw_Poison_Fish", 1500], ["melvorD:Silver_Bar", 1700], ["melvorD:Willow_Logs", 1900]]},
+    {"gp": 10000000, "items": [["melvorF:Perfect_Swing_Potion_I", 200], ["melvorD:Raw_Poison_Fish", 4500], ["melvorD:Gold_Bar", 5000], ["melvorD:Maple_Logs", 3700]]},
+    {"gp": 40000000, "items": [["melvorF:Elemental_Potion_I", 500], ["melvorD:Raw_Poison_Fish", 14000], ["melvorD:Body_Rune", 24000], ["melvorD:Mahogany_Logs", 10500]]},
+    {"gp": 150000000, "items": [["melvorF:Diamond_Luck_Potion_I", 100], ["melvorD:Raw_Manta_Ray", 15000], ["melvorD:Runite_Bar", 10000], ["melvorD:Redwood_Logs", 19500]]}
+  ],
+  "melvorD:Summoning": [
+    {"gp": 2500000, "items": [["melvorF:Summoning_Familiar_Octopus", 3500], ["melvorD:Body_Rune", 2700], ["melvorD:Willow_Logs", 1900]]},
+    {"gp": 10000000, "items": [["melvorF:Summoning_Familiar_Centaur", 2700], ["melvorF:Nature_Rune", 7500], ["melvorD:Gold_Bar", 5500]]},
+    {"gp": 40000000, "items": [["melvorF:Summoning_Familiar_Salamander", 35000], ["melvorD:Death_Rune", 29000], ["melvorD:Yew_Logs", 10000]]},
+    {"gp": 150000000, "items": [["melvorF:Summoning_Familiar_Yak", 36000], ["melvorD:Ancient_Rune", 125000], ["melvorD:Magic_Logs", 24000]]}
+  ]
+}

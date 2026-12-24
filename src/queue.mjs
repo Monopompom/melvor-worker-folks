@@ -111,39 +111,45 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
   /**
    * Puts the Folk on its queue's first step: the recipe is selected and the Folk goes on with it (a running Folk on
    * its next action, an idle one is started). A step it can't run stops it with the reason, and the queue waits.
+   * Returns why an idle one didn't start (the room's reason), '' otherwise.
    */
   const startHead = (folk, skill, { start = true } = {}) => {
     const step = model.headOf(queueOf(folk));
-    if (step === undefined) return;
+    if (step === undefined) return '';
     const recipe = recipeOf(skill, step.recipeId);
     if (recipe === undefined) {
       // A recipe that is gone (its mod left): the step goes, the next one is tried.
       folk.queue = model.advance(queueOf(folk));
       log(`queue: ${folk.name} dropped ${step.recipeId} (no such recipe)`);
       changed(folk);
-      startHead(folk, skill, { start });
-      return;
+      return startHead(folk, skill, { start });
     }
     if (!canRun(skill, recipe)) {
       stopWith(folk, skill, templateLangString('MOD_WF_QUEUE_STOP_LEVEL', { recipe: nameOf(recipe) }));
-      return;
+      return 'notStarted';
     }
     const running = hiring.delegated.has(skill) && skill.isActive;
     if (skill.selectedRecipe !== recipe) select(skill, recipe);
+    // Only a start is checked for what refuses the Folk (your level for its tier, the ground): a step taken in place is asked here.
+    if (running && hiring.workRefusal(folk, skill) !== '') {
+      stopWith(folk, skill, hiring.shortRefusal(folk, skill).text);
+      return 'notStarted';
+    }
     if (!covered(folk, skill)) {
       stopWith(folk, skill, waitText(recipe));
-      return;
+      return 'notStarted';
     }
     if (running) {
       // The timer was started for the last recipe: started again for this one, as the Folk (acting.mjs).
       skill.startActionTimer?.();
-      return;
+      return '';
     }
-    if (!start || skill.isActive) return;
+    if (!start || skill.isActive) return '';
     // Stopped inside its last action (inputs ran out): the roster lets it go now rather than on the next tick.
     if (hiring.delegated.has(skill)) hiring.release(skill);
     const why = room()?.startFolk(folk) ?? 'notStarted';
     if (why === 'notStarted') hiring.noteStop(folk, skill, waitText(recipe));
+    return why;
   };
 
   /** The step is done: the next one starts, or the queue ends and the Folk stays on its recipe. */
@@ -245,6 +251,11 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       return true;
     },
     clear,
+    /** An idle Folk that waited on its stock list goes on with its queue: '' or why it didn't start. */
+    go(folk) {
+      const skill = skillFor(folk);
+      return skill === undefined ? 'notStarted' : startHead(folk, skill);
+    },
     /** Every item a step of the Folk's queue uses: its stock keeps them when the room is collected. */
     inputIds(folk) {
       const skill = skillFor(folk);

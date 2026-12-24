@@ -438,6 +438,15 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
     markDirty();
   };
 
+  /** The block goes, to be built again in the game's new language (its titles and buttons are written once). */
+  const unwire = () => {
+    block?.remove();
+    block = null;
+    grid = null;
+    shownKey = '';
+    lastClockText = '';
+  };
+
   const orderCard = (order) => {
     const done = order.state === 'done';
     const card = el('div', `wf-band wf-order${done ? ' wf-order-done' : ''}`);
@@ -609,6 +618,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
   const api = {
     get board() { return board; },
     wire,
+    unwire,
     render,
     markDirty,
     candidates: () => candidates(),

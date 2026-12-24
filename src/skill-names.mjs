@@ -174,6 +174,12 @@ const fitTitle = (title, tries = 0) => {
       whole.forEach((el) => { el.style.whiteSpace = ''; });
       if (whole.length > 0 && !tieEnd()) whole.forEach((el) => { el.style.whiteSpace = 'nowrap'; });
     }
+    // One word wider than the line ("Produktionsplane / r"): it breaks between syllables, with a hyphen, where the
+    // browser knows the language. The page itself says English in every language.
+    if (!fits()) {
+      if (typeof setLang === 'string') title.lang = setLang;
+      title.style.hyphens = 'auto';
+    }
     [title.style.overflowWrap, title.style.wordBreak] = wrap;
   } catch (e) { console.warn('[Worker Folks] title ties failed', e); }
 };

@@ -105,7 +105,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       });
       // The reserve panel and the Payroll bar are drawn with the Folk cards; a Folk's card shows what its hex allows.
       ['reserveChanged', 'folkMoved'].forEach((name) => this.events.on(name, () => { this.renderQueue.folks = true; }));
-      document.addEventListener('worker-folks-language', () => { this.renderQueue.folks = true; this.nextCardDraw = 0; });
+      document.addEventListener('worker-folks-language', () => { this.renderQueue.folks = true; this.nextCardDraw = 0; this.rebuildBlocks = true; });
       this.events.on('folkActionDone', ({ folk }) => this.markCard(folk));
       this.events.on('folkReleased', ({ skill: released, folk }) => {
         // The mod's own stop (a strike, a run to town, a full room) moves nobody: a pick waits for your start.
@@ -282,7 +282,9 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
 
     /** Whether this Folk may work this skill where it stands ('' = yes). */
     workRefusal(folk, skill) {
-      return folk === undefined || skill === undefined ? '' : this.refusal('work', { folk, skillId: skill.id, skill });
+      if (folk === undefined || skill === undefined) return '';
+      const ask = () => this.refusal('work', { folk, skillId: skill.id, skill });
+      return this.skillActions === undefined ? ask() : this.skillActions.inOwnRealm(skill, ask);
     }
 
     /**
@@ -290,9 +292,20 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
      * stands on Grasslands: Mining needs Mountain, … (the journal's Guide lists them)") becomes "Can't work on Mining
      * here" with the whole reason in the tooltip, which may hold it when it keeps the page clear (the user, 15 Dec
      * 2026); a short one stays as it is. A long Qualification reason gets its own short line ("Needs your Fishing at
-     * Abyssal Level 45"): "here" would blame the place (16 Dec 2026).
+     * Abyssal Level 45"): "here" would blame the place (16 Dec 2026). A Folk that waits on its stock list is judged by
+     * its lines, not by what the page shows.
      */
     refusalLine(folk, skill) {
+      return this.cardWaits(folk) ? this.keep.refusal(folk) : this.shortRefusal(folk, skill);
+    }
+
+    /** It stands still on its stock list and starts by itself. */
+    cardWaits(folk) {
+      return ['full', 'inputs'].includes(this.keep?.stateOf(folk) ?? null);
+    }
+
+    /** The refusal for what the skill has picked, as such a line. */
+    shortRefusal(folk, skill) {
       const full = this.workRefusal(folk, skill);
       if (full === '' || [...full].length <= 48) return { text: full, tip: '' };
       const own = this.qualification?.reasonFor(folk, skill) === full ? this.qualification.shortFor(folk, skill) : '';
@@ -326,6 +339,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
     stopFolk(folk, { evenStunned = false } = {}) {
       // A job's Stop ends the job: its Shift Slot and wage stop at once.
       if (folk.job !== null) return this.jobs?.set(folk, null) ?? false;
+      this.keep?.halt(folk);
       const skill = this.skillOf(folk);
       if (skill === undefined || !this.delegated.has(skill)) return false;
       if (evenStunned) this.clearStun(skill);
@@ -402,6 +416,8 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
      */
     idleWhy(folk) {
       if (folk === undefined || folk.skillId === null || folk.job !== null || this.statusOf(folk) !== 'idle') return '';
+      const waits = this.keep?.waitText(folk) ?? '';
+      if (waits !== '') return waits;
       if (this.slotsUsed >= this.shiftSlots) return getLangString('MOD_WF_IDLE_NO_SLOT');
       const note = this.stopNotes.get(folk.id);
       if (note === undefined || note.skillId !== folk.skillId) return '';
@@ -818,7 +834,14 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       if (draw !== 'none') this.nextCardDraw = now + cardDraw.CARD_WORK_MS;
       if (draw === 'all') {
         this.wireHelp();
+        // The game's language changed: the blocks' titles, buttons and tooltips are written once, so they are built again.
+        if (this.rebuildBlocks === true) {
+          this.rebuildBlocks = false;
+          layout?.unwire();
+          [dashboard, this.flow, this.workOrders, this.commissions, this.elders].forEach((part) => part?.unwire?.());
+        }
         dashboard?.wire(); // before the layout: it finds the Overview block by id
+        this.flow?.wire(); // the Production block
         this.workOrders?.wire(); // the Work Orders block, likewise
         this.commissions?.wire(); // and the Township Commissions block
         this.elders?.wire(); // and the Guild Elders block (hidden until the first Elder)
@@ -885,8 +908,13 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
             // Not qualified yet, or refused where it stands (Voyage): the reason, not "ready".
             const why = this.refusalLine(folk, skill).text;
             if (why !== '') return why;
+            // Its goods are all in stock, or it waits for inputs: it starts by itself.
+            const waits = this.keep?.waitText(folk) ?? '';
+            if (waits !== '') return waits;
             return templateLangString('MOD_WF_CARD_READY', { skill: this.skillName(skill) });
           }
+          const change = this.keepView?.changeText(folk) ?? '';
+          if (change !== '') return change;
           const action = this.currentActionName(skill);
           return action === null ? getLangString('MOD_WF_CARD_WORKING') : templateLangString('MOD_WF_CARD_WORKING_ON', { action });
         },
@@ -901,9 +929,10 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         workRefused: (folk) => {
           if (folk.job !== null) return this.jobs?.isRunning(folk) === true ? this.jobs.waitText(folk) !== '' : !this.struck(folk);
           const skill = this.skillOf(folk);
-          return skill !== undefined && !this.delegated.has(skill) && !this.struck(folk) && this.workRefusal(folk, skill) !== '';
+          return skill !== undefined && !this.delegated.has(skill) && !this.struck(folk) && this.refusalLine(folk, skill).text !== '';
         },
         onStop: (folk) => this.stopFolk(folk),
+        waits: (folk) => this.cardWaits(folk),
         stopText: () => getLangString('MOD_WF_BUTTON_STOP'),
         // In the currency the Folk's skill pays right now (AP on an Abyssal action), like the Worker popup (build .55).
         wageText: (folk) => this.wageLine(folk, this.workOf(folk))?.text ?? '',
@@ -1074,6 +1103,9 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         moment: (folk) => this.moments?.cardView(folk) ?? null,
         commission: (folk) => this.commissions?.cardView(folk),
         queue: (folk) => this.queue?.cardView(folk) ?? null,
+        keep: (folk) => this.keepView?.cardRow(folk),
+        keepTiles: (folk) => this.keepView?.cardTiles(folk) ?? null,
+        onKeep: (folk) => this.keepView?.open(folk),
         frozenSlots: () => this.health?.frozenSlotsView() ?? [],
         tipItems: (root) => this.room?.tipTiles(root),
         frozenTitle: () => getLangString('MOD_WF_SLOT_FROZEN_TITLE'),
@@ -1111,6 +1143,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       super.render();
       this.renderFolks();
       dashboard?.render();
+      this.flow?.render();
       this.workOrders?.render();
       this.commissions?.render();
       this.elders?.render();
@@ -1300,6 +1333,11 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       const folk = worker !== undefined && this.crew.byId(worker.id) === worker ? worker : undefined;
       const outcome = this.lastOutcome ?? 'ok';
       this.lastOutcome = undefined;
+      // A changeover to another item: time that made nothing, paid and no more (no XP, no finds, no traits).
+      if (outcome === 'change') {
+        this.payroll?.chargeTime?.(folk, skill, intervalMs);
+        return;
+      }
       if (folk !== undefined && intervalMs > 0) this.addFolkMastery(folk, intervalMs);
       this.events.emit('folkActionDone', { skill, folk, outcome, intervalMs, offline: !this.game._isInOnlineLoop });
     }

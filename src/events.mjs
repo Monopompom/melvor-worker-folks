@@ -46,6 +46,10 @@ export const EVENT_NAMES = [
   'generalStrike',
   // A Folk's recipe queue changed: a step added, removed, done, or the queue cleared { folk } (round 5).
   'queueChanged',
+  // A Folk's keep lines changed, or what it does with them (another line, a changeover, waiting) { folk }.
+  'keepChanged',
+  // A workshop's site opened, closed, counted its last good or was built { skillId, what: 'open' | 'close' | 'made' | 'built' }.
+  'workshopChanged',
   'roomFull',
   'roomDry',
   'roomChanged',
