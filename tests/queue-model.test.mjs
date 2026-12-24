@@ -108,3 +108,10 @@ test('indexNow: a step drawn before others ended is found where it is now, or no
   assert.equal(q.indexNow([...shown, step('d')], shown, 1), -1);
   assert.equal(q.indexNow(undefined, shown, 1), -1);
 });
+
+test('a chained item leaves space: its share of the later step, and on its own stock half the room at most', () => {
+  assert.equal(q.chainFree({ freeMs: 100, capMs: 100, heldMs: 0, inputs: 1, ownStock: false }), 100);
+  assert.equal(q.chainFree({ freeMs: 100, capMs: 100, heldMs: 0, inputs: 1, ownStock: true }), 50);
+  assert.equal(q.chainFree({ freeMs: 100, capMs: 100, heldMs: 10, inputs: 4, ownStock: true }), 15);
+  assert.equal(q.chainFree({ freeMs: 100, capMs: 100, heldMs: 60, inputs: 1, ownStock: true }), 0);
+});

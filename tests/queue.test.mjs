@@ -301,3 +301,34 @@ test('a step the Folk is refused stops a working Folk on it with the reason', ()
   assert.equal(w.notes.at(-1), 'no');
   assert.equal(w.folk.queue[0].recipeId, 'a:Dagger', 'the queue waits on it');
 });
+
+test('a next step without its inputs fetches them where auto-restock may, and else is told as out of inputs', () => {
+  const fetched = [];
+  const dry = [];
+  w.hiring.room.fetchFor = () => { fetched.push(w.skill.selectedRecipe.id); w.stock.set('i:Bar', 20); return true; };
+  w.hiring.room.ranDry = (f) => dry.push(f.id);
+  w.api.add(w.folk, 'a:Bar', 1);
+  w.api.add(w.folk, 'a:Dagger', 2);
+  w.made('i:Bar', 1);
+  w.actionDone();
+  assert.deepEqual(fetched, ['a:Dagger'], 'asked with the new step selected');
+  assert.equal(w.skill.isActive, true);
+  assert.deepEqual(w.notes, []);
+  assert.deepEqual(dry, []);
+  w.stock.clear();
+  w.api.clear(w.folk);
+  w.hiring.room.fetchFor = () => false;
+  w.api.add(w.folk, 'a:Bar', 1);
+  w.api.add(w.folk, 'a:Dagger', 2);
+  w.made('i:Bar', 1);
+  w.actionDone();
+  assert.equal(w.skill.isActive, false);
+  assert.deepEqual(dry, ['f1'], 'a delivery or a restock starts it');
+});
+
+test('on its own stock a chain leaves half the room for the step it works now', () => {
+  w.hiring.room.usesStock = () => true;
+  w.api.add(w.folk, 'a:Bar', 30);
+  w.api.add(w.folk, 'a:Dagger', 5);
+  assert.equal(w.api.route({ folk: w.folk, skill: w.skill }, w.item('i:Bar'), 16), 10, '20 s of room, 1 s a bar');
+});

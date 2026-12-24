@@ -14,10 +14,21 @@ export function install(ctx, { getHiring, model, log }) {
   const inputsCache = new Map();
   /** Receivers a delivery may have unblocked: looked at after the tick (never inside the supplier's action). */
   const toWake = new Set();
+  /** Receivers a delivery found no space with: old goods they can't use make way after the tick. */
+  const toClear = new Set();
   /** `supplierId|receiverId` → 'direct' | 'carried', another mod's answer, kept until a move, a load or refreshLinks. */
   const reach = new Map();
   /** Folk id → item id → how much of its stock a line brought. */
   const credit = new Map();
+  /** Depot id → item id → how much of the depot's stock a carried line brought: its members draw on it. */
+  const depotCredit = new Map();
+  /** Whether a supplier of this Folk makes the item: goods a courier brings then count as the line's. */
+  const lineMakes = (folk, itemId) => crew().suppliersOf(folk.id).some((s) => productsOf(s).includes(itemId));
+  /** How much of a depot's stock of an item counts as this Folk's line; `have`, what lies there. */
+  const lineAt = (folk, depotId, itemId, have) => {
+    const n = Math.min(depotCredit.get(depotId)?.get(itemId) ?? 0, have);
+    return n > 0 && lineMakes(folk, itemId) ? n : 0;
+  };
   /** Folk id → the lines' share of what it used lately (the model's running share). */
   const share = new Map();
   /** True while a recipe is being read: its modifiers may ask for a rate, which must not read a recipe again. */
@@ -145,8 +156,12 @@ export function install(ctx, { getHiring, model, log }) {
       const known = share.get(folk?.id);
       if (known !== undefined || folk === undefined) return known ?? 0;
       const mine = credit.get(folk.id);
-      if (mine === undefined) return 0;
-      return model.coverage(inputsOf(folk).perAction.map(({ id, qty }) => ({ qty, line: Math.min(mine.get(id) ?? 0, room()?.stockQty?.(folk, id) ?? 0) }))) ?? 0;
+      const depotId = room()?.depotIdOf?.(folk) ?? null;
+      if (mine === undefined && !depotCredit.has(depotId)) return 0;
+      return model.coverage(inputsOf(folk).perAction.map(({ id, qty }) => {
+        const have = room()?.stockQty?.(folk, id) ?? 0;
+        return { qty, line: Math.min((mine?.get(id) ?? 0) + lineAt(folk, depotId, id, have), have) };
+      })) ?? 0;
     },
     /** The receiver's Produce Rate bonus now. */
     bonus(folk) {
@@ -166,22 +181,36 @@ export function install(ctx, { getHiring, model, log }) {
     },
     /** A courier's delivery: a line's goods when a supplier of this Folk makes them, else goods from anywhere. */
     carried(folk, itemId, qty) {
-      if (unlocked() && crew().suppliersOf(folk.id).some((s) => productsOf(s).includes(itemId))) api.arrived(folk, itemId, qty);
+      if (unlocked() && lineMakes(folk, itemId)) api.arrived(folk, itemId, qty);
+    },
+    /** The same at a tent depot: `before`, what lay there. Goods for any member with a supplier that makes them. */
+    carriedToDepot(depotId, members, itemId, qty, before) {
+      if (!unlocked() || !(qty > 0) || !members.some((folk) => lineMakes(folk, itemId))) return;
+      const mine = depotCredit.get(depotId) ?? new Map();
+      mine.set(itemId, Math.min(mine.get(itemId) ?? 0, before) + qty);
+      depotCredit.set(depotId, mine);
     },
     /**
-     * What one action of a Folk used (room.mjs, as it pays): [{ id, qty, stock, left }], `stock` what its stock gave and
-     * `left` what is still there; `ms` the action's time.
+     * What one action of a Folk used (room.mjs, as it pays): [{ id, qty, stock, left, depot }], `stock` what its stock
+     * gave and `left` what is still there; `depot` { id, qty, left } the same for the depot it shares; `ms` the action's
+     * time.
      */
     used(folk, items, ms) {
       const mine = credit.get(folk.id);
       if (mine === undefined && crew().suppliersOf(folk.id).length === 0) return;
-      const parts = items.map(({ id, qty, stock, left }) => {
+      const parts = items.map(({ id, qty, stock, left, depot }) => {
+        let shared = 0;
+        if (depot !== undefined && depot.qty > 0) {
+          const brought = lineAt(folk, depot.id, id, depot.qty + depot.left);
+          shared = Math.min(brought, depot.qty);
+          if (shared > 0) depotCredit.get(depot.id).set(id, Math.min(brought - shared, depot.left));
+        }
         const have = mine?.get(id) ?? 0;
         const line = Math.min(have, stock);
         const rest = Math.min(have - line, left);
         if (rest > 0) mine.set(id, rest);
         else mine?.delete(id);
-        return { qty, line };
+        return { qty, line: line + shared };
       });
       const next = model.blend(share.get(folk.id), model.coverage(parts), ms);
       if (next !== undefined) share.set(folk.id, next);
@@ -228,8 +257,10 @@ export function install(ctx, { getHiring, model, log }) {
       const per = model.unitMs(perAction, intervalMs, item.id);
       // Carried: it waits in the supplier's own room for a courier, as far as that holds; the rest goes on as usual.
       if (reachOf(folk, receiver) === 'carried') return per > 0 ? room().keepForLine(acting, item, quantity) : 0;
-      const free = room().capMs(receiver) - room().usedMs(receiver);
+      const capMs = room().capMs(receiver);
+      const free = model.freeFor({ freeMs: capMs - room().usedMs(receiver), capMs, heldMs: receiver.room.stock?.[item.id]?.ms ?? 0, inputs: perAction.length });
       const { toRoom } = model.split(quantity, free, per);
+      if (toRoom < quantity && per > 0) toClear.add(receiver.id);
       if (toRoom === 0) return 0;
       room().putStock(receiver, item.id, toRoom, toRoom * per);
       api.arrived(receiver, item.id, toRoom);
@@ -301,7 +332,16 @@ export function install(ctx, { getHiring, model, log }) {
 
   // Receivers a delivery may have unblocked start again after the tick, as a Restock starts a Folk.
   ctx.patch(Game, 'tick').after(function () {
-    if (hiring === undefined || toWake.size === 0) return;
+    if (hiring === undefined) return;
+    if (toClear.size > 0) {
+      const full = [...toClear];
+      toClear.clear();
+      full.forEach((id) => {
+        const folk = crew().byId(id);
+        if (folk !== undefined) room()?.clearOld?.(folk);
+      });
+    }
+    if (toWake.size === 0) return;
     const ids = [...toWake];
     toWake.clear();
     ids.forEach((id) => {
@@ -345,12 +385,25 @@ export function install(ctx, { getHiring, model, log }) {
   ctx.onCharacterLoaded(() => {
     reach.clear();
     credit.clear();
+    depotCredit.clear();
     share.clear();
     // Which part of a saved stock its lines brought isn't saved: what a supplier makes counts as theirs.
     if (!unlocked()) return;
     crew().all.forEach((folk) => {
       const ids = new Set(crew().suppliersOf(folk.id).flatMap((s) => productsOf(s)));
       Object.keys(folk.room?.stock ?? {}).filter((id) => ids.has(id)).forEach((id) => api.arrived(folk, id, room()?.stockQty?.(folk, id) ?? 0));
+    });
+  });
+
+  // The same for a tent depot's stock, once the other mod has said which depot each Folk shares.
+  ctx.onInterfaceReady?.(() => {
+    if (!unlocked()) return;
+    crew().all.forEach((folk) => {
+      const depotId = room()?.depotIdOf?.(folk) ?? null;
+      const stock = depotId === null ? undefined : hiring.depots?.roomFor(depotId)?.room?.stock;
+      Object.entries(stock ?? {}).forEach(([id, { qty }]) => {
+        if (lineMakes(folk, id)) depotCredit.set(depotId, (depotCredit.get(depotId) ?? new Map()).set(id, qty));
+      });
     });
   });
 

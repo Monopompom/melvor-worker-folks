@@ -185,6 +185,18 @@ test('an action is counted for the Folk that held the skill as it fired', () => 
   assert.deepEqual(done, [['test:Mining', 3000, 'a']]);
 });
 
+test('off for the session, a skill a Folk was at when you saved doesn\'t stay running with nobody at it', () => {
+  const run = (options, active) => {
+    const s = setup({ folks: [{ id: 'a', skillId: 'test:Mining' }], ...options });
+    [s.skill, s.other].forEach((k) => { k.isActive = true; });
+    game.activeAction = active === undefined ? undefined : s[active];
+    onLoad(s);
+    return [s.skill, s.other].filter((k) => k.reset === true).map((k) => k.id);
+  };
+  assert.deepEqual(run({ disabled: true }), ['test:Mining'], 'only the one a Folk holds');
+  assert.deepEqual(run({ disabled: true }, 'skill'), [], 'your own run goes on');
+});
+
 test('a Folk put on your skill while you are stunned there ends your run', () => {
   const s = setup();
   const on = {};

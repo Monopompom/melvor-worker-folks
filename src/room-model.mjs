@@ -275,6 +275,24 @@ export function surplus({ room, perAction, intervalMs, capMs }) {
 }
 
 /**
+ * What of the stock is more than each input's even share of the room: the stacks a supply line or a queue's chain
+ * filled the room with, so that the recipe's other inputs found no space. `spare` ids are left out (they go home whole).
+ * [{ id, qty, ms }], [] with nothing over.
+ */
+export function overShare({ room, perAction, capMs }) {
+  const inputs = (perAction ?? []).filter(({ qty }) => qty > 0);
+  if (inputs.length < 2) return [];
+  const share = capMs / inputs.length;
+  return inputs.flatMap(({ id }) => {
+    const stack = room?.stock?.[id];
+    if (stack === undefined || !(stack.qty > 0) || !(stack.ms > share)) return [];
+    const unit = stack.ms / stack.qty;
+    const qty = Math.min(stack.qty, Math.ceil((stack.ms - share) / unit));
+    return [{ id, qty, ms: qty * unit }];
+  });
+}
+
+/**
  * Hours of work the stock feeds now: the actions its scarcest input covers. Goods the recipe (`perAction`, one action's
  * inputs [{ id, qty }]) doesn't use feed nothing.
  */

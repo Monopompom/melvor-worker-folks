@@ -222,7 +222,10 @@ test('carryGive to a depot shares its free room among its members', () => {
   w.depots.set('tent', depot);
   roomModel.put(courier.room, 'ore', 9, 9_000, 'stock');
   roomModel.put(courier.room, 'coal', 9, 9_000, 'stock');
+  const told = [];
+  w.hiring.supply = { ...w.hiring.supply, carriedToDepot: (id, members, itemId, qty, before) => told.push([id, members.map((f) => f.id), itemId, qty, before]) };
   const r = w.api.give('c', { depot: 'tent' });
+  assert.deepEqual(told, [['tent', ['a', 'b'], 'ore', 2, 0], ['tent', ['a', 'b'], 'coal', 2, 0]], 'the supply lines hear of it');
   assert.deepEqual(r.items, [{ itemId: 'ore', qty: 2 }, { itemId: 'coal', qty: 2 }]);
   assert.equal(roomModel.usedMs(depot.room), 4_000);
   assert.deepEqual(w.woken, ['tent']);

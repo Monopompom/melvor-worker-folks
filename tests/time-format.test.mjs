@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shortTime, hoursText } from '../src/time-format.mjs';
+import { shortTime, hoursText, workHoursText } from '../src/time-format.mjs';
 
 test('shortTime never shows 60s or a leading 0h (scan A-12, C-26)', () => {
   assert.equal(shortTime(299500), '5m 0s');
@@ -22,4 +22,16 @@ test('hoursText rounds down to one decimal under 100 h', () => {
   assert.equal(hoursText(99.99), '99.9');
   assert.equal(hoursText(123.7), '123');
   assert.equal(hoursText(Infinity), '∞');
+});
+
+test('a few minutes of work read "<0.1", with the decimal mark of the player\'s language', () => {
+  assert.equal(workHoursText(0.02), '<0.1');
+  assert.equal(workHoursText(0), '0.0');
+  assert.equal(workHoursText(0.1), '0.1');
+  assert.equal(workHoursText(2.56), '2.5');
+  globalThis.formatFixed = (n, d) => n.toFixed(d).replace('.', ',');
+  try {
+    assert.equal(workHoursText(0.02), '<0,1');
+    assert.equal(workHoursText(8), '8,0');
+  } finally { delete globalThis.formatFixed; }
 });

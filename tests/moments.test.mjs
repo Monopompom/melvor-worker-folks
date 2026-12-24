@@ -192,3 +192,24 @@ test('an answer for a Folk that has died since the popup was drawn does nothing'
   assert.equal(w.api.answer(folk, 'yes'), false);
   assert.equal(folk.said, undefined);
 });
+
+test('a question that opened and closed by itself while you were away brings no empty popup', () => {
+  const folk = w.crew.hire('Junior');
+  w.api.register(def('worker_folks:Ask'));
+  const pushed = [];
+  w.api.awayPush = (item) => pushed.push(item);
+  const away = (after) => {
+    globalThis.game._isInOnlineLoop = false;
+    w.hooks.enterOfflineLoop();
+    w.crew.moments = { gapMs: 0, warned: false };
+    w.api.check();
+    assert.equal(w.api.openCount(), 1);
+    after();
+    w.hooks.exitOfflineLoop();
+    globalThis.game._isInOnlineLoop = true;
+  };
+  away(() => { folk.moment = null; });
+  assert.deepEqual(pushed, []);
+  away(() => {});
+  assert.equal(pushed.length, 1, 'still open: told');
+});

@@ -111,11 +111,16 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
         // The mod's own stop (a strike, a run to town, a full room) moves nobody: a pick waits for your start.
         if (folk === undefined || this.forcing) return;
         this.pending.forEach((id, skill) => {
-          // A hand-over click: the player's start that follows takes the skill, once it is accepted (delegation.mjs).
-          if (id === null && skill === released && this.handingOver === skill) return;
-          // The Folk that holds the skill this one is to go to keeps it until your start there, as the page says.
-          if (id === folk.id && this.crew.bySkill(skill.id) !== undefined) return;
-          if (id === folk.id || (id === null && skill === released)) this.applyPending(skill);
+          if (id === null) {
+            // A hand-over click: the player's start that follows takes the skill, once it is accepted (delegation.mjs).
+            if (skill === released && this.handingOver !== skill) this.applyPending(skill);
+            return;
+          }
+          if (id !== folk.id) return;
+          // A click on the skill's own page stops the Folk before it starts it on the thing you clicked: whether it stays
+          // stopped is known once the click is over. A Stop button and a stop inside an action are over already.
+          if (this.stoppingFolk || this.folkTurn || !this.game._isInOnlineLoop) this.moveReleased(folk, skill);
+          else queueMicrotask(() => { if (!this.delegated.has(released)) this.moveReleased(folk, skill); });
         });
       });
       this.events.on('folkFired', ({ folk }) => {
@@ -391,6 +396,8 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       this.forcing = true;
       try {
         if (!skill.stop()) this.release(skill);
+        // The game refused (a Golbin Raid): nobody holds it any more, so it must not stay running with nobody at it.
+        if (skill.isActive && !this.delegated.has(skill)) skill.resetActionState?.();
       } finally {
         this.forcing = previous;
       }
@@ -693,6 +700,16 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       this.crew.assign(folk.id, skill.id);
     }
 
+    /**
+     * A Folk that stopped goes to the skill it waited for, when that is free: another Folk there keeps it until your
+     * start, and so do you while you work it yourself, as the page says.
+     */
+    moveReleased(folk, skill) {
+      if (this.pending.get(skill) !== folk.id) return;
+      if (this.crew.bySkill(skill.id) !== undefined || this.game.activeAction === skill) return;
+      this.applyPending(skill);
+    }
+
     assignmentText(folk) {
       const job = this.jobs?.of(folk);
       if (job !== undefined) return job.name;
@@ -783,7 +800,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
           const n = (v) => numbers.shortNumber(Math.floor(v));
           const error = (key, args) => { this.game.notifications.createErrorNotification('worker_folks:reserve', templateLangString(key, { currency: name, ...args })); return false; };
           if (plan.outcome === 'empty') return error('MOD_WF_RESERVE_NO_AMOUNT', {});
-          if (plan.outcome === 'full') return error('MOD_WF_RESERVE_FULL', { capacity: n(payroll.capacityOf(id)) });
+          if (plan.outcome === 'full') return error(payroll.capacityOf(id) === 0 ? 'MOD_WF_RESERVE_UNUSED' : 'MOD_WF_RESERVE_FULL', { capacity: n(payroll.capacityOf(id)) });
           if (plan.outcome === 'nothing') return error('MOD_WF_RESERVE_NOTHING', {});
           if (!payroll.deposit(id, plan.deposit)) return false;
           // More than the room or the bank: what fits goes in, and the toast says so (scan A-25, build .112).
@@ -1071,7 +1088,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
           // with its icon too.
           const line = (t) => {
             const base = t.qty > 0 ? templateLangString('MOD_WF_NAME_QTY', { name: t.name, qty: numberWithCommas(t.qty) }) : t.name;
-            const text = t.charges === undefined ? base : templateLangString('MOD_WF_NAME_PAREN', { name: base, detail: templateLangString('MOD_WF_GEAR_TIP_CHARGES', { count: numberWithCommas(t.charges) }) });
+            const text = t.charges === undefined ? base : templateLangString('MOD_WF_NAME_PAREN', { name: base, detail: t.charges === 1 ? getLangString('MOD_WF_GEAR_TIP_CHARGES_ONE') : templateLangString('MOD_WF_GEAR_TIP_CHARGES', { count: numberWithCommas(t.charges) }) });
             return { media: t.media, text };
           };
           const tip = s.filled === 0 ? [getLangString('MOD_WF_GEAR_TIP_EMPTY')] : s.worn.map(line);

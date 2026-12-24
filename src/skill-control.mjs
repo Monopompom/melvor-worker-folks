@@ -370,8 +370,17 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       // The space stays outside the no-wrap piece: a long status (German, 375px) can then end its line there
       // and put "· 0 of 11 …" on the next, instead of pushing it past the card's edge (build .369).
       const sep = getLangString('MOD_WF_DOT_SEP');
-      piece.textContent = status === '' ? slots : `${sep.trimStart()}${slots}`;
-      if (status !== '' && sep !== sep.trimStart()) parts.push(document.createTextNode(' '));
+      const spaced = sep !== sep.trimStart();
+      piece.textContent = status === '' || !spaced ? slots : `${sep.trimStart()}${slots}`;
+      if (status !== '' && spaced) parts.push(document.createTextNode(' '));
+      else if (status !== '') {
+        // The Japanese dot has no space and may not start a line: it stays with the status and the line can end after
+        // it. Inside the no-wrap piece it tore the status's last character off onto the next line.
+        const dot = document.createElement('span');
+        dot.className = 'wf-subtle font-w400';
+        dot.textContent = sep;
+        parts.push(dot, document.createElement('wbr'));
+      }
       parts.push(piece);
     }
     const key = JSON.stringify([status, showSlots ? slots : '', tone]);

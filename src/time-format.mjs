@@ -39,3 +39,8 @@ export function hoursText(h) {
   const tenth = Math.floor(h * 10) / 10;
   return typeof formatFixed === 'function' ? formatFixed(tenth, 1) : tenth.toFixed(1);
 }
+
+/** Hours of work: a few minutes read "<0.1", never "0.0", with the player's own decimal mark ("<0,1" in German). */
+export function workHoursText(h) {
+  return h > 0 && h < 0.1 ? `<${hoursText(0.1)}` : hoursText(h);
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { surplus, ROOM_HOURS, BAG_HOURS, BAG_SHARE, BAG_RECIPES, bagHours, bagRange, bagPackage, capacityMs, isEmpty, usedMs, fits, put, take, qtyOf, entries, stockCovers, restockPlan, fillView, splitForBank, ACCESS, normalizeAccess, stateOf, putPurse, purseEntries, takePurse, leftoverIds, stockHours, restockDue, restockAtOptions, defaultRestockAt } from '../src/room-model.mjs';
+import { overShare, surplus, ROOM_HOURS, BAG_HOURS, BAG_SHARE, BAG_RECIPES, bagHours, bagRange, bagPackage, capacityMs, isEmpty, usedMs, fits, put, take, qtyOf, entries, stockCovers, restockPlan, fillView, splitForBank, ACCESS, normalizeAccess, stateOf, putPurse, purseEntries, takePurse, leftoverIds, stockHours, restockDue, restockAtOptions, defaultRestockAt } from '../src/room-model.mjs';
 import { FOLK_OWN_ITEMS, isFolkGear } from '../src/loadout-model.mjs';
 import { TIERS, createRoom, normalizeRoom } from '../src/folk.mjs';
 
@@ -264,4 +264,14 @@ test('a room over its size sends home whole actions of its stock, as few as it t
   assert.deepEqual(plan(0), [{ id: 'coal', qty: 20 }, { id: 'iron', qty: 10 }], 'never more than it holds');
   plan(12_500).forEach(({ id, qty }) => take(room, id, qty, 'stock'));
   assert.equal(usedMs(room), 12_000);
+});
+
+test('an input over its even share of the room is what goes back; a recipe of one input has none', () => {
+  const room = createRoom();
+  put(room, 'ore', 100, 100_000, 'stock');
+  put(room, 'coal', 10, 10_000, 'stock');
+  const two = [{ id: 'ore', qty: 1 }, { id: 'coal', qty: 1 }];
+  assert.deepEqual(overShare({ room, perAction: two, capMs: 110_000 }), [{ id: 'ore', qty: 45, ms: 45_000 }]);
+  assert.deepEqual(overShare({ room, perAction: two, capMs: 400_000 }), []);
+  assert.deepEqual(overShare({ room, perAction: two.slice(0, 1), capMs: 50_000 }), []);
 });

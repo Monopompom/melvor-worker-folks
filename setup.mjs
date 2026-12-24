@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-24.450';
+export const BUILD = '2026-12-24.462';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -22,7 +22,14 @@ export async function setup(ctx) {
   const lang = await ctx.loadModule('src/lang.mjs');
   const conflicts = await ctx.loadModule('src/conflicts.mjs');
   // Every popup we open runs this on render: skill names get their icon and bold.
-  const { didRender: popupDidRender, titleName } = await ctx.loadModule('src/skill-names.mjs');
+  const { didRender: popupDidRender, titleName, setOwnNames } = await ctx.loadModule('src/skill-names.mjs');
+  const { keepFocus } = await ctx.loadModule('src/popup-focus.mjs');
+  // A Folk or a plan named after a skill ("Magic Cora") keeps its name plain.
+  setOwnNames(() => {
+    const crew = game.skills.getObjectByID('worker_folks:Hiring')?.crew;
+    if (crew === undefined) return [];
+    return [...crew.all, ...crew.elders].flatMap((f) => [f.name, f.born]).concat((crew.plans ?? []).map((p) => p?.name));
+  });
 
   // 0. Incompatible mods (Multitasking): both change which skill the game treats as active.
   //    Checked now (mods loaded before us) and again once every mod is in (loaded after us).
@@ -38,6 +45,7 @@ export async function setup(ctx) {
   const disable = (conflict) => {
     if (state.disabled) return;
     state.disabled = true;
+    state.onOff?.();
     console.warn(`[Worker Folks] disabled: incompatible mod "${conflict.title}" is loaded`);
     ctx.onInterfaceReady(() => {
       SwalLocale.fire({
@@ -61,6 +69,9 @@ export async function setup(ctx) {
     const late = conflicts.findConflict(loadedNames(), { hasNamespace });
     if (late !== null) disable(late); // registered already: delegation and the Worker box stay inert
   });
+
+  const { liveCtx } = await ctx.loadModule('src/live-ctx.mjs');
+  ctx = liveCtx(ctx, Game, () => state.disabled);
 
   const { createHiringClass } = await ctx.loadModule('src/hiring-skill.mjs');
   const page = await ctx.loadModule('src/page.mjs');
@@ -115,6 +126,7 @@ export async function setup(ctx) {
     tips,
     marquee: marqueeLine,
     popupDidRender,
+    keepFocus,
     log,
   });
   const consumptionRules = await ctx.loadModule('src/consumption-model.mjs');
@@ -336,6 +348,7 @@ export async function setup(ctx) {
     log,
   });
   shopHooks.afterShopData();
+  state.onOff = shopHooks.switchOff;
 
   // 4. Page container must be in the DOM before the game initialises skill menus
   //    (that happens right after the interfaceAvailable hook).
@@ -444,7 +457,6 @@ export async function setup(ctx) {
   });
 
   // 5d3'''a. Recipe queues (round 5): up to three steps per Folk in its skill, a chain kept in its own stock.
-  const { keepFocus } = await ctx.loadModule('src/popup-focus.mjs');
   const pickerList = (await ctx.loadModule('src/picker-list.mjs')).createPickerList({ model: await ctx.loadModule('src/picker-model.mjs') });
   (await ctx.loadModule('src/queue.mjs')).install(ctx, { swalClass, keepFocus, pickerList,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
@@ -656,7 +668,7 @@ export async function setup(ctx) {
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: elderRules,
     traitModel: traitRules,
-    pricing: pricingRules,
+    pricing,
     twoLessonsLevel: milestones.ELDERS_TWO_LEVEL,
     popupDidRender,
     titleName,

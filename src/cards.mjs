@@ -2,6 +2,12 @@
 
 export const LIST_ID = 'worker-folks-folks';
 export const EMPTY_ID = 'worker-folks-empty';
+
+/** A button's label as its word and its count: "Gear 2/5", or with no space between them, as Japanese and Chinese have it. */
+export function splitCount(text) {
+  const m = /^(\D*[^\d\s])(\s*\d.*)$/.exec(text);
+  return m === null ? { word: text, count: '' } : { word: m[1], count: m[2] };
+}
 const CARD_TEMPLATE_ID = 'wf-folk-card-template';
 const FROZEN_TEMPLATE_ID = 'wf-frozen-slot-template';
 
@@ -274,8 +280,9 @@ function fillCard(col, folk, view) {
   set('town-badge', (el) => {
     const local = view.local?.(folk) ?? null;
     el.classList.toggle('d-none', local === null);
-    if (local === null || el.getAttribute('src') === local.badge) return;
-    el.src = local.badge;
+    if (local === null) return;
+    // The words follow the game's language, the picture stays.
+    if (el.getAttribute('src') !== local.badge) el.src = local.badge;
     setAttr(el, 'alt', local.badgeTip);
     view.tip(el, local.badgeTip);
   });
@@ -774,11 +781,9 @@ function fillCard(col, folk, view) {
   // Promote / Gear / Fire it was out of sight on a phone); the staff line then leaves it out, so it is said once.
   const strikeReason = info !== null && info.debtOnly !== true ? info.reason ?? '' : '';
   // Gear and Traits on a phone (build .136): the icon and the count, the word hidden but read out; the button's text
-  // "Gear 2/5" splits at its last space when it ends in a count.
+  // "Gear 2/5" splits before its count.
   const iconAndWords = (el, icon, text) => {
-    const m = /^(\S+)\s+(.+)$/.exec(text);
-    const word = m === null ? text : m[1];
-    const count = m === null ? '' : ` ${m[2]}`;
+    const { word, count } = splitCount(text);
     const key = `${icon}|${text}`;
     if (el.dataset.wfIconText === key) return;
     el.dataset.wfIconText = key;

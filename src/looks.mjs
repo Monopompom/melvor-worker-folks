@@ -19,7 +19,7 @@ export function install(ctx, { swalClass, getHiring, model, art, popupDidRender,
     return face;
   };
   const faceOf = (folk) => folk.look ?? faceFromId(folk.id);
-  const hasVoyage = () => { try { return game.registeredNamespaces.hasNamespace('voyage'); } catch { return false; } };
+  const hasVoyage = () => { try { return game.skills.getObjectByID('voyage:Voyage') !== undefined; } catch { return false; } };
   const statesOf = (folk) => model.markStates({ mastery: hiring.masteryLevelOf(folk), strikes: folk.strikes, counts: folk.marks, voyage: hasVoyage() });
   const picture = (folk, tier, look, elder) => ({
     tier,

@@ -221,3 +221,14 @@ test('strike talk: Settle now opens the Settle all bill, never while away or whe
   assert.deepEqual(w.settles, ['settle']);
   assert.equal(w.defs.get('worker_folks:StrikeTalk').defaultAnswer, 'hold');
 });
+
+test('time off for a Folk that stopped since it asked takes nothing more, and says so', () => {
+  const [a, b] = [w.folk('a'), w.folk('b')];
+  assert.match(w.pick('DayOff', a, 'give').hint(a), /HINT_BREAK/);
+  a.working = false;
+  assert.equal(w.pick('DayOff', a, 'give').hint(a), 'MOD_WF_MOMENT_HINT_NOTHING');
+  w.answer('DayOff', a, 'give');
+  assert.ok(!w.calls.some(([kind]) => kind === 'break'));
+  w.answer('DayOff', b, 'give');
+  assert.deepEqual(w.calls.filter(([kind]) => kind === 'break').map(([, id]) => id), ['b']);
+});

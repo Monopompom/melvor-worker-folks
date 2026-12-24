@@ -238,7 +238,7 @@ export function install(ctx, { getHiring }) {
     try { return Math.max(1, hiring.asFolk(folk, skill, () => skill.treeCutLimit) || 1); } catch { return 1; }
   };
 
-  const api = { kindOf, canRun, runsDry, itemsOf, itemOf, nameOf, mediaOf, realmOf, find, list, current, select, withAction, inOwnRealm, clear, inputsOf, limitOf };
+  const api = { kindOf, levels, canRun, runsDry, itemsOf, itemOf, nameOf, mediaOf, realmOf, find, list, current, select, withAction, inOwnRealm, clear, inputsOf, limitOf };
   ctx.onModsLoaded(() => {
     hiring = getHiring();
     hiring.skillActions = api;

@@ -40,6 +40,18 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
   const cleanElders = (raw, folkIds) => (elderModel === undefined ? [] : elderModel.normalizeElders(raw, { folkIds, look: model.normalizeLook, marks: model.normalizeMarks }));
 
   const emitChange = () => bus.emit('crewChanged', { folks: crew.all });
+  /** A Folk given work stays put. Returns what tells the others so, for once its new work is set (it may do nothing). */
+  const settle = (folk) => {
+    if (folk.travel === 'idle') return () => {};
+    const fromTravel = folk.travel;
+    const from = folk.place === null || folk.place === undefined ? null : { ...folk.place };
+    folk.travel = 'idle';
+    return () => {
+      // Another mod that placed it while hearing of its new work has said so already.
+      if (from !== null && !model.samePlace(folk.place, from)) return;
+      bus.emit('folkMoved', { folk, from, fromTravel });
+    };
+  };
   /** A path this Folk may hold at its tier (a Master or Foreman, a known id). */
   const pathFits = (folk, path) => (folk.tier === 'Senior' || folk.tier === 'Expert') && (model.PATH_IDS ?? []).includes(path);
 
@@ -170,11 +182,13 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
     hire(tier, { name, source = 'shop', limit, paid } = {}) {
       const slot = this.freeSlot({ limit });
       if (slot < 0) return null;
+      // A name another mod gives goes into popup markup as it is, like a typed one.
+      const given = typeof name === 'string' ? model.plainName(name) : '';
       const folk = createFolk({
         id: makeId(),
         slot,
         tier,
-        name: name ?? pickName(folks.flatMap((f) => (f.born === undefined ? [f.name] : [f.name, f.born])), rng),
+        name: given !== '' ? given : pickName(folks.flatMap((f) => (f.born === undefined ? [f.name] : [f.name, f.born])), rng),
         hiredAt: now(),
         paid,
       });
@@ -268,11 +282,14 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
       if (skillId !== null) {
         const holder = this.bySkill(skillId);
         if (holder !== undefined && holder !== folk) this.assign(holder.id, null);
-        if (folk.travel !== 'idle') folk.travel = 'idle';
         if (folk.job !== null) this.assignJob(folk.id, null);
       }
+      const tellArrival = skillId === null ? () => {} : settle(folk);
       const previous = folk.skillId;
-      if (previous === skillId) return true;
+      if (previous === skillId) {
+        tellArrival();
+        return true;
+      }
       folk.skillId = skillId;
       // Time on one skill (Guild Elders) restarts only on another skill: a stop and a start on the same one keep it.
       if (skillId !== null && folk.onSkillId !== skillId) {
@@ -280,6 +297,7 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
         folk.onSkillMs = 0;
       }
       bus.emit('folkAssigned', { folk, previous, skillId });
+      tellArrival();
       emitChange();
       return true;
     },
@@ -298,13 +316,17 @@ export function createCrew({ bus, model, elderModel, teachable = [], pickName, m
         if (folk.skillId !== null) this.assign(folk.id, null);
         // A job makes nothing: its supply line ends.
         if (folk.supplies !== null) this.setSupply(folk.id, null);
-        if (!travels && folk.travel !== 'idle') folk.travel = 'idle';
       }
+      const tellArrival = jobId === null || travels ? () => {} : settle(folk);
       const previous = folk.job;
-      if (previous === jobId) return true;
+      if (previous === jobId) {
+        tellArrival();
+        return true;
+      }
       folk.job = jobId;
       folk.jobMemory = {};
       bus.emit('folkJobChanged', { folk, previous, jobId });
+      tellArrival();
       emitChange();
       return true;
     },

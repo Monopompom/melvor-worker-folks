@@ -27,6 +27,12 @@ test('hire fills the lowest free slot, emits folkHired and refuses when full', (
   assert.equal(crew.hire('Junior').slot, 0);
 });
 
+test('a name given by another mod is cleaned of markup; nothing left of it, and one is picked', () => {
+  const { crew } = make();
+  assert.equal(crew.hire('Newbie', { name: ' <b>Ann</b> ' }).name, 'bAnn/b');
+  assert.notEqual(crew.hire('Newbie', { name: '<>' }).name, '');
+});
+
 test('assign keeps one Folk per skill and emits folkAssigned for both sides', () => {
   const { bus, crew } = make();
   const events = [];
@@ -253,14 +259,32 @@ test('a dead Folk’s lost items stay with its frozen slot, through a save, unti
 });
 
 test('a Folk going along with the player stops going along when given a skill', () => {
-  const { crew } = make();
+  const { bus, crew } = make();
+  const moves = [];
+  bus.on('folkMoved', ({ folk, from, fromTravel }) => moves.push([folk.id, from, fromTravel, folk.travel, folk.skillId ?? folk.job]));
   const a = crew.hire('Newbie');
   a.travel = 'with';
+  a.place = { q: 1, r: 2 };
   crew.assign(a.id, null);
   assert.equal(a.travel, 'with', 'taking a skill away keeps it on the road');
+  assert.deepEqual(moves, []);
   crew.assign(a.id, 'melvorD:Mining');
   assert.equal(a.travel, 'idle');
+  assert.deepEqual(moves, [[a.id, { q: 1, r: 2 }, 'with', 'idle', 'melvorD:Mining']], 'said once, with its new work set');
+  crew.assign(a.id, 'melvorD:Fishing');
+  assert.equal(moves.length, 1, 'one that stands still moves nowhere');
+  a.travel = 'with';
+  crew.assignJob(a.id, 'v:Clerk');
+  assert.deepEqual(moves[1], [a.id, { q: 1, r: 2 }, 'with', 'idle', 'v:Clerk'], 'a job that stays put says it too');
+  crew.assign(a.id, 'melvorD:Mining');
   assert.equal(a.skillId, 'melvorD:Mining');
+  const c = crew.hire('Newbie');
+  Object.assign(c, { travel: 'with', place: { q: 1, r: 2 } });
+  const said = moves.length;
+  const off = bus.on('folkAssigned', ({ folk }) => { folk.place = { q: 5, r: 5 }; bus.emit('folkMoved', { folk, from: { q: 1, r: 2 }, fromTravel: 'idle' }); });
+  crew.assign(c.id, 'melvorD:Woodcutting');
+  assert.equal(moves.length, said + 1, 'a mod that places it on hearing of the work has told it: not twice');
+  off?.();
   const b = crew.hire('Newbie');
   b.travel = 'walking';
   crew.assign(b.id, 'melvorD:Fishing');

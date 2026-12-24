@@ -124,6 +124,7 @@ Guards and the location text get a lighter view: `maxHp`, `portrait` and `master
 | `startGoesToFolk(action)` | `true` when starting this skill (the game's skill object) is the Folks' to answer (v12). A mod with its own check on starts should let it pass |
 
 `assign` gives a Folk the skill. It doesn't pick a recipe or start the work: the player's next start on that page does.
+If the player is running that skill, their run stops.
 
 ## Guards
 
@@ -203,7 +204,7 @@ decides when a Folk earns it and when it fades.
 | Call | Answer |
 |---|---|
 | `earnTrait(id, traitId)` | The Folk learns it, or it waits for a free slot. `false` for an unknown Folk, a trait not registered, or one it already has |
-| `dropTrait(id, traitId)` | It fades, held or waiting. `false` when the Folk doesn't have it |
+| `dropTrait(id, traitId)` | It fades, held or waiting. `false` when the Folk doesn't have it, or was hired with it |
 | `traitsOf(id)` | `{ held, waiting }`, lists of ids, or `undefined` |
 
 ## Moments
@@ -360,7 +361,7 @@ and nothing was saved: reload **without** saving. The other reasons: `'empty'`, 
 | `folkPromoted` | `{ folk, from, to }` | Its tier went up |
 | `folkTrait` | `{ folk, type, trait, offline }` | `type` is `'learned'`, `'waiting'`, `'slotted'`, `'faded'` or `'forgotten'`; `trait.id` names it |
 | `loadoutChanged` | `{ folk }` | Its gear changed |
-| `folkMoved` | `{ folk, from, fromTravel }` | Its place or travel changed |
+| `folkMoved` | `{ folk, from, fromTravel }` | Its place or travel changed, also when new work ended its travel |
 | `crewChanged` | `{ folks }` | Anything above that changes the crew's list or cards. Frequent |
 | `elderRetired` | `{ elder, folk, seat }` | A Foreman retired; `seat` is `'chair'` or `'gallery'` |
 | `elderLesson` | `{ folk, elder, skillId, trait, lessons, offline }` | An Elder taught a Folk |

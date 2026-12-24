@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { namePattern, splitNames } from '../src/skill-names.mjs';
+import { namePattern, namesToKeep, splitNames } from '../src/skill-names.mjs';
 
 const pattern = namePattern(['Magic', 'Alt. Magic', 'Woodcutting', 'Fishing']);
 
@@ -13,6 +13,14 @@ test('skill names: every whole-word name is split out, after a test() call too (
 test('skill names: several names, longest first, not inside other words', () => {
   assert.deepEqual(splitNames('Fishing and Alt. Magic, not Magical or Woodcuttings.', pattern),
     [{ name: 'Fishing' }, ' and ', { name: 'Alt. Magic' }, ', not Magical or Woodcuttings.']);
+});
+
+test('skill names: a name inside a Folk\'s own name is part of that name, elsewhere it still counts', () => {
+  const keep = namesToKeep(['Magic Cora', 'Cora Fishing', 'Fishing', 'Ada', undefined, 'Magic Cora'], pattern);
+  assert.deepEqual(keep, ['Magic Cora', 'Cora Fishing'], 'a name that is only the skill\'s stays the skill');
+  assert.deepEqual(splitNames('Magic Cora learns Magic · Cora Fishing', pattern, keep), ['Magic Cora learns ', { name: 'Magic' }, ' · Cora Fishing']);
+  assert.deepEqual(splitNames('Magic Cora, Magic Cora', pattern, keep), ['Magic Cora, Magic Cora']);
+  assert.deepEqual(namesToKeep(['Magic Cora'], null), []);
 });
 
 test('skill names: no names, no pattern', () => {

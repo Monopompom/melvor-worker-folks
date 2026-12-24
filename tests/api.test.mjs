@@ -149,7 +149,7 @@ test('api v11: a job is registered with Folk views, listed with its holder, set 
   const registered = [];
   const kinds = new Map();
   hiring.jobs = {
-    register: (def) => { registered.push(def); kinds.set(def.id, { id: def.id, name: 'Courier', def }); },
+    register: (def) => { registered.push(def); kinds.set(def.id, { id: def.id, name: 'Courier', def }); return kinds.get(def.id); },
     unregister: (id) => kinds.delete(id),
     kind: (id) => kinds.get(id),
     get all() { return [...kinds.values()]; },
@@ -170,8 +170,31 @@ test('api v11: a job is registered with Folk views, listed with its holder, set 
   assert.equal(api.setJob(folk.id, 'voyage:Courier'), true);
   assert.equal(api.folkById(folk.id).job, 'voyage:Courier');
   assert.deepEqual(api.jobs(), [{ id: 'voyage:Courier', name: 'Courier', holder: folk.id, holders: [folk.id] }]);
+  const again = api.registerJob({ id: 'voyage:Courier', name: 'Courier', everyMs: () => 1, work: () => '' });
   off();
+  assert.equal(api.jobs().length, 1, 'the function of the first registration leaves the second alone');
+  again();
   assert.deepEqual(api.jobs(), []);
+});
+
+test('api: an event\'s trait, reward and lost goods are copies all the way down', () => {
+  const { hiring } = makeHiring();
+  const api = createApi({ getHiring: () => hiring, model });
+  const folk = hiring.crew.hire('Junior');
+  const item = new (class Item { constructor() { this.id = 'x:Ore'; } })();
+  const trait = { id: 'Lucky', skillId: null };
+  const order = { id: 'o1', itemIds: ['x:Ore'], pay: { gp: 5 } };
+  const got = [];
+  api.on('folkTrait', (p) => got.push(p));
+  api.on('orderDelivered', (p) => got.push(p));
+  hiring.events.emit('folkTrait', { folk, type: 'learned', trait, offline: false });
+  hiring.events.emit('orderDelivered', { folk, order, reward: { items: [{ item, qty: 2 }] } });
+  assert.deepEqual(got[0].trait, trait);
+  assert.throws(() => { got[0].trait.id = 'Resentful'; });
+  assert.throws(() => { got[1].order.pay.gp = 0; });
+  assert.throws(() => { got[1].order.itemIds.push('y'); });
+  assert.equal(got[1].reward.items[0].item, item, 'the game\'s own objects are passed as they are');
+  assert.deepEqual(order, { id: 'o1', itemIds: ['x:Ore'], pay: { gp: 5 } });
 });
 
 test('folkView copies the place and leaves the record alone', () => {

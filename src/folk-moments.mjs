@@ -56,6 +56,9 @@ export function install(ctx, { getHiring, bulk, numbers, rand = Math.random, log
   // A Folk that holds Resentful or waits on it gains nothing toward it: said too, or the button had no tooltip at all.
   const grudgeHint = (folk, h) => (has(folk, 'Resentful') ? getLangString('MOD_WF_MOMENT_HINT_NOTHING') : templateLangString('MOD_WF_MOMENT_HINT_GRUDGE', { hours: hours(h), trait: trait('Resentful') }));
   const breakHint = (h) => templateLangString(hiring.levels?.autoRestart() ? 'MOD_WF_MOMENT_HINT_BREAK_BACK' : 'MOD_WF_MOMENT_HINT_BREAK', { hours: hours(h) });
+  // Answered once it no longer works (struck, stopped, put on a job): it has its time off already, so nothing more is taken.
+  const offHint = (h) => (folk) => (atWork(folk) ? breakHint(h) : getLangString('MOD_WF_MOMENT_HINT_NOTHING'));
+  const timeOff = (h) => (folk) => { if (atWork(folk)) hiring.payroll?.breakFor(folk, h * H); };
   const named = (key) => (folk) => templateLangString(key, { name: folk.name });
   /** The card's own text: its head names the Folk already (the UI review, 7 Dec 2026). */
   const card = (key) => () => getLangString(`${key}_CARD`);
@@ -110,7 +113,7 @@ export function install(ctx, { getHiring, bulk, numbers, rand = Math.random, log
       text: named('MOD_WF_MOMENT_DayOff'),
       cardText: card('MOD_WF_MOMENT_DayOff'),
       answers: [
-        { id: 'give', label: label('MOD_WF_MOMENT_DayOff_YES'), hint: () => breakHint(DAY_OFF_H), tone: 'go', apply: (folk) => { hiring.payroll?.breakFor(folk, DAY_OFF_H * H); } },
+        { id: 'give', label: label('MOD_WF_MOMENT_DayOff_YES'), hint: offHint(DAY_OFF_H), tone: 'go', apply: timeOff(DAY_OFF_H) },
         { id: 'refuse', label: label('MOD_WF_MOMENT_DayOff_NO'), hint: (folk) => grudgeHint(folk, GRUDGE_BIG_H), tone: 'no', apply: (folk) => { grudge(folk, GRUDGE_BIG_H); } },
       ],
       defaultAnswer: 'refuse',
@@ -153,7 +156,7 @@ export function install(ctx, { getHiring, bulk, numbers, rand = Math.random, log
           : templateLangString('MOD_WF_MOMENT_Quarrel_CARD', { other: other.name });
       },
       answers: [
-        { id: 'send', label: label('MOD_WF_MOMENT_Quarrel_YES'), hint: () => breakHint(QUARREL_BREAK_H), tone: 'go', apply: (folk) => { hiring.payroll?.breakFor(folk, QUARREL_BREAK_H * H); } },
+        { id: 'send', label: label('MOD_WF_MOMENT_Quarrel_YES'), hint: offHint(QUARREL_BREAK_H), tone: 'go', apply: timeOff(QUARREL_BREAK_H) },
         {
           id: 'leave',
           label: label('MOD_WF_MOMENT_Quarrel_NO'),

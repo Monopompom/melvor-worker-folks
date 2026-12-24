@@ -144,6 +144,12 @@ export function install(ctx, { getHiring, pricing, licencePurchase, hirePurchase
       indexPurchases();
       addLiveRequirements();
     },
+    /** The mod is off for the session: nothing of its is sold, since a hire would take your money and bring nobody. */
+    switchOff() {
+      const off = new LiveRequirement('WorkerFolksOff', () => false, () => getLangString('MOD_WF_CONFLICT_TITLE'));
+      [...hireTier.keys(), ...licenceTier.keys(), shiftSlot].forEach((purchase) => purchase?._defaultPurchaseRequirements.push(off));
+      liveRequirements.push(off);
+    },
     onCharacterLoaded() {
       // 2. A paid hire becomes a Folk; the shop re-prices itself right after.
       game.shop.on('purchaseMade', (e) => {

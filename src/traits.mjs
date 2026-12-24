@@ -275,8 +275,9 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       apply(folk, changes);
       return changes.length > 0;
     },
-    /** Another mod's trait fades by that mod's own rule (API v5). False when the Folk doesn't have it. */
+    /** Another mod's trait fades by that mod's own rule (API v5). False when the Folk doesn't have it, or it is ours. */
     drop(folk, id) {
+      if (model.traitDef(id) !== undefined) return false;
       const changes = model.drop(stateOf(folk), id, where(folk));
       apply(folk, changes);
       return changes.length > 0;

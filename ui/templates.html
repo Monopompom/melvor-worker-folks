@@ -17,7 +17,7 @@
       </div>
     </div>
     <!-- Back up and Restore under everything (src/backup.mjs). -->
-    <div class="wf-backup-foot" data-wf="backup-foot"></div>
+    <div class="block block-rounded wf-backup-foot" data-wf="backup-foot"></div>
   </div>
 </template>
 
@@ -143,11 +143,11 @@
               <button type="button" class="btn btn-sm btn-outline-info wf-restock-more" aria-expanded="false"><i class="fa fa-caret-down" aria-hidden="true"></i></button>
             </div>
             </div>
-            <div class="progress wf-room-bar"><div class="progress-bar bg-info" role="progressbar" data-wf="room-bar"></div><div class="progress-bar wf-room-preview" data-wf="room-preview"></div></div>
+            <div class="progress wf-room-bar"><div class="progress-bar bg-info" data-wf="room-bar"></div><div class="progress-bar wf-room-preview" data-wf="room-preview"></div></div>
             <!-- A tent depot it shares (round 3): its fill under the room's. -->
             <div class="wf-depot d-none" data-wf="room-depot">
               <div class="wf-room-head"><small class="wf-min0" data-wf="room-depot-text"></small></div>
-              <div class="progress wf-room-bar wf-depot-bar"><div class="progress-bar bg-info" role="progressbar" data-wf="room-depot-bar"></div></div>
+              <div class="progress wf-room-bar wf-depot-bar"><div class="progress-bar bg-info" data-wf="room-depot-bar"></div></div>
             </div>
             <!-- Restock an amount (build .153): a slider from what the room holds to full, what it takes, its own Restock. -->
             <div class="wf-restock-panel d-none" data-wf="restock-panel">
@@ -215,7 +215,7 @@
         <!-- Health on one line: the HP text, its bar, the food. -->
         <div class="wf-band wf-band-health" data-wf="hp">
           <small class="text-nowrap" data-wf="hp-text"></small>
-          <div class="progress wf-hp-bar"><div class="progress-bar bg-danger" role="progressbar" data-wf="hp-bar"></div></div>
+          <div class="progress wf-hp-bar"><div class="progress-bar bg-danger" data-wf="hp-bar"></div></div>
           <small data-wf="food"></small>
         </div>
         <div class="wf-band wf-band-actions">

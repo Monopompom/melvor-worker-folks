@@ -9,6 +9,8 @@
 export const EVERY_MS = 10 * 60 * 1000;
 /** The newest copies kept, beside the highest one. */
 export const KEEP_NEWEST = 2;
+/** How long the best copy from further on than the game now is stays. */
+export const AHEAD_MS = 14 * 24 * 60 * 60 * 1000;
 /** The shortest gap between copies when the player leaves the tab. */
 export const LEAVE_MS = 60 * 1000;
 
@@ -33,13 +35,22 @@ export function progressOf(skills) {
 /** The newest copy, or undefined. */
 export const newest = (list) => valid(list).reduce((a, c) => (a === undefined || c.at > a.at ? c : a), undefined);
 
-/** The list with `copy` added: the newest few and the highest XP, so a run of poor copies can't push out the best. */
+/**
+ * The list with `copy` added: the newest few and the highest XP, so a run of poor copies can't push out the best.
+ * A copy made at more progress than the new one is of a newer save of this character (an older one was loaded for a
+ * while) or of an earlier character with this name. The best of them stays two weeks for the first case; then it goes,
+ * or it would come back to the new character once that had played as far.
+ */
 export function keep(list, copy) {
-  const all = [...valid(list), copy].filter(isCopy).sort((a, b) => b.at - a.at);
-  if (all.length === 0) return [];
-  const best = all.reduce((a, c) => (c.xp > a.xp ? c : a));
+  const old = valid(list);
+  const isAhead = (c) => isCopy(copy) && c.progress > copy.progress + 1;
+  const bestOf = (some) => some.reduce((a, c) => (a === undefined || c.xp > a.xp ? c : a), undefined);
+  const all = [...old.filter((c) => !isAhead(c)), copy].filter(isCopy).sort((a, b) => b.at - a.at);
   const out = all.slice(0, KEEP_NEWEST);
-  if (!out.includes(best)) out.push(best);
+  const best = bestOf(all);
+  if (best !== undefined && !out.includes(best)) out.push(best);
+  const ahead = bestOf(old.filter((c) => isAhead(c) && copy.at - c.at < AHEAD_MS).sort((a, b) => b.at - a.at));
+  if (ahead !== undefined) out.push(ahead);
   return out;
 }
 

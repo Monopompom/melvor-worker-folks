@@ -37,7 +37,7 @@ function world() {
     onModsLoaded: (fn) => fn(),
     onCharacterLoaded: (fn) => loaded.push(fn),
     patch: (Class, name) => ({ before: (fn) => { hooks[`before ${name}`] = fn; }, after: (fn) => { hooks[name] = fn; } }),
-  }, { getHiring: () => hiring, time: { hoursText: (h) => `${h}h` }, numbers: { shortNumber: (n) => `${n}` }, log: () => {} });
+  }, { getHiring: () => hiring, time: { hoursText: (h) => `${h}h`, workHoursText: (h) => `${h}h` }, numbers: { shortNumber: (n) => `${n}` }, log: () => {} });
   loaded.forEach((fn) => fn());
   const away = (what) => {
     const self = { currencies: game.currencies, bank: { getQty: (i) => bank.get(i.id) ?? 0 }, items: { getObjectByID: (id) => ({ id, name: id }) }, skills: { getObjectByID: () => skill }, _offlineInfo: { action: skill, offlineProgress: { messageContainer: {} }, timeProcessed: 4 * HOUR } };
@@ -209,4 +209,37 @@ test('a Folk that worked and stopped has one line with both', () => {
   });
   assert.equal(lines.filter((l) => l.includes('Jel') && l.includes('Mining')).length, 1, lines.join('\n'));
   assert.ok(lines.some((l) => l.includes('OFFLINE_LINE_ONE') && l.includes('STOPPED_WHY')));
+});
+
+test('a strike that settled itself has one line a Folk, with all it took from the bank', () => {
+  const folk = { id: 'f1', name: 'Jel', onStrike: false, skillId: 's:Mining' };
+  const lines = w.away((events, skill) => {
+    for (const amount of [70, 30]) {
+      events.emit('folkStruck', { folk, skill });
+      w.hiring.settledAway(folk, { 'melvorD:GP': amount });
+    }
+  });
+  const struck = lines.filter((l) => l.includes('OFFLINE_STRUCK'));
+  assert.equal(struck.length, 1, lines.join('\n'));
+  assert.ok(struck[0].startsWith('MOD_WF_OFFLINE_STRUCK_SETTLED_PAID:') && struck[0].includes('100'), struck[0]);
+  lines.length = 0;
+  // Settled by an apology or by you, nothing taken: no sum.
+  const plain = w.away((events, skill) => events.emit('folkStruck', { folk, skill }));
+  assert.ok(plain.some((l) => l.startsWith('MOD_WF_OFFLINE_STRUCK_SETTLED:')), plain.join('\n'));
+});
+
+test('nobody at work when you left: a paid run to town or an order brought in opens the summary too', () => {
+  const queued = [];
+  globalThis.addModalToQueue = (m) => queued.push(m);
+  const folk = { id: 'f1', name: 'Jel' };
+  const skill = { id: 's:Mining', media: '' };
+  w.hiring.delegated.clear();
+  game._offlineInfo = {};
+  w.away((events) => events.emit('folkTimeCharged', { folk, skill, ms: HOUR, currencyId: 'melvorD:GP' }));
+  assert.equal(queued.length, 1);
+  assert.equal(game._offlineInfo.action, skill);
+  game._offlineInfo = {};
+  w.away(() => w.hiring.tellAway({ kind: 'success', text: 'delivered' }));
+  assert.equal(queued.length, 2);
+  assert.equal(game._offlineInfo.action, w.hiring);
 });

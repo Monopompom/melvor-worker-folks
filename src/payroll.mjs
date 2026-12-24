@@ -5,6 +5,8 @@ const GP_ID = 'melvorD:GP';
 const AP_ID = 'melvorItA:AbyssalPieces';
 /** The game's tick: cooldowns count in these. */
 const TICK_MS = 50;
+/** A strike that settles itself looks at your bank this often. */
+const SETTLE_TICKS = 20;
 
 export function install(ctx, { getHiring, numbers, wages, pricing, milestones, resume, log }) {
   const { selectionOf, startAgain, toSaved, fromSaved, realmOf } = resume;
@@ -131,7 +133,7 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
       const id = currencyId ?? (skill !== undefined ? api.currencyIdFor(skill) : GP_ID);
       return wages.hourlyWage(folk.tier, { multiplier: multiplier() * (hiring.wageFactor?.(folk, skill) ?? 1), discount: hiring.wageDiscount?.(folk, skillId) ?? 0, ap: id === AP_ID });
     },
-    /** Hourly cost of the working crew, per currency id; `all` counts idle Folks too (in GP). */
+    /** Hourly cost of the working crew, per currency id; `all` counts idle Folks too (one on no skill in GP). */
     crewPerHour({ all = false } = {}) {
       const out = {};
       hiring.crew.all.forEach((folk) => {
@@ -140,7 +142,7 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
         const job = hiring.jobs?.isRunning(folk) === true;
         const working = job || (skill !== undefined && hiring.delegated.has(skill));
         if (!working && !all) return;
-        const id = working && !job ? api.currencyIdFor(skill) : GP_ID;
+        const id = skill !== undefined && !job ? api.currencyIdFor(skill) : GP_ID;
         out[id] = (out[id] ?? 0) + api.hourlyWageOf(folk, folk.skillId, { currencyId: id });
       });
       return out;
@@ -236,6 +238,7 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
         if (folk.cooldownTicks === 0) restartFolk(folk);
       } else {
         folk.restartPick = null;
+        strikeSelection.delete(folk.id);
       }
       hiring.crew.touch();
       return true;
@@ -256,7 +259,13 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
 
   // What the Folk was working on when it struck (build .81-.82; helpers in resume.mjs). The game's objects for this
   // session; the save keeps them as ids on the Folk (restartPick, build .164), found again after a reload.
+  // Kept with its skill: a Folk put on another one since has nothing to go back to there.
   const strikeSelection = new Map();
+  const keepSelection = (folk, skill, pick) => {
+    if (pick === null || skill === undefined) strikeSelection.delete(folk.id);
+    else strikeSelection.set(folk.id, { skillId: skill.id, pick });
+    folk.restartPick = toSaved(pick);
+  };
 
   const loyal = (folk) => hiring.traits?.neverStrikes(folk) === true;
 
@@ -272,9 +281,7 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
       if (kind !== undefined) folk.restartPick = { job: kind.id };
     } else if (working) {
       const skill = hiring.skillOf(folk);
-      const pick = selectionOf(skill);
-      if (pick !== null) strikeSelection.set(folk.id, pick);
-      folk.restartPick = toSaved(pick);
+      keepSelection(folk, skill, selectionOf(skill));
       hiring.forceStop(skill);
     }
     folk.cooldownTicks = Math.max(folk.cooldownTicks, ticks);
@@ -323,7 +330,8 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
       return true;
     }
     const skill = folk.skillId === null ? undefined : game.skills.getObjectByID(folk.skillId);
-    const pick = strikeSelection.get(folk.id) ?? fromSaved(skill, folk.restartPick, game);
+    const kept = strikeSelection.get(folk.id);
+    const pick = (kept?.skillId === folk.skillId ? kept.pick : undefined) ?? fromSaved(skill, folk.restartPick, game);
     strikeSelection.delete(folk.id);
     folk.restartPick = null;
     if (!game._isInOnlineLoop || !(hiring.levels?.autoRestart())) return false;
@@ -416,7 +424,8 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
     const wasClear = !(folk.debt > 0);
     // A debt from work paid in the other currency becomes the same work's worth of this one before the two add up.
     const owed = !wasClear && folk.debtCurrency !== null && folk.debtCurrency !== id ? wages.convertDebt(folk.debt, folk.tier, { toAp: id === AP_ID }) : folk.debt;
-    const next = wages.onUnpaid({ debt: owed, debtMs: folk.debtMs }, split.unpaid, intervalMs, api.graceMsOf(folk));
+    // Only the part of the time nobody paid for counts: a run to town a coin short is no hour of unpaid work.
+    const next = wages.onUnpaid({ debt: owed, debtMs: folk.debtMs }, split.unpaid, intervalMs * (split.unpaid / amount), api.graceMsOf(folk));
     folk.debt = next.debt;
     folk.debtCurrency = id;
     folk.debtMs = next.debtMs;
@@ -479,8 +488,7 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
       // Struck while its skill stood (the wage of a run to town, of standing by a full room): the stop cleared the pick
       // in some skills, so what the Folk last worked on there is what it goes back to.
       if (toSaved(pick) === null && !skill.isActive && hiring.skillOf(folk)?.id === skill.id) pick = hiring.lastPick?.(skill) ?? pick;
-      if (pick !== null) strikeSelection.set(folk.id, pick);
-      folk.restartPick = toSaved(pick);
+      keepSelection(folk, skill, pick);
       hiring.forceStop(skill);
     }
     game.notifications.createErrorNotification(
@@ -496,7 +504,7 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
 
   /**
    * 50% pool checkpoint: a strike settles itself when the bank can pay (cooldown still applies). Tried at the strike
-   * and then on every tick while it lasts (build .81: only the strike-time try existed, and a strike happens exactly
+   * and then once a second while it lasts (build .81: only the strike-time try existed, and a strike happens exactly
    * when the bank can't pay, so the perk never fired).
    */
   const selfSettle = (folk) => {
@@ -506,7 +514,9 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
     if (hiring.refusal('staff', { action: 'settle', folk }) !== '') return false;
     // With strike demands the bank's items go too: the notice (and Welcome Back) says which.
     const items = api.demandsOn ? hiring.demands.itemsText(folk) : '';
+    const { parts } = api.settlementOf(folk);
     if (!api.settle(folk)) return false;
+    hiring.settledAway?.(folk, parts);
     if (items !== '') autoTaken.set(folk.id, items);
     else autoTaken.delete(folk.id);
     if (game._isInOnlineLoop) {
@@ -531,6 +541,7 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
    * clock goes on from where it stood. One info toast when wages go off with something parked.
    */
   let wagesWereOn;
+  let settleTicks = 0;
   const parkedCount = () => hiring.crew.all.filter((f) => f.onStrike || f.debt > 0).length;
   const wagesSwitched = (on) => {
     if (on) {
@@ -559,11 +570,13 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
     if (wagesWereOn !== undefined && on !== wagesWereOn) wagesSwitched(on);
     wagesWereOn = on;
     let changed = false;
+    settleTicks += 1;
+    const tryNow = settleTicks % SETTLE_TICKS === 0;
     // A Folk the Union contract stopped stays out while anyone is still on strike, and comes back as soon as nobody is
     // (or the contract is gone): its walkout ends there, cooldown and all.
     const held = hiring.crew.all.some((f) => f.unionHold) && api.unionOn && hiring.crew.all.some((f) => f.onStrike);
     hiring.crew.all.forEach((folk) => {
-      if (on && folk.onStrike && selfSettle(folk)) changed = true;
+      if (on && tryNow && folk.onStrike && selfSettle(folk)) changed = true;
       if (folk.unionHold && !held) {
         folk.unionHold = false;
         folk.cooldownTicks = 0;
@@ -594,7 +607,17 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
     /** The wage for `ms` of a job's time (src/jobs.mjs): GP, as a skill's; Work Orders leave it out like a run. */
     api.chargeJob = (folk, kind, ms) => charge({ skill: kind, folk, intervalMs: ms, run: true });
   });
+  /** Owed in a currency the game no longer has (AP, with Into the Abyss off): the same work's worth of GP, or it could never be paid. */
+  const debtsToGp = () => hiring.crew.all.forEach((folk) => {
+    if (!(folk.debt > 0) || folk.debtCurrency !== AP_ID || currency(AP_ID) !== undefined) return;
+    folk.debt = wages.convertDebt(folk.debt, folk.tier, { toAp: false });
+    folk.debtCurrency = GP_ID;
+    log(`${folk.name}: its debt in AP is now ${folk.debt} GP`);
+  });
+  api.debtsToGp = debtsToGp;
+
   ctx.onCharacterLoaded(() => {
+    debtsToGp();
     hiring.events.on('folkActionDone', charge);
     // Once a second on the Hiring page: the cooldown countdown, and the bank's GP / AP (build .81: Settle stayed
     // disabled with "Need … more" and the reserve said "no GP in your bank" after the bank filled up, until something

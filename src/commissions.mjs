@@ -16,6 +16,8 @@
 const CONTAINER_ID = 'worker-folks-container';
 export const BLOCK_ID = 'worker-folks-commissions';
 const CHECK_TICKS = 20;
+/** A board nothing can fill (too few things you can make yet) looks again after this many ticks, not every second. */
+const REFILL_TICKS = 1200;
 /** How often the board looks whether the town still owes the charter (every 10 s). */
 const CHARTER_CHECK_TICKS = 200;
 
@@ -23,6 +25,8 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
   let hiring;
   let state = null;
   let ticks = 0;
+  /** When a board left with an empty place is filled again (REFILL_TICKS). */
+  let refillAt = 0;
   /** Folks whose run starts at the next tick (decided after an action, started outside it). */
   const due = new Set();
   /** Folks a courier serves whose room filled up: they stop at the next tick, until a courier takes the load. */
@@ -87,6 +91,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
       hiring.crew.commissions = state;
     }
     if (model.fill(state, rollOpts(), slots()).length > 0) markDirty();
+    refillAt = state.commissions.length < slots() ? ticks + REFILL_TICKS : 0;
   };
 
   // ---- the Guild Charter (Known) -----------------------------------------------------------------------------------
@@ -232,11 +237,17 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
   };
   const resourceText = (id, amount) => templateLangString('MOD_WF_COMM_REWARD_RESOURCE', { qty: n(amount), resource: resourceOf(id)?.name ?? id });
 
+  /** What a commission pays now, your Town Standing bonus (the guild tree's) counted: what the card says is what comes. */
+  const payoutOf = (c) => {
+    const p = model.payout(c);
+    return { ...p, standing: Math.round(p.standing * (1 + Math.max(0, hiring.playerModifier?.('townStanding') ?? 0) / 100)) };
+  };
+
   /** Pays a delivered commission: resources, Standing, Hiring XP; shown even with Folks' gain popups hidden. */
   const payDelivered = (c, folk, credit = folk) => {
-    const p = model.payout(c);
+    const p = payoutOf(c);
     const added = addResources(c.resourceId, p.resources);
-    const tiers = model.gainStanding(state.standing, Math.round(p.standing * (1 + Math.max(0, hiring.playerModifier?.('townStanding') ?? 0) / 100)));
+    const tiers = model.gainStanding(state.standing, p.standing);
     model.noteReached(state);
     const xp = xpOf(c);
     const turn = hiring.folkTurn;
@@ -414,7 +425,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
       const cand = hiring.workOrders?.candidateFor(c.skillId, c.itemId);
       // What counts for it as the recipe has it now (a dish's perfect version did not before).
       if (cand !== undefined) c.itemIds = [...new Set([...c.itemIds, ...cand.itemIds])];
-      if (cand?.askable === false && c.delivered === 0 && c.folkId === null && c.story === undefined) { gone.push(c); continue; }
+      if ((cand?.askable === false || hiring.workOrders?.locked?.(c.skillId) === true) && c.delivered === 0 && c.folkId === null && c.story === undefined) { gone.push(c); continue; }
       const qty = hiring.workOrders?.amountFor(c.skillId, c.itemId, c.hours) ?? null;
       if (qty === null) continue;
       const folk = byId(c.folkId);
@@ -616,7 +627,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
       });
     }
     if (ticks % CHECK_TICKS === 0) townCheck();
-    if (ticks % CHECK_TICKS === 0 && state.commissions.length < slots()) fillNow();
+    if (ticks % CHECK_TICKS === 0 && ticks >= refillAt && state.commissions.length < slots()) fillNow();
     if (ticks % CHARTER_CHECK_TICKS === 0) {
       grantCharter();
       syncHalls();
@@ -899,7 +910,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     }
 
     const list = el('div', 'wf-order-rewards mt-2');
-    const shown = done && c.paid !== null ? c.paid : model.payout(c);
+    const shown = done && c.paid !== null ? c.paid : payoutOf(c);
     const resource = resourceOf(c.resourceId);
     const exactResource = (qty) => templateLangString('MOD_WF_COMM_REWARD_RESOURCE', { qty: full(qty), resource: resource?.name ?? c.resourceId });
     if (!done) {
@@ -1169,7 +1180,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     if (hiring === undefined || grid === null) return;
     if (document.getElementById(CONTAINER_ID)?.classList.contains('d-none')) return;
     const now = Date.now();
-    if (!dirty && now - lastDraw < 1000) return;
+    if (!dirty && now >= lastDraw && now - lastDraw < 1000) return;
     lastDraw = now;
     try {
       drawHead();

@@ -128,13 +128,18 @@ test('a self-settle waits while another mod refuses the settle (the Folk is away
   w.hiring.autoSettle = () => true;
   w.hiring.refusal = (kind, request) => { asked.push([kind, request.action, request.folk.id]); return away ? 'Away at sea.' : ''; };
   w.payroll.canSettle = () => true;
+  w.payroll.settlementOf = () => ({ parts: { 'melvorD:GP': 70 } });
   w.payroll.settle = (f) => { f.onStrike = false; return true; };
-  w.tick();
+  const told = [];
+  w.hiring.settledAway = (f, parts) => told.push([f.id, parts]);
+  const second = () => { for (let i = 0; i < 20; i += 1) w.tick(); };
+  second();
   assert.equal(a.onStrike, true, 'refused: still on strike');
   assert.deepEqual(asked, [['staff', 'settle', 'a']], 'asked as the Settle buttons ask');
   away = false;
-  w.tick();
-  assert.equal(a.onStrike, false, 'the refusal lifted: settled on the next tick');
+  second();
+  assert.equal(a.onStrike, false, 'the refusal lifted: settled at the next look, once a second');
+  assert.deepEqual(told, [['a', { 'melvorD:GP': 70 }]], 'what it took is kept for the summary');
   assert.deepEqual(w.notices, ['MOD_WF_AUTO_SETTLED:a']);
 });
 
@@ -218,4 +223,65 @@ test('a run after the skill stopped is paid by what the Folk worked on: its last
   w.payroll.chargeTime(a, work('melvorD:Mining', 'melvorD:Melvor'), MINUTE, { rock: essence });
   assert.equal(w.purse['melvorD:GP'], gp);
   assert.ok(w.purse[AP] < ap);
+});
+
+test('a run to town a coin short is a coin of debt and next to no unpaid time; one nobody could pay only warns', () => {
+  const a = owner('a');
+  const cost = wages.wholeCharge(wages.wageForAction('Junior', 2 * HOUR), 0).amount;
+  w.purse['melvorD:GP'] = cost - 1;
+  w.payroll.chargeTime(a, work('melvorD:Mining', 'melvorD:Melvor'), 2 * HOUR);
+  assert.equal(a.debt, 1);
+  assert.ok(a.debtMs < MINUTE, `${a.debtMs}`);
+  assert.equal(a.onStrike, false);
+  const b = owner('b');
+  w.payroll.chargeTime(b, work('melvorD:Mining', 'melvorD:Melvor'), 2 * HOUR);
+  assert.equal(b.onStrike, false, 'the first shortfall warns');
+  assert.equal(b.debtMs, wages.STRIKE_GRACE_MS);
+  w.payroll.chargeTime(b, work('melvorD:Mining', 'melvorD:Melvor'), MINUTE);
+  assert.equal(b.onStrike, true, 'the next unpaid work strikes');
+});
+
+test('a debt in AP becomes the same work\'s worth of GP when the game has no AP any more', () => {
+  const a = owner('a');
+  Object.assign(a, { debt: 100, debtCurrency: 'melvorItA:AbyssalPieces', debtMs: 5 });
+  w.payroll.debtsToGp();
+  assert.equal(a.debtCurrency, 'melvorItA:AbyssalPieces', 'AP is there: left alone');
+  const find = globalThis.game.currencies.getObjectByID;
+  globalThis.game.currencies.getObjectByID = (id) => (id === 'melvorItA:AbyssalPieces' ? undefined : find(id));
+  w.payroll.debtsToGp();
+  assert.equal(a.debtCurrency, 'melvorD:GP');
+  assert.equal(a.debt, wages.convertDebt(100, 'Junior', { toAp: false }));
+  assert.equal(a.debtMs, 5);
+});
+
+test('the Reserve holds hours of the whole crew: an idle Folk counts in the currency its skill is paid in', () => {
+  w.settings.abyssalWagesInAP = true;
+  const skills = { 's:Abyss': work('s:Abyss', 'melvorItA:Abyssal'), 's:Melvor': work('s:Melvor', 'melvorD:Melvor') };
+  globalThis.game.skills = { getObjectByID: (id) => skills[id] };
+  w.hiring.skillOf = (f) => skills[f.skillId];
+  w.folk('a', { skillId: 's:Abyss', working: false });
+  w.folk('b', { skillId: 's:Melvor', working: false });
+  w.folk('c', { skillId: null, working: false });
+  const all = w.payroll.crewPerHour({ all: true });
+  assert.equal(all['melvorItA:AbyssalPieces'], wages.hourlyWage('Junior', { ap: true }));
+  assert.equal(all['melvorD:GP'], 2 * wages.hourlyWage('Junior'));
+  assert.deepEqual(w.payroll.crewPerHour(), {}, 'nobody at work');
+});
+
+test('a Folk put on another skill after its break does not go back to what it did on the old one', () => {
+  const started = [];
+  const skill = (id, rock) => ({ id, isActive: false, stop() {}, selectedRock: rock, start() {}, onRockClick(rock) { started.push([id, rock?.id]); } });
+  const skills = { 's:One': skill('s:One', { id: 's:One:rock' }), 's:Two': skill('s:Two') };
+  globalThis.game.skills = { getObjectByID: (id) => skills[id] };
+  w.hiring.skillOf = (f) => skills[f.skillId];
+  w.hiring.folkAvailable = () => true;
+  w.hiring.workRefusal = () => '';
+  const a = w.folk('a', { skillId: 's:One' });
+  w.payroll.breakFor(a, 100);
+  a.skillId = 's:Two';
+  a.restartPick = null;
+  w.tick();
+  w.tick();
+  assert.equal(a.cooldownTicks, 0);
+  assert.deepEqual(started, [], 'never the other skill\'s rock');
 });

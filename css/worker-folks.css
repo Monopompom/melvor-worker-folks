@@ -59,7 +59,7 @@ body:not(.darkMode) .bg-worker-folks { background-color: #d9706b !important; }
 .wf-ui .text-info { color: var(--wf-cooldown) !important; }
 /* Light: the game's buttons and badges inside our UI take the same dark inks (the user's decision D-1 on the scan
    board, build .113). On white and on our bands the game's outline labels read 2.0-3.8 : 1 and its
-   filled info, success and danger buttons and info and warning badges carry white text at 2-3 : 1. Outline buttons
+   filled info, success and danger buttons and info, warning and success badges carry white text at 2-3 : 1. Outline buttons
    take the ink for label and border and fill with it on hover; filled ones take it as their fill. Disabled buttons
    keep the shared grey. Dark and Super Dark keep the game's own buttons. */
 body:not(.darkMode) .wf-ui { --wf-ink-info: #1d5fa8; --wf-ink-info-hover: #174d89; --wf-ink-ok: #1e7b2e; --wf-ink-ok-hover: #186425;
@@ -74,6 +74,14 @@ body:not(.darkMode) .wf-ui .btn-outline-primary:not(:disabled):not(.disabled):is
 body:not(.darkMode) .wf-ui .btn-outline-success:not(:disabled):not(.disabled):is(:hover, :active, .active) { color: #fff; background-color: var(--wf-ink-ok); }
 body:not(.darkMode) .wf-ui .btn-outline-danger:not(:disabled):not(.disabled):is(:hover, :active, .active) { color: #fff; background-color: var(--wf-ink-bad); }
 body:not(.darkMode) .wf-ui .btn-outline-warning:not(:disabled):not(.disabled):is(:hover, :active, .active) { color: #fff; background-color: var(--wf-ink-warn); }
+/* Touch leaves :hover on the button last tapped: there only a press fills one. */
+@media (hover: none) {
+  body:not(.darkMode) .wf-ui .btn-outline-info:not(:disabled):not(.disabled):hover:not(:active):not(.active),
+  body:not(.darkMode) .wf-ui .btn-outline-primary:not(:disabled):not(.disabled):hover:not(:active):not(.active) { color: var(--wf-ink-info); background-color: transparent; }
+  body:not(.darkMode) .wf-ui .btn-outline-success:not(:disabled):not(.disabled):hover:not(:active):not(.active) { color: var(--wf-ink-ok); background-color: transparent; }
+  body:not(.darkMode) .wf-ui .btn-outline-danger:not(:disabled):not(.disabled):hover:not(:active):not(.active) { color: var(--wf-ink-bad); background-color: transparent; }
+  body:not(.darkMode) .wf-ui .btn-outline-warning:not(:disabled):not(.disabled):hover:not(:active):not(.active) { color: var(--wf-ink-warn); background-color: transparent; }
+}
 body:not(.darkMode) .wf-ui .btn-info:not(:disabled):not(.disabled) { color: #fff; background-color: var(--wf-ink-info); border-color: var(--wf-ink-info); }
 body:not(.darkMode) .wf-ui .btn-success:not(:disabled):not(.disabled) { color: #fff; background-color: var(--wf-ink-ok); border-color: var(--wf-ink-ok); }
 body:not(.darkMode) .wf-ui .btn-danger:not(:disabled):not(.disabled) { color: #fff; background-color: var(--wf-ink-bad); border-color: var(--wf-ink-bad); }
@@ -82,6 +90,7 @@ body:not(.darkMode) .wf-ui .btn-success:not(:disabled):not(.disabled):hover { ba
 body:not(.darkMode) .wf-ui .btn-danger:not(:disabled):not(.disabled):hover { background-color: var(--wf-ink-bad-hover); border-color: var(--wf-ink-bad-hover); }
 body:not(.darkMode) .wf-ui .badge-info { color: #fff; background-color: var(--wf-ink-info); }
 body:not(.darkMode) .wf-ui .badge-warning { color: #fff; background-color: var(--wf-ink-warn); }
+body:not(.darkMode) .wf-ui .badge-success { color: #fff; background-color: var(--wf-ink-ok); }
 /* Text scale: everything the mod draws (Hiring page, Worker box, its modals) is one step
    bigger than the game's 14 px default: body 16 px, small text 14.5 px, block and card titles the game's 18 px h5
    (20 px until build .112, scan A-02). */
@@ -93,6 +102,8 @@ body:not(.darkMode) .wf-ui .badge-warning { color: #fff; background-color: var(-
 .wf-ui .badge { font-size: 0.9rem; }
 .wf-ui .swal2-html-container { font-size: 1rem; word-break: normal; overflow-wrap: break-word; } /* only a word wider than a whole line can break: a typed name with no space */
 html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
+/* Our lines in the game's own Welcome Back too: its window breaks inside words. */
+html:lang(ja) :is(.wf-offline-line, .wf-offline-toggle) { word-break: auto-phrase; }
 /* A long popup scrolls inside its body, the title, the ✕ and the buttons stay on screen; at its end the wheel goes on
    to the modal (as Voyage's; scan B-06, B-32, C-06, C-25, build .112). A popup with a
    picture on top (wf-pic) leaves room for it. */
@@ -117,7 +128,9 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-ui .swal2-title { text-wrap: balance; }
 /* 1rem inputs: iOS Safari zooms the page into a smaller one on focus. */
 .wf-ui input.form-control { font-size: 1rem; }
-/* Only disabled buttons are grey. */
+/* Promote before it is ready: grey, but it opens the list of what is missing, so its label stays readable in Dark. */
+.wf-ui .btn-outline-secondary:not(:hover):not(:active) { color: var(--wf-dis-text); border-color: var(--wf-dis-line); }
+/* Only disabled buttons, and that Promote, are grey. */
 .wf-ui .btn:disabled, .wf-ui .btn.disabled { color: var(--wf-dis-text); border-color: var(--wf-dis-line); background-color: transparent; opacity: 1; }
 /* A field that can't be used yet too: the game paints it a bright grey, on black as well. */
 .wf-ui.wf-ui input.form-control:disabled { color: var(--wf-dis-text); border-color: var(--wf-dis-line) !important; background-color: transparent !important; opacity: 1; }
@@ -208,21 +221,24 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-switch-warn.wf-switch-on .wf-switch-track { background: var(--wf-alert); }
 .wf-switch small { white-space: pre-line; } /* a note's second sentence on a line of its own */
 /* Auto-restock: the switch, and its line picker beside it while on. */
-.wf-auto-restock { display: flex; align-items: center; gap: 8px; }
-.wf-auto-restock > .wf-switch { flex: 1 1 auto; min-width: 0; }
-.wf-auto-restock-at { flex: none; }
+/* Too narrow for both, the hours go under the text, still on the shared right edge, instead of squeezing it to a word a line. */
+.wf-auto-restock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wf-auto-restock > .wf-switch { flex: 1 1 11.5rem; min-width: 0; }
+.wf-auto-restock-at { flex: none; margin-left: auto; }
 /* The Job picker (round 3): its label, then the game's dropdown at the right, as the auto-restock line. */
 .wf-job { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-/* The label keeps its word; a long pick (a receiver's full name on a phone) wraps onto balanced lines before the caret,
-   never cut (build .401: a phone has no tooltip to name it whole). */
-.wf-job > [data-wf$="-label"] { flex: none; }
-.wf-job-pick { flex: 0 1 auto; min-width: 0; }
+/* The button keeps the shared column, so a title too long for the room left wraps ("Auf Lager halten" pushed its button
+   out of line). A long pick (a receiver's full name on a phone) wraps onto balanced lines before the caret, never cut
+   (build .401: a phone has no tooltip to name it whole). */
+.wf-job > [data-wf$="-label"] { flex: 1 1 0; min-width: 0; line-height: 1.2; text-wrap: balance; overflow-wrap: break-word; }
+.wf-job-pick { flex: none; min-width: 0; }
 /* Job and Supplies one above the other: a step of room between their buttons. */
 .wf-job:not(.d-none) + .wf-job { margin-top: 8px; }
 .wf-job-pick .dropdown-toggle { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; }
 .wf-pick-text { min-width: 0; white-space: normal; overflow-wrap: break-word; text-wrap: balance; line-height: 1.2; }
 .wf-job-pick .dropdown-item img { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
-.wf-job-pick .dropdown-item.wf-job-off { opacity: 0.5; }
+.wf-job-pick .dropdown-item.wf-job-off { color: var(--wf-dis-text); }
+.wf-job-pick .dropdown-item.wf-job-off img { opacity: 0.5; }
 /* A tent depot's line under the room (round 3): the same bar, a step dimmer, so the Folk's own room reads first. */
 .wf-depot { margin-top: 8px; }
 .wf-depot-bar .progress-bar.bg-info { opacity: 0.7; }
@@ -247,9 +263,10 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 .wf-supplied-items { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--wf-subtle); }
 .wf-supplied-item { min-width: 0; overflow-wrap: break-word; }
 .wf-supplied-items img { width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; }
-/* Restock, Job, Supplies and the auto-restock line share one width, so their edges line up in every language (the user,
-   22 Nov 2026): 9.5rem holds the longest Restock and job name beside its caret; a longer pick wraps. */
-.wf-restock, .wf-job-pick, .wf-auto-restock-at { width: 9.5rem; max-width: 100%; }
+/* Restock, Job, Supplies, Keep in stock and the auto-restock line share one width, so their edges line up in every
+   language (the user, 22 Nov and 24 Dec 2026): 9.5rem holds the longest Restock and job name beside its caret; a longer
+   pick wraps. On a phone under 371px it narrows, all of them alike, to leave the titles their room. */
+.wf-restock, .wf-job-pick, .wf-auto-restock-at { width: min(9.5rem, 41vw); max-width: 100%; }
 .wf-restock-fill { flex: 1 1 auto; min-width: 0; white-space: normal; text-wrap: balance; line-height: 1.2; }
 .wf-restock .btn.wf-restock-fill { padding-left: 6px; padding-right: 6px; } /* a long word still fits beside the arrow */
 .wf-job-pick .dropdown-toggle, .wf-auto-restock-at .dropdown-toggle { width: 100%; }
@@ -313,7 +330,7 @@ html:lang(ja) .wf-ui .swal2-html-container { word-break: auto-phrase; }
 /* Back up and Restore (the user, 5 Nov 2026), under everything; the code's box in their popups, as Voyage's. A band
    about what a restore loses has the amber edge. */
 /* Back up and Restore in one width, the wider label's (shared section 4: stacked or paired buttons share edges). */
-.wf-backup-foot { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; width: max-content; max-width: 100%; margin: 4px auto 12px; }
+.wf-backup-foot { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; width: max-content; max-width: 100%; margin: 4px auto 12px; padding: 8px; } /* a block of its own: the page's picture behind it is dark in Light too */
 .wf-backup-foot .btn { white-space: normal; text-wrap: balance; }
 .wf-backup-foot .btn { min-height: 36px; }
 .wf-band-warn { box-shadow: inset 3px 0 0 var(--wf-edge-debt); }
@@ -483,8 +500,6 @@ html.wf-popup-steady { scrollbar-gutter: stable; }
    Deposit the full width of the block (the user's call, build .78). */
 .wf-reserve-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .wf-reserve-bar { height: 6px; margin-top: 10px !important; background: var(--wf-track); }
-.wf-reserve-covers { margin-top: 8px; }
-.wf-reserve-rule { margin: 14px 0; border-top: 1px solid var(--wf-line-soft); }
 .wf-reserve-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* Beside the field the field takes the free width; wrapped to their own row the presets take it, All at the far right
    (the user, 22 Nov 2026). */
@@ -551,7 +566,6 @@ body:not(.darkMode) .wf-mastery .media-body h5, body:not(.darkMode) .wf-mastery 
 .wf-card-fire { display: flex; justify-content: flex-end; flex: 1000 0 auto; }
 /* Gear modal: the game's popup width and padding, no extra of ours (build .68); the bonus band spans the popup. */
 .wf-gear-head { margin-bottom: 0.75rem; }
-.wf-picker-head { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
 /* Slots at the game's equipment grid positions (build .65): three columns, centred, rows as the game has them. */
 .wf-slot-grid { display: grid; grid-template-columns: repeat(3, 52px); grid-auto-rows: 52px; gap: 10px 14px; justify-content: center; margin: 0 auto; }
 .wf-slot { position: relative; width: 52px; height: 52px; padding: 0; display: flex; align-items: center; justify-content: center; line-height: 1; }
@@ -586,12 +600,12 @@ body:not(.darkMode) .wf-mastery .media-body h5, body:not(.darkMode) .wf-mastery 
 .wf-ui .custom-control-label::before, .wf-ui .custom-control-label::after { top: 50% !important; transform: translateY(-50%); }
 .wf-hp-bar { height: 6px; }
 .wf-room-bar { height: 6px; }
-/* Dimmed: the portrait, title and countdown; the lost items' tiles stay at full strength, as in the bank. */
-.wf-frozen [data-wf="title"], .wf-frozen [data-wf="text"] { opacity: 0.75; }
+/* Dimmed: the portrait only; its words and the lost items' tiles stay at full strength. */
 .wf-frozen-portrait { filter: grayscale(1) brightness(0.6); }
 /* Phones and tablets: main buttons are at least 40px tall to tap. */
 @media (pointer: coarse) {
   .wf-ui .btn, .wf-card .btn, .wf-skill-control .btn { min-height: 40px; } /* .136: the card's buttons were 33px at 375 */
+  .wf-ui input.form-control { min-height: 40px; }
   .wf-help { min-width: 40px; }
 }
 
@@ -803,7 +817,9 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-order-bar { height: 8px; }
 .wf-order-reward { margin-top: 4px; font-size: 0.9rem; }
 .wf-order-reward .skill-icon-xs, .wf-order .skill-icon-xs { flex: none; }
-.wf-order-done .wf-order-rewards, .wf-order-done .wf-order-bar + small { opacity: 0.7; }
+/* A filled order steps back by its ink, never by fading: faded text fell under 4.5 : 1. */
+.wf-order-done .wf-order-rewards, .wf-order-done .wf-order-bar + small { color: var(--wf-subtle); }
+.wf-order-done .wf-order-rewards img { opacity: 0.7; }
 /* Who fills an open order, or why nothing counts: pinned to the card's foot, so the lines of a row line up. */
 /* One alignment in a card: head, ask, progress, rewards and foot all from the left (the progress and foot were centred
    under a left-aligned card; the scan of 15 Dec 2026). */
@@ -926,7 +942,6 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-dash-row > :first-child { grid-area: icon; width: 24px; height: 24px; margin-right: 0; }
 .wf-dash-row-name { grid-area: name; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
 .wf-dash-row-skill { grid-area: skill; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 0.9rem; line-height: 1.25; }
-.wf-dash-row-blank { display: inline-block; flex: none; }
 .wf-dash-row-noskill { opacity: 0.45; filter: grayscale(1); } /* no skill: the Hiring icon, quiet */
 .wf-dash-row-status { grid-area: status; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: 0.9rem; line-height: 1.25; }
 .wf-dash-row-status img { width: 18px; height: 18px; }
@@ -974,7 +989,6 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-bulk .wf-bulk-rows .wf-bulk-name { width: 45%; padding-right: 12px; overflow-wrap: break-word; }
 .wf-bulk .wf-bulk-amount { text-align: left; }
 /* Settle all's "Can't settle:" rows: the reason flush left like an amount, but it may wrap (a phone). */
-.wf-bulk .wf-bulk-why { text-align: left; }
 .wf-bulk .wf-bulk-table tr.wf-bulk-total td { padding-top: 8px; border-top: 1px solid var(--wf-line-soft); }
 /* The bill's items in a centred row of fixed tiles, as the popup is centred (one tile sat at the far left). */
 .wf-bulk .wf-item-grid { grid-template-columns: repeat(auto-fit, 52px); justify-content: center; }

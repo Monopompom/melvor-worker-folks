@@ -262,7 +262,7 @@ export function install(ctx, { getHiring, model, plannerLevel, workshopsLevel, s
   function render() {
     if (block === null || hiring === undefined) return;
     const now = Date.now();
-    if (now - lastDraw < DRAW_MS || document.getElementById(CONTAINER_ID)?.classList.contains('d-none')) return;
+    if ((now >= lastDraw && now - lastDraw < DRAW_MS) || document.getElementById(CONTAINER_ID)?.classList.contains('d-none')) return;
     lastDraw = now;
     const show = unlocked();
     block.classList.toggle('d-none', !show);

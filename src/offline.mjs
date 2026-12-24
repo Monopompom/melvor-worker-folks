@@ -9,14 +9,25 @@ const NAMES_MAX = 3;
 export function install(ctx, { getHiring, time, numbers, log }) {
   let hiring;
   /** Per offline session: actions completed and skills released, by skill id; wages paid, by currency id. */
-  const blank = (active) => ({ actions: new Map(), names: new Map(), released: new Set(), died: [], debts: new Map(), struck: [], walkouts: [], walkedOut: new Set(), traits: [], lessons: new Map(), wages: new Map(), wageMs: new Map(), orders: [], told: [], refills: new Map(), refillOut: [], supplied: new Map(), active });
+  const blank = (active) => ({ actions: new Map(), names: new Map(), released: new Set(), died: [], debts: new Map(), struck: [], walkouts: [], walkedOut: new Set(), traits: [], lessons: new Map(), settled: new Map(), wages: new Map(), wageMs: new Map(), orders: [], told: [], refills: new Map(), refillOut: [], supplied: new Map(), active });
   let tracker = blank(false);
   const reset = () => { tracker = blank(true); };
 
   ctx.onModsLoaded(() => {
     hiring = getHiring();
     /** A notice's words for Welcome Back, for what happens while nobody sees notices: { kind, text, icon }. */
-    hiring.tellAway = (told) => { if (tracker.active) tracker.told.push(told); };
+    hiring.tellAway = (told) => {
+      if (!tracker.active) return;
+      tracker.told.push(told);
+      needSummary();
+    };
+    /** What a strike that settled itself took from your bank, by currency id. */
+    hiring.settledAway = (folk, parts) => {
+      if (!tracker.active) return;
+      const sums = tracker.settled.get(folk.id) ?? new Map();
+      Object.entries(parts).forEach(([id, amount]) => sums.set(id, (sums.get(id) ?? 0) + amount));
+      tracker.settled.set(folk.id, sums);
+    };
   });
 
   /** The game's summary popup, headed by a Folk's skill: the game makes its own only when you were doing something. */
@@ -34,6 +45,17 @@ export function install(ctx, { getHiring, time, numbers, log }) {
       allowEscapeKey: false,
     });
     info.offlineProgress = offlineProgress;
+  };
+
+  /**
+   * Nobody at work when you left, and something to tell since (a Folk started, a run to town was paid, an order came
+   * in): the popup is made then. The popups wait for the end of the catch-up.
+   */
+  const needSummary = (skill) => {
+    const info = game._offlineInfo;
+    if (info === undefined || info.action !== undefined || info.offlineProgress !== undefined) return;
+    skill?.createOfflineSnapshot?.();
+    openSummary(info, skill ?? hiring);
   };
 
   // Summary modal when the main slot is idle but Folks are working.
@@ -163,7 +185,7 @@ export function install(ctx, { getHiring, time, numbers, log }) {
       const paid = numberWithCommas(Math.floor(amount));
       const worked = (tracker.wageMs.get(currencyId) ?? 0) / 3600000;
       // A few minutes of work read "<0.1", never "0.0" (as the room's band).
-      const hours = worked > 0 && worked < 0.1 ? '<0.1' : time.hoursText(worked);
+      const hours = time.workHoursText(worked);
       // What was paid is a loss, red as the game's own "You spent" line (the UI review, 7 Dec 2026); kept in full.
       const spent = `<span class="text-nowrap">${currency?.media ? `<img class="skill-icon-xs" src="${currency.media}" alt=""> ` : ''}<span class="text-danger">${esc(paid)}</span></span>`;
       const before = tracker.startAmounts?.get(currencyId);
@@ -222,8 +244,11 @@ export function install(ctx, { getHiring, time, numbers, log }) {
       if (!d.loyal) call('MOD_WF_STATUS_debt', 'text-warning', folk.name);
       lines.push(fill(d.loyal ? 'MOD_WF_OFFLINE_DEBT_LOYAL' : 'MOD_WF_OFFLINE_DEBT', { name: folk.name, skill, amount: d.amount, minutes: d.minutes }, { amount: 'text-danger' }, media));
     });
+    // One line a Folk, however often it struck and settled: the line says what all of it cost.
+    const toldStrike = new Set();
     tracker.struck.forEach(({ folk, skill, media }) => {
-      if (died(folk)) return;
+      if (died(folk) || toldStrike.has(folk.id)) return;
+      toldStrike.add(folk.id);
       const currency = currencyOf(folk.debtCurrency ?? 'melvorD:GP');
       // Still on strike: the amount red; settled itself from the bank: plain, nothing to do (build .55).
       if (folk.onStrike) {
@@ -231,7 +256,10 @@ export function install(ctx, { getHiring, time, numbers, log }) {
         lines.push(fill('MOD_WF_OFFLINE_STRUCK', { name: folk.name, skill, amount: templateLangString('MOD_WF_AMOUNT', { amount: numberWithCommas(folk.debt), currency: currency?.name ?? '' }).trim() }, { amount: 'text-danger' }, media));
       } else {
         const taken = hiring.payroll?.autoTakenText?.(folk) ?? '';
-        lines.push(fill(taken === '' ? 'MOD_WF_OFFLINE_STRUCK_SETTLED' : 'MOD_WF_OFFLINE_STRUCK_SETTLED_ITEMS', { name: folk.name, skill, items: taken }, {}, media));
+        const paid = [...(tracker.settled.get(folk.id) ?? [])].map(([id, amount]) => templateLangString('MOD_WF_AMOUNT', { amount: numberWithCommas(amount), currency: currencyOf(id)?.name ?? '' })).join(getLangString('MOD_WF_LIST_SEP'));
+        // Settled by you, or by an apology that cost nothing: no sum to name.
+        const key = `MOD_WF_OFFLINE_STRUCK_SETTLED${taken === '' ? '' : '_ITEMS'}${paid === '' ? '' : '_PAID'}`;
+        lines.push(fill(key, { name: folk.name, skill, items: taken, amount: paid }, { amount: 'text-danger' }, media));
       }
     });
     // A general strike (round 5): who walked out with the strikers, one line each time it came, all of it red.
@@ -288,14 +316,10 @@ export function install(ctx, { getHiring, time, numbers, log }) {
   });
 
   ctx.onCharacterLoaded(() => {
-    // Nobody at work when you left, and a Folk that waited on its stock list started while you were away: from here on
-    // there is something to tell. The popups wait for the end of the catch-up.
+    // A Folk that waited on its stock list started while you were away.
     hiring.events.on('folkStarted', ({ folk } = {}) => {
-      const info = game._offlineInfo;
       const skill = tracker.active ? hiring.skillOf?.(folk) : undefined;
-      if (skill === undefined || info === undefined || info.action !== undefined || info.offlineProgress !== undefined) return;
-      skill.createOfflineSnapshot?.();
-      openSummary(info, skill);
+      if (skill !== undefined) needSummary(skill);
     });
     hiring.events.on('folkActionDone', ({ folk, skill, intervalMs }) => {
       if (!tracker.active) return;
@@ -306,8 +330,10 @@ export function install(ctx, { getHiring, time, numbers, log }) {
       if (currencyId !== undefined && intervalMs > 0) tracker.wageMs.set(currencyId, (tracker.wageMs.get(currencyId) ?? 0) + intervalMs);
     });
     // So does paid time that made nothing: a run to town, standing by a full room on the haul.
-    hiring.events.on('folkTimeCharged', ({ currencyId, ms }) => {
-      if (tracker.active) tracker.wageMs.set(currencyId, (tracker.wageMs.get(currencyId) ?? 0) + ms);
+    hiring.events.on('folkTimeCharged', ({ skill, currencyId, ms }) => {
+      if (!tracker.active) return;
+      tracker.wageMs.set(currencyId, (tracker.wageMs.get(currencyId) ?? 0) + ms);
+      needSummary(skill);
     });
     // A job's time counts toward the wages' hours like a skill's (in GP); its refills and run-outs get their lines.
     hiring.events.on('folkJobWorked', ({ ms }) => {

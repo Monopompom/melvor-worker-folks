@@ -125,19 +125,36 @@ const setupChange = (e, f, known) => ({
   supply: e.supplies !== undefined && e.supplies !== (f.supplies ?? null) && (e.supplies === null || known(e.supplies)),
 });
 
+const sameIds = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+/**
+ * Whether two saved picks (resume.mjs toSaved) are one: the same trees, rock, area, NPC… `on` is the fish, dish or log
+ * on it, unknown in a plan saved before plans kept it. No pick on either side, or a Cartography one (its target is
+ * used up as it goes), says nothing and counts as the same.
+ */
+export function samePick(a, b) {
+  if (!plainObject(a) || !plainObject(b) || a.mode !== undefined || b.mode !== undefined) return true;
+  if (Array.isArray(a.trees) || Array.isArray(b.trees)) return sameIds(a.trees ?? [], b.trees ?? []);
+  return ['rock', 'vein', 'digSite', 'area', 'npc', 'cook', 'spell', 'item', 'bar'].every((k) => (a[k] ?? null) === (b[k] ?? null))
+    && (a.on === undefined || b.on === undefined || a.on === b.on);
+}
+
+/** A Folk that keeps goods in stock picks what it works on itself: what it was on when saved says nothing. */
+export const picksItself = (e) => e.keep?.on === true && e.queue.length === 0;
+
 const sameQueue = (a, b) => a.length === b.length && a.every((s, i) => s.recipeId === b[i].recipeId && s.count === b[i].count);
 
 /**
  * What applying `plan` would do, Folk by Folk, in the plan's order. `crew` is the crew now:
- * [{ id, name, skillId, jobId, recipeId, queue, keep, supplies, working, walking, available }] (`recipeId` the recipe
- * its skill has selected, `queue` its steps). Options: `refusal(folk, entry)` → '' or why another rule refuses it (qualification, the
- * Folk's hex, a job's own rule); `sharedJob(jobId)` → true when several Folks may hold that job.
+ * [{ id, name, skillId, jobId, recipeId, pick, queue, keep, supplies, working, walking, available }] (`recipeId` the
+ * recipe its skill has selected, `pick` what a skill without recipes is on, `queue` its steps). Options:
+ * `refusal(folk, entry)` → '' or why another rule refuses it (qualification, the Folk's hex, a job's own rule);
+ * `sharedJob(jobId)` → true when several Folks may hold that job.
  * Each row: { folkId, name, kind, why?, holder?, holderInPlan?, idle?, queueOnly? } with kind
  *   'same'   already so and working (or, for a Folk saved idle, idle on that skill): left alone
  *   'setup'  its work is as saved, but not the goods it keeps in stock (`keep` true) or whom it supplies (`supply`)
  *   'start'  already so, idle: started
  *   'stop'   saved idle, now at work on that skill: stopped, so its Shift Slot is free for the plan's workers
- *   'recipe' its skill kept, another recipe or queue (`queueOnly` true: the same recipe, only the queue differs; with
+ *   'recipe' its skill kept, another recipe, pick or queue (`queueOnly` true: the same recipe, only the queue differs; with
  *            `idle` too: a Folk saved idle and idle now, which takes the plan's queue and is not started)
  *   'move'   another skill (`idle` true: the Folk was saved idle, so it takes the skill and its queue, not started)
  *   'job'    another job, or a job instead of a skill
@@ -150,8 +167,7 @@ export function planChanges(plan, crew, { refusal = () => '', sharedJob = () => 
   const byId = new Map(crew.map((f) => [f.id, f]));
   const inPlan = new Set(plan.entries.map((e) => e.folkId));
   const holderOf = (pred) => crew.find((f) => pred(f) && !inPlan.has(f.id));
-  // A Folk that keeps goods in stock picks its recipe itself: the one it was on when saved says nothing.
-  const onRecipe = (e, f) => e.recipeId === null || f.recipeId === e.recipeId || (e.keep?.on === true && e.queue.length === 0);
+  const onRecipe = (e, f) => (e.recipeId === null ? samePick(e.pick, f.pick) : f.recipeId === e.recipeId) || picksItself(e);
   const rows = plan.entries.map((e) => {
     const f = byId.get(e.folkId);
     if (f === undefined) return { folkId: e.folkId, name: null, kind: 'skip', why: 'gone' };

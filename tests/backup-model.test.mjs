@@ -159,6 +159,23 @@ test('currencyTakes: a purse collected since the backup comes out once, never be
   assert.deepEqual(B.currencyTakes(then, now, () => 1000), []);
 });
 
+test('the Reserve is never taken from your own money: what was spent since stays spent', () => {
+  const crew = (reserve, purse = 0) => ({ folks: [folk('a', 0, { room: { haul: {}, stock: {}, town: {}, purse: purse > 0 ? { 'melvorD:GP': purse } : {} } })], reserve: { 'melvorD:GP': reserve } });
+  assert.deepEqual(B.currencyTakes(crew(200), crew(1000), () => 1e9), [], 'wages paid since the backup');
+  assert.deepEqual(B.reserveSpent(crew(200), crew(1000)), [['melvorD:GP', 800]]);
+  assert.deepEqual(B.reserveSpent(crew(1000), crew(200)), []);
+  assert.deepEqual(B.returns(crew(1000), crew(200)).currencies, [['melvorD:GP', 800]]);
+  // A purse emptied and the Reserve filled since: each side by itself.
+  assert.deepEqual(B.returns(crew(500, 0), crew(0, 500)).currencies, [['melvorD:GP', 500]]);
+  assert.deepEqual(B.currencyTakes(crew(500, 0), crew(0, 500), () => 1e9), [['melvorD:GP', 500]]);
+});
+
+test('eldersLost names who became a Guild Elder since the backup', () => {
+  const elder = (id, name) => ({ id, name, skillId: 'melvorD:Mining' });
+  assert.deepEqual(B.eldersLost({ folks: [], elders: [elder('e1', 'Ann'), elder('e2', 'Bo')] }, { folks: [], elders: [elder('e1', 'Ann')] }), [{ id: 'e2', name: 'Bo' }]);
+  assert.deepEqual(B.eldersLost({ folks: [] }, 'broken'), []);
+});
+
 test('keepCommissions: a courier keeps the town goods it carries for another Folk', () => {
   const now = { commissions: [{ id: 'c1', folkId: 'a' }], runs: {} };
   const town = { haul: {}, stock: {}, town: { 'melvorD:Oak_Logs': { qty: 5, ms: 0 } } };

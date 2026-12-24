@@ -97,7 +97,7 @@ export function install(ctx, { model, getHiring, swalClass, popupDidRender, numb
     if (skillTreeMenu.currentSkillTree === tree) skillTreeMenu.setSkillTree(tree, game);
     changed();
     log(`tree re-planned (${nodes.length} nodes, ${spent} points back, ${price} AP${stopped.length > 0 ? `, stopped ${stopped.map((f) => f.name).join(', ')}` : ''})`);
-    game.notifications.createSuccessNotification('worker_folks:replan', templateLangString('MOD_WF_TREE_REPLANNED', { points: `${tree.points}` }), hiring.media);
+    game.notifications.createSuccessNotification('worker_folks:replan', tree.points === 1 ? getLangString('MOD_WF_TREE_REPLANNED_ONE') : templateLangString('MOD_WF_TREE_REPLANNED', { points: `${tree.points}` }), hiring.media);
     return true;
   };
 
@@ -131,7 +131,7 @@ export function install(ctx, { model, getHiring, swalClass, popupDidRender, numb
     const can = ap()?.canAfford(price) === true;
     const ok = count > 0 && can;
     const root = el('div', 'text-center wf-replan');
-    root.append(el('div', '', count === 0 ? getLangString('MOD_WF_TREE_REPLAN_NOTHING') : templateLangString('MOD_WF_TREE_REPLAN_BODY', { points: numberWithCommas(spent) })));
+    root.append(el('div', '', count === 0 ? getLangString('MOD_WF_TREE_REPLAN_NOTHING') : spent === 1 ? getLangString('MOD_WF_TREE_REPLAN_BODY_ONE') : templateLangString('MOD_WF_TREE_REPLAN_BODY', { points: numberWithCommas(spent) })));
     if (count > 0) {
       const band = el('div', 'wf-band wf-price-band');
       band.append(el('span', 'wf-band-head', getLangString('MOD_WF_TREE_REPLAN_PRICE')), apNode(price, !can));

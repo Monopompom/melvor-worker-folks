@@ -93,7 +93,8 @@ export function renderReservePanel(model) {
   const roomOf = (c) => (c.room === undefined ? Infinity : c.room);
   const mostOf = (c) => Math.max(0, Math.floor(Math.min(c.bank, roomOf(c))));
   // No crew: the capacity is 0 because there are no wages to hold, not because it is full (scan A-04, build .112).
-  const whyOf = (c) => (model.noCrew ? 'nocrew' : roomOf(c) <= 0 ? 'full' : !(c.bank >= 1) ? 'nothing' : '');
+  // Likewise a currency nobody is paid in (AP with no Folk on abyssal work): nothing to hold, not full.
+  const whyOf = (c) => (model.noCrew ? 'nocrew' : c.capacity === 0 ? 'unused' : roomOf(c) <= 0 ? 'full' : !(c.bank >= 1) ? 'nothing' : '');
   const shown = model.locked ? model.currencies.filter((c) => c.perHour > 0) : model.currencies;
   const key = JSON.stringify({
     off: model.off,
@@ -185,7 +186,7 @@ export function renderReservePanel(model) {
       const why = whyOf(c);
       put(r.why, why === 'nocrew' ? getLangString('MOD_WF_RESERVE_NO_CREW')
         : why === 'full' ? templateLangString('MOD_WF_RESERVE_FULL', { capacity: amt(c.capacity ?? 0), currency: c.name })
-          : templateLangString('MOD_WF_RESERVE_NOTHING', { currency: c.name }), why === 'nocrew' ? 'wf-subtle wf-pay-why' : 'text-warning wf-pay-why');
+          : templateLangString(why === 'unused' ? 'MOD_WF_RESERVE_UNUSED' : 'MOD_WF_RESERVE_NOTHING', { currency: c.name }), why === 'nocrew' || why === 'unused' ? 'wf-subtle wf-pay-why' : 'text-warning wf-pay-why');
       exact(r.why, templateLangString('MOD_WF_AMOUNT', { amount: n(c.capacity ?? 0), currency: c.name }), why === 'full' ? c.capacity ?? 0 : 0);
     }
   }

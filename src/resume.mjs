@@ -60,6 +60,21 @@ export function startAgain(skill, pick) {
   else if (typeof skill.start === 'function') skill.start();
 }
 
+/**
+ * Has a stopped skill forget what it kept, so startAgain takes `pick` and not that: Thieving keeps its NPC, Fishing its
+ * area and Cooking its category through a stop. Nothing for a running skill, no pick, or a Cartography one.
+ */
+export function forgetPick(skill, pick) {
+  if (skill.isActive || pick === null || pick === undefined || pick.mode !== undefined) return;
+  if (pick.trees !== undefined) skill.activeTrees?.clear();
+  else if (pick.rock !== undefined) skill.selectedRock = undefined;
+  else if (pick.vein !== undefined) skill.selectedVein = undefined;
+  else if (pick.npc !== undefined) skill.currentNPC = undefined;
+  else if (pick.area !== undefined) skill.activeFishingArea = undefined;
+  else if (pick.cook !== undefined) skill.activeCookingCategory = undefined;
+  else if (pick.digSite !== undefined) skill.currentDigSite = undefined;
+}
+
 /** The realm id of what a pick (selectionOf) works on, or undefined: a recipe skill's pick is null. */
 export function realmOf(pick) {
   if (pick === null || typeof pick !== 'object') return undefined;

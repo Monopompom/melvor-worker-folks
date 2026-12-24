@@ -51,7 +51,13 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
    * so these are kept apart: a delivery starts them, a Folk you stop later is never among them.
    */
   const dryAtLoad = new Set();
-  let dryAtLoadDue = false;
+  /** Likewise the ones that stood with a full room: they start again once goods leave it. */
+  const fullAtLoad = new Set();
+  let atLoadDue = false;
+  /** Folks full or out of inputs whose bank access or depot changed since → whether they were on the haul: looked at again. */
+  const toLook = new Map();
+  /** Folk id → what it worked with (its actions, list, queue and stock) when its stock was last gone through. */
+  const tidied = new Map();
   /** The Folk whose stock a start button reads (the Create, Cast or Burn click), outside any action. */
   let startFolk;
   let ticks = 0;
@@ -87,6 +93,9 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
     blocked.delete(folk.id);
     dry.delete(folk.id);
     dryAtLoad.delete(folk.id);
+    fullAtLoad.delete(folk.id);
+    toLook.delete(folk.id);
+    tidied.delete(folk.id);
     told.forEach((key) => { if (key.startsWith(`${folk.id}|`)) told.delete(key); });
   };
 
@@ -148,8 +157,9 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       access.delete(f.id);
       const now = answerOf(f);
       if (before !== undefined && (before.access !== now.access || before.depot !== now.depot)) {
-        blocked.delete(f.id);
-        dry.delete(f.id);
+        // What stopped it may be over now (its goods reach the bank, its inputs too): looked at again at the next check.
+        const wasFull = blocked.delete(f.id);
+        if (dry.delete(f.id) || wasFull) toLook.set(f.id, before.access === 'room');
         log(`room: ${f.name} now uses ${now.access === 'room' ? 'its room' : 'the bank'}${now.depot === null ? '' : ` and depot ${now.depot}`}`);
         emitChanged(f);
       }
@@ -219,7 +229,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
   /** "17 kinds of item": Welcome Back's short form for a list (the user: a full gear set ran down the modal). */
   const kindsText = (list) => (list.length === 1 ? getLangString('MOD_WF_ITEM_KINDS_ONE') : templateLangString('MOD_WF_ITEM_KINDS', { count: numberWithCommas(list.length) }));
   /** Hours of work for a line of text: a few minutes read "<0.1", never "0.0". */
-  const hoursOf = (hours) => (hours > 0 && hours < 0.1 ? '<0.1' : time.hoursText(hours));
+  const hoursOf = (hours) => time.workHoursText(hours);
 
   /**
    * The same list as tiles, the look of the bank and of Made this session: the item's icon, its count under it (the
@@ -318,7 +328,79 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
   const afterOut = (folk) => {
     if (model.usedMs(folk.room) >= capOf(folk)) return;
     const wasFull = blocked.delete(folk.id);
-    if (wasFull) startAfterRestock(folk, hiring.skillOf(folk));
+    if (fullAtLoad.delete(folk.id) || wasFull) startAfterRestock(folk);
+  };
+
+  /** Every item the Folk's work uses: its recipe's inputs, any step of its queue, the lines of its list it is at. */
+  const usedIds = (folk, perAction = inputsOf(folk).perAction) => [...perAction.map(({ id }) => id), ...(hiring.queue?.inputIds(folk) ?? []), ...(hiring.keep?.inputIds(folk) ?? [])];
+
+  /** These amounts of its stock ([{ id, qty }]) back to the bank as far as it takes them, without a toast. */
+  const partHome = (folk, list) => list.forEach(({ id, qty: max }) => {
+    const item = game.items.getObjectByID(id);
+    if (item === undefined || !bankTakes(game.bank, item)) return;
+    const { qty, ms } = model.take(folk.room, id, max, 'stock');
+    if (!game.bank.addItem(item, qty, false, true, false, false, `Skill.${hiring.id}`)) model.put(folk.room, id, qty, ms, 'stock');
+  });
+
+  /**
+   * What a Restock can clear out of the stock first, by a bank: goods the recipe can't use and, with no space left for
+   * an action, what is over an input's even share of the room. { spare: [ids], over: [{ id, qty }], ms }.
+   */
+  const NOTHING = Object.freeze({ spare: Object.freeze([]), over: Object.freeze([]), ms: 0 });
+  const reclaimable = (folk, perAction, intervalMs) => {
+    if (perAction.length === 0 || onHaul(folk) || isCarrier(folk) || model.isEmpty(folk.room, 'stock')) return NOTHING;
+    const spare = model.leftoverIds(folk.room, usedIds(folk, perAction));
+    const ms = spare.reduce((sum, id) => sum + (folk.room.stock[id]?.ms ?? 0), 0);
+    if (capOf(folk) - model.usedMs(folk.room) + ms >= intervalMs) return { spare, over: [], ms };
+    const over = model.overShare({ room: folk.room, perAction, capMs: capOf(folk) });
+    return { spare, over, ms: over.reduce((sum, o) => sum + o.ms, ms) };
+  };
+  /** How much of an input that puts in the bank, to be taken out again in its share. */
+  const backQty = (back, id) => back.over.find((o) => o.id === id)?.qty ?? 0;
+  const makeSpace = (folk, { spare, over }) => {
+    if (spare.length > 0) moveSide(folk, 'stock', spare, []);
+    if (over.length > 0) partHome(folk, over);
+    if (spare.length + over.length > 0) touch(folk);
+  };
+
+  /**
+   * A Folk that works on something else than its stock is for (another recipe, another line of its list, a step done):
+   * by a bank the old goods go home, own-stock switch on or off, so they don't fill the room for good. Looked at only
+   * when what it works with changed; one that stands idle keeps its stock until it starts, is restocked or a delivery
+   * finds no space (`idle`).
+   */
+  const tidyStock = (folk, { idle = false } = {}) => {
+    if (folk.room === undefined || isCarrier(folk) || onHaul(folk) || model.isEmpty(folk.room, 'stock')) return;
+    const skill = hiring.skillOf(folk);
+    if (skill === undefined || (!idle && !hiring.delegated.has(skill))) return;
+    const ids = [(hiring.skillActions?.current?.(skill) ?? []).map((a) => a.id), folk.keep?.at ?? [], (folk.queue ?? []).map((s) => s.recipeId), Object.keys(folk.room.stock).sort()];
+    const key = ids.map((list) => list.join()).join('|');
+    if (tidied.get(folk.id) === key) return;
+    const { perAction } = inputsOf(folk);
+    // A recipe that can't be read just now: its inputs would look like old goods. Looked at again at the next check.
+    if (perAction.length === 0 && typeof skill.getCurrentRecipeCosts === 'function') return;
+    tidied.set(folk.id, key);
+    const spare = model.leftoverIds(folk.room, usedIds(folk, perAction));
+    if (spare.length === 0) return;
+    const items = moveSide(folk, 'stock', spare, []);
+    if (items.length === 0) return;
+    log(`room: ${folk.name} works on something else, ${items.length} kind(s) of old stock went to the bank`);
+    touch(folk);
+    hiring.markCard(folk);
+  };
+
+  /** Full or out of inputs when its access changed: it starts again where that is over, else it stands as before. */
+  const lookAgain = (folk) => {
+    const skill = hiring.skillOf(folk);
+    if (skill === undefined || hiring.delegated.has(skill)) { toLook.delete(folk.id); return; }
+    // On the road, on strike: once it may work again.
+    if (!hiring.folkAvailable(folk) || folk.travel === 'walking') return;
+    const wasAway = toLook.get(folk.id);
+    toLook.delete(folk.id);
+    // Standing by is paid on the haul: one that came aboard full or out of inputs doesn't owe for it by itself.
+    const known = wasAway || !onHaul(folk);
+    if (isFull(folk)) { if (known) blocked.add(folk.id); } else if (standsShort(folk)) { if (known) dry.add(folk.id); } else startWorker(folk);
+    hiring.renderQueue.folks = true;
   };
 
   /**
@@ -331,8 +413,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
     const items = moveSide(folk, 'haul', undefined, left);
     if (folk.ownStock !== true && !isCarrier(folk) && !model.isEmpty(folk.room, 'stock')) {
       // What its recipe uses stays, and what any step of its queue uses (a chain's goods, a later step's inputs).
-      const recipe = [...inputsOf(folk).perAction.map(({ id }) => id), ...(hiring.queue?.inputIds(folk) ?? []), ...(hiring.keep?.inputIds(folk) ?? [])];
-      const spare = model.leftoverIds(folk.room, recipe);
+      const spare = model.leftoverIds(folk.room, usedIds(folk));
       if (spare.length > 0) items.push(...moveSide(folk, 'stock', spare, left));
     }
     const purse = purseHome(folk);
@@ -373,8 +454,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
    */
   const stockHomeOnMove = (folk) => {
     if (folk?.room === undefined || isCarrier(folk) || onHaul(folk) || model.isEmpty(folk.room, 'stock')) return;
-    const recipe = [...inputsOf(folk).perAction.map(({ id }) => id), ...(hiring.queue?.inputIds(folk) ?? []), ...(hiring.keep?.inputIds(folk) ?? [])];
-    const spare = model.leftoverIds(folk.room, recipe);
+    const spare = model.leftoverIds(folk.room, usedIds(folk));
     if (spare.length === 0) return;
     const items = moveSide(folk, 'stock', spare, []);
     if (items.length === 0) return;
@@ -392,15 +472,10 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
   const trimStock = (folk) => {
     if (folk?.room === undefined || isCarrier(folk) || onHaul(folk) || model.isEmpty(folk.room, 'stock') || model.usedMs(folk.room) <= capOf(folk)) return;
     const { perAction, intervalMs } = inputsOf(folk);
-    const spare = model.leftoverIds(folk.room, [...perAction.map(({ id }) => id), ...(hiring.queue?.inputIds(folk) ?? []), ...(hiring.keep?.inputIds(folk) ?? [])]);
+    const spare = model.leftoverIds(folk.room, usedIds(folk, perAction));
     if (spare.length > 0) moveSide(folk, 'stock', spare, []);
-    model.surplus({ room: folk.room, perAction, intervalMs, capMs: capOf(folk) }).forEach(({ id, qty: max }) => {
-      const item = game.items.getObjectByID(id);
-      if (item === undefined || !bankTakes(game.bank, item)) return;
-      const { qty, ms } = model.take(folk.room, id, max, 'stock');
-      // No toast: this may move a few every second.
-      if (!game.bank.addItem(item, qty, false, true, false, false, `Skill.${hiring.id}`)) model.put(folk.room, id, qty, ms, 'stock');
-    });
+    // This may move a few every second.
+    partHome(folk, model.surplus({ room: folk.room, perAction, intervalMs, capMs: capOf(folk) }));
     touch(folk);
     hiring.markCard(folk);
   };
@@ -420,7 +495,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
   /** Moves what the bank can take now from a Folk's room (what it made; never its stock) to the bank. */
   const empty = (folk) => {
     if (folk?.room === undefined || model.isEmpty(folk.room)) return 0;
-    let moved = 0;
+    let went = 0;
     // A carried supply line's goods wait here for its courier.
     const line = hiring.supply?.carriedIds(folk) ?? [];
     for (const { id } of model.entries(folk.room)) {
@@ -431,21 +506,24 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       if (!bankTakes(game.bank, item)) continue;
       const { qty, ms } = model.take(folk.room, id);
       if (game.bank.addItem(item, qty, false, true, false, game._isInOnlineLoop, `Skill.${hiring.id}`)) {
-        moved += 1;
+        went += 1;
         told.delete(`${folk.id}|${id}`);
       } else {
         model.put(folk.room, id, qty, ms);
       }
     }
-    if (moved > 0) {
-      if (model.isEmpty(folk.room)) {
-        blocked.delete(folk.id);
-        told.forEach((key) => { if (key.startsWith(`${folk.id}|`)) told.delete(key); });
-      } else if (line.length > 0 || model.usedMs(folk.room) < capOf(folk)) blocked.delete(folk.id);
+    if (went > 0) {
+      const bare = model.isEmpty(folk.room);
+      if (bare) told.forEach((key) => { if (key.startsWith(`${folk.id}|`)) told.delete(key); });
       hiring.renderQueue.folks = true;
-      log(`room: ${folk.name} handed ${moved} kind(s) of item to the bank`);
+      log(`room: ${folk.name} handed ${went} kind(s) of item to the bank`);
+      if (bare || line.length > 0 || model.usedMs(folk.room) < capOf(folk)) {
+        const wasFull = blocked.delete(folk.id);
+        // A slot came free: what the full bank and room stopped goes on.
+        if (fullAtLoad.delete(folk.id) || wasFull) startAfterRestock(folk);
+      }
     }
-    return moved;
+    return went;
   };
 
   /** Bank and room full: the last action found no space, or (after a load, which forgets that) the room is at its size. */
@@ -571,12 +649,16 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
   const autoRestock = (folk) => {
     if (folk.ownStock !== true || folk.restockAt === null || hiring.levels?.autoRestock?.() !== true) return;
     const skill = hiring.skillOf(folk);
-    if (skill === undefined || (!hiring.delegated.has(skill) && !dry.has(folk.id))) return;
+    // Out of inputs since before the load counts too, for one that has worked here (never for one you only placed).
+    const out = dry.has(folk.id) || (dryAtLoad.has(folk.id) && folk.onSkillId === folk.skillId && folk.onSkillMs > 0);
+    if (skill === undefined || (!hiring.delegated.has(skill) && !out)) return;
     const { perAction, intervalMs } = inputsOf(folk);
     if (perAction.length === 0) return;
-    if (!model.restockDue({ room: folk.room, perAction, atHours: folk.restockAt, capMs: capOf(folk), intervalMs })) return;
+    if (!model.restockDue({ room: folk.room, perAction, atHours: folk.restockAt, capMs: capOf(folk) + reclaimable(folk, perAction, intervalMs).ms, intervalMs })) return;
     restockResult(folk, Infinity, { quiet: true });
   };
+  /** Auto-restock may fetch this Folk's inputs from your bank now. */
+  const fetches = (folk) => folk?.ownStock === true && folk.restockAt !== null && hiring.levels?.autoRestock?.() === true && !onHaul(folk);
 
   /** "Work from its own stock" on or off. Off sends the stock to the bank; what finds no space is lost. */
   const setOwnStock = (folk, on) => {
@@ -628,9 +710,10 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
    * .153), then the Folk starts again. { ok: true, actions, items: [{ itemId, qty }] } or { ok: false, why } (why
    * 'noStock' | 'noSkill' | 'noInputs' | 'noRoom' | 'noBank' | 'refused'). `quiet`: no notices (auto-restock). On the
    * haul the card's button asks the other mod's staff guard first ({ action: 'restock', folk }): it knows whether you
-   * stand by the Folk; the API's own call is that mod's, so it is not asked (`guard` false).
+   * stand by the Folk; the API's own call is that mod's, so it is not asked (`guard` false). `start` false: only the
+   * goods, the caller goes on with the Folk.
    */
-  const restockResult = (folk, maxActions = Infinity, { quiet = false, guard = true } = {}) => {
+  const restockResult = (folk, maxActions = Infinity, { quiet = false, guard = true, start = true } = {}) => {
     if (!usesStock(folk)) return { ok: false, why: 'noStock' };
     const { skill, perAction, intervalMs } = inputsOf(folk);
     const fail = (why, key, vars = {}) => {
@@ -646,7 +729,16 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
     }
     if (perAction.length === 0) return skill === undefined ? fail('noSkill', 'MOD_WF_RESTOCK_NO_SKILL') : fail('noInputs', 'MOD_WF_RESTOCK_NO_INPUTS', { skill: hiring.skillName(skill) });
     const item = (id) => game.items.getObjectByID(id);
-    const plan = model.restockPlan({ perAction, intervalMs, freeMs: capOf(folk) - model.usedMs(folk.room), bankQty: (id) => game.bank.getQty(item(id)), maxActions });
+    const inBank = (id) => game.bank.getQty(item(id));
+    const back = reclaimable(folk, perAction, intervalMs);
+    const planWith = (freeMs, bankQty) => model.restockPlan({ perAction, intervalMs, freeMs, bankQty, maxActions });
+    const free = () => capOf(folk) - model.usedMs(folk.room);
+    // Old goods make way only for a restock that brings something; the bank may still refuse them, so it is planned again.
+    let plan = planWith(free() + back.ms, (id) => inBank(id) + backQty(back, id));
+    if (plan.actions > 0 && back.ms > 0) {
+      makeSpace(folk, back);
+      plan = planWith(free(), inBank);
+    }
     if (plan.actions === 0) return plan.short === null ? fail('noRoom', 'MOD_WF_RESTOCK_NO_ROOM') : fail('noBank', 'MOD_WF_RESTOCK_NO_BANK', { item: item(plan.short)?.name ?? plan.short });
     plan.items.forEach(({ id, qty, ms }) => {
       // false: an item keeps its charges on the way out of the bank, as gear does.
@@ -654,10 +746,11 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       model.put(folk.room, id, qty, ms, 'stock');
     });
     dry.delete(folk.id);
+    dryAtLoad.delete(folk.id);
     const hours = (plan.actions * intervalMs) / 3_600_000;
     if (!quiet) game.notifications.createSuccessNotification('worker_folks:restock', templateLangString('MOD_WF_RESTOCK_DONE', { name: folk.name, hours: hoursOf(hours), items: itemsText(plan.items) }), hiring.portrait?.(folk.tier));
     log(`room: ${folk.name} restocked ${plan.actions} actions (${hours.toFixed(2)} h)`);
-    startAfterRestock(folk);
+    if (start) startAfterRestock(folk);
     hiring.renderQueue.folks = true;
     touch(folk);
     return { ok: true, actions: plan.actions, items: plan.items.map(({ id, qty }) => ({ itemId: id, qty })) };
@@ -673,8 +766,10 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
   const restockPlanOf = (folk, bankQty) => {
     if (folk?.room === undefined) return undefined;
     const { perAction, intervalMs } = inputsOf(folk);
-    const freeMs = Math.max(0, capOf(folk) - model.usedMs(folk.room));
-    const have = typeof bankQty === 'function' ? bankQty : (id) => game.bank.getQty(game.items.getObjectByID(id));
+    const back = reclaimable(folk, perAction, intervalMs);
+    const freeMs = Math.max(0, capOf(folk) - model.usedMs(folk.room) + back.ms);
+    const inBank = typeof bankQty === 'function' ? bankQty : (id) => game.bank.getQty(game.items.getObjectByID(id));
+    const have = (id) => inBank(id) + backQty(back, id);
     const plan = model.restockPlan({ perAction, intervalMs, freeMs, bankQty: have });
     return Object.freeze({ items: Object.freeze(plan.items.map(({ id, qty }) => Object.freeze({ itemId: id, qty, have: have(id) }))), freeMs, actions: plan.actions, ms: plan.actions * intervalMs, short: plan.short ?? null });
   };
@@ -706,10 +801,13 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
     if (!usesStock(folk)) return undefined;
     const { perAction, intervalMs } = inputsOf(folk);
     if (perAction.length === 0 || !(intervalMs > 0)) return undefined;
-    const usedMs = model.usedMs(folk.room);
+    // Without what goes back to the bank first (another recipe's goods).
+    const back = reclaimable(folk, perAction, intervalMs);
+    const usedMs = Math.max(0, model.usedMs(folk.room) - back.ms);
     const capMs = capOf(folk);
     const freeMs = Math.max(0, capMs - usedMs);
-    const plan = model.restockPlan({ perAction, intervalMs, freeMs, bankQty: (id) => game.bank.getQty(game.items.getObjectByID(id)) });
+    const inBank = (id) => game.bank.getQty(game.items.getObjectByID(id)) + backQty(back, id);
+    const plan = model.restockPlan({ perAction, intervalMs, freeMs, bankQty: inBank });
     const space = Math.floor(freeMs / intervalMs);
     const hours = (n) => (usedMs + n * intervalMs) / 3_600_000;
     return {
@@ -726,7 +824,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       costLabel: (n) => templateLangString('MOD_WF_RESTOCK_COST', { hours: hoursOf((n * intervalMs) / 3_600_000) }),
       costTiles: (n) => itemTiles(perAction.map(({ id, qty }) => {
         const need = qty * n;
-        const have = game.bank.getQty(game.items.getObjectByID(id));
+        const have = inBank(id);
         return have < need ? { id, qty: need, have } : { id, qty: need };
       }), { small: true }),
       tipTiles,
@@ -924,6 +1022,13 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
     restockResult,
     startFolk: startWorker,
     usesStock,
+    fetches,
+    /** Fills its stock for the recipe selected now, where auto-restock may, without starting it. True when goods came. */
+    fetchFor: (folk) => fetches(folk) && restockResult(folk, Infinity, { quiet: true, start: false }).ok,
+    /** It stopped for want of inputs outside its own action (a queue's next step): a delivery or a restock starts it. */
+    ranDry(folk) {
+      if (usesStock(folk) || isMixed(folk)) markDry(folk);
+    },
     /** How many of these items (a commission's) the room's town side holds. */
     townQty(folk, ids) {
       return folk?.room === undefined ? 0 : ids.reduce((sum, id) => sum + model.qtyOf(folk.room, id, 'town'), 0);
@@ -954,6 +1059,8 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
     inputsOf,
     isMixed,
     trimStock,
+    /** Old goods out of the way of a delivery, though the Folk stands idle. */
+    clearOld: (folk) => tidyStock(folk, { idle: true }),
     /** Puts a supply line's delivery on the receiver's stock side (the caller checked it fits). */
     putStock(folk, itemId, qty, ms) {
       if (folk?.room === undefined) return;
@@ -1150,7 +1257,10 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       const shared = own < qty && depot !== undefined ? model.take(depot.room, item.id, qty - own, 'stock').qty : 0;
       if (shared > 0) hiring.depots.touched(depot.id);
       if (own + shared < qty) short = true;
-      used.push({ id: item.id, qty, stock: own, left: stockQty(folk, item.id) });
+      used.push({
+        id: item.id, qty, stock: own, left: stockQty(folk, item.id),
+        ...(shared > 0 ? { depot: { id: depot.id, qty: shared, left: model.qtyOf(depot.room, item.id, 'stock') } } : {}),
+      });
     });
     hiring.supply?.used?.(folk, used, intervalOf(acting.skill));
     used.forEach(({ id, qty }) => hiring.flow?.used(id, qty));
@@ -1210,10 +1320,14 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
 
   ctx.patch(Game, 'tick').after(function () {
     if (hiring === undefined || this.isGolbinRaid) return;
-    if (dryAtLoadDue) {
+    if (atLoadDue) {
       // Not at the load itself: another mod's haul answers are settled by the first tick.
-      dryAtLoadDue = false;
-      hiring.crew.all.forEach((folk) => { if (standsShort(folk)) dryAtLoad.add(folk.id); });
+      atLoadDue = false;
+      hiring.crew.all.forEach((folk) => {
+        if (standsShort(folk)) dryAtLoad.add(folk.id);
+        const skill = hiring.skillOf(folk);
+        if (skill !== undefined && !hiring.delegated.has(skill) && isFull(folk)) fullAtLoad.add(folk.id);
+      });
     }
     ticks += 1;
     if (ticks % CHECK_TICKS !== 0) return;
@@ -1221,10 +1335,16 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       const haul = onHaul(folk);
       // A Folk on the haul keeps its goods until collected: only the bank's own buffer empties on its own.
       if (!haul && !model.isEmpty(folk.room)) empty(folk);
+      // Nobody is there to collect its purse (the haul's mod is gone or asleep): it is paid out.
+      if (hiring.accessHook === undefined && Object.keys(folk.room?.purse ?? {}).length > 0 && purseHome(folk).length > 0) hiring.markCard(folk);
       // Its job's mod is gone: what it carried in its stock goes home too.
       if (!haul && folk.job !== null && hiring.jobs?.kind(folk.job) === undefined && !model.isEmpty(folk.room, 'stock')) api.stockHome(folk);
+      if (toLook.has(folk.id)) lookAgain(folk);
       if (haul) standby(folk);
-      else autoRestock(folk);
+      else {
+        tidyStock(folk);
+        autoRestock(folk);
+      }
       if (changed.has(folk.id)) emitChanged(folk);
     });
   });
@@ -1251,7 +1371,10 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
     told.clear();
     dry.clear();
     dryAtLoad.clear();
-    dryAtLoadDue = true;
+    fullAtLoad.clear();
+    toLook.clear();
+    tidied.clear();
+    atLoadDue = true;
     access.clear();
     changed.clear();
     // A recipe skill out of inputs stops with the game's "not enough materials" toast; for a Folk working from its
@@ -1289,10 +1412,14 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
       if (folk === undefined) return;
       dry.delete(folk.id);
       dryAtLoad.delete(folk.id);
+      fullAtLoad.delete(folk.id);
+      toLook.delete(folk.id);
     });
     hiring.events.on('folkAssigned', ({ folk, previous, skillId } = {}) => {
       if (folk === undefined) return;
       dryAtLoad.delete(folk.id);
+      fullAtLoad.delete(folk.id);
+      toLook.delete(folk.id);
       // The stop belonged to the skill it left: on the new one it waits for its first start, unpaid.
       dry.delete(folk.id);
       blocked.delete(folk.id);

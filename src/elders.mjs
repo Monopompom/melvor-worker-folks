@@ -435,7 +435,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, traitMod
     if (block === null || !dirty) return;
     // At most once a second: offline catch-up and a busy crew send many changes.
     const now = Date.now();
-    if (now - lastDraw < 1000) return;
+    if (now >= lastDraw && now - lastDraw < 1000) return;
     lastDraw = now;
     dirty = false;
     const elders = hiring.crew.elders;

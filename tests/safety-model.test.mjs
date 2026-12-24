@@ -29,6 +29,18 @@ test('candidates come best first, then newest', () => {
   assert.deepEqual(M.candidates(list, me).map((c) => c.at), [3, 2, 1]);
 });
 
+test('a copy from further on stays two weeks, hidden, then goes', () => {
+  const old = [copy(1, 9000, { progress: 5_000_000 }), copy(2, 9500, { progress: 5_100_000 })];
+  const mine = copy(3, 50, { progress: 300 });
+  const kept = M.keep(old, mine);
+  assert.deepEqual(kept, [mine, old[1]], 'the best one of them');
+  assert.deepEqual(M.candidates(kept, { ...me, progress: 400 }), [mine], 'not offered to the game that is behind it');
+  assert.deepEqual(M.candidates(kept, { ...me, progress: 5_200_000 })[0], old[1], 'back on the newer save it is there');
+  const later = copy(2 + M.AHEAD_MS, 60, { progress: 400 });
+  assert.deepEqual(M.keep(kept, later), [later, mine], 'a new character with an old name is rid of it');
+  assert.equal(M.keep([copy(1, 90)], copy(2, 80)).length, 2, 'the same progress: the same character');
+});
+
 test('a new character with the same name gets nothing back', () => {
   assert.deepEqual(M.candidates([copy(1, 900, { progress: 5000 })], me), []);
 });

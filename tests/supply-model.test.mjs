@@ -90,3 +90,11 @@ test('a carried line counts while the stock holds one action of every input it b
   assert.equal(S.holdsAction(perAction, ['gem'], of), false);
   assert.equal(S.holdsAction([], ['ore'], of), false);
 });
+
+test('a delivered input takes its even share of the room at most', () => {
+  assert.equal(S.freeFor({ freeMs: 100, capMs: 100, heldMs: 0, inputs: 2 }), 50);
+  assert.equal(S.freeFor({ freeMs: 60, capMs: 100, heldMs: 40, inputs: 2 }), 10);
+  assert.equal(S.freeFor({ freeMs: 20, capMs: 100, heldMs: 80, inputs: 2 }), 0);
+  assert.equal(S.freeFor({ freeMs: 100, capMs: 100, heldMs: 0, inputs: 1 }), 100);
+  assert.equal(S.freeFor({ freeMs: 5, capMs: 100, heldMs: 0, inputs: 2 }), 5);
+});

@@ -86,6 +86,15 @@ export function chainItems(headProducts, laterInputs) {
 }
 
 /**
+ * The room a chained item may still take. Its even share of the later step's inputs (`inputs`), `heldMs` of it there
+ * already; for a Folk on its own stock (`ownStock`) half the room at most, or the step it works now finds no space for
+ * its own inputs.
+ */
+export function chainFree({ freeMs, capMs, heldMs, inputs, ownStock }) {
+  return Math.max(0, Math.min(freeMs, capMs / Math.max(ownStock ? 2 : 1, inputs) - heldMs));
+}
+
+/**
  * How many of `quantity` go to the Folk's stock: as many whole items as the free room holds, at `unitMs` of room each
  * (0 or less: none). The rest goes on as usual.
  */

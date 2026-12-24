@@ -1,7 +1,8 @@
 import { test } from 'node:test';
+import { FREEZE_MS } from '../src/health-model.mjs';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { NICK_MAX, cleanNick, createFolk, nickProblem, normalizeFolk, migrateRoot, parseRoot, serializeRoot, normalizeLost, normalizeTree, normalizeWorkshops, samePlace, SAVE_VERSION, TIERS } from '../src/folk.mjs';
+import { FREEZE_MAX_MS, normalizeFrozen, NICK_MAX, cleanNick, createFolk, nickProblem, normalizeFolk, migrateRoot, parseRoot, serializeRoot, normalizeLost, normalizeTree, normalizeWorkshops, samePlace, SAVE_VERSION, TIERS } from '../src/folk.mjs';
 
 test('createFolk fills defaults and rejects bad input', () => {
   const f = createFolk({ id: 'a', slot: 0, tier: 'Newbie', name: 'Ada' });
@@ -427,4 +428,10 @@ test('workshops: known levels and one site with whole counts; a site for a finis
   const w = { site: { skillId: 'a', made: { x: 3 } }, levels: { a: 1 } };
   const back = parseRoot(serializeRoot([], undefined, {}, null, {}, null, {}, undefined, [], {}, [], {}, undefined, w));
   assert.deepEqual(back.root.workshops, w);
+});
+
+test('a frozen slot thaws within a day whatever the clock said when it froze', () => {
+  assert.equal(FREEZE_MAX_MS, FREEZE_MS);
+  const now = 1e12;
+  assert.deepEqual(normalizeFrozen({ 1: now + 9 * FREEZE_MAX_MS, 2: now + 5, 3: now - 1 }, now), { 1: now + FREEZE_MAX_MS, 2: now + 5 });
 });

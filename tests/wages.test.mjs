@@ -103,8 +103,12 @@ test('the grace is 15 minutes of unpaid work whatever the action length; the act
   }
   assert.equal(strikeAt, 23);
   // Longer grace from perks, and what is left.
-  assert.equal(onUnpaid({ debt: 0, debtMs: 29 * 60000 }, 1, 30000, 30 * 60000).strike, false);
-  assert.equal(onUnpaid({ debt: 0, debtMs: 30 * 60000 }, 1, 1, 30 * 60000).strike, true);
+  assert.equal(onUnpaid({ debt: 1, debtMs: 29 * 60000 }, 1, 30000, 30 * 60000).strike, false);
+  assert.equal(onUnpaid({ debt: 1, debtMs: 30 * 60000 }, 1, 1, 30 * 60000).strike, true);
+  // One long charge (a run to town) never strikes by itself: it uses up the grace, and the next unpaid work strikes.
+  const run = onUnpaid({ debt: 0, debtMs: 0 }, 5000, 8 * 3600000);
+  assert.deepEqual(run, { debt: 5000, debtMs: STRIKE_GRACE_MS, strike: false });
+  assert.equal(onUnpaid(run, 10, 3000).strike, true);
   assert.equal(graceLeftMs(5 * 60000), 10 * 60000);
   assert.equal(graceLeftMs(50 * 60000), 0);
   assert.equal(graceLeftMs(0, 45 * 60000), 45 * 60000);

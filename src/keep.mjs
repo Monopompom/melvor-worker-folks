@@ -451,6 +451,7 @@ export function install(ctx, { getHiring, model, numbers, normalizeKeep, log }) 
         if (!next.on) {
           next.wait = null;
           next.held = false;
+          next.changing = false;
         }
         if (!next.at.some((id) => lineIds.includes(id))) next.busy = false;
       }
@@ -458,10 +459,14 @@ export function install(ctx, { getHiring, model, numbers, normalizeKeep, log }) 
       wants.delete(folk.id);
       missing.delete(folk.id);
       noSlot.delete(folk.id);
-      // A list taken off ends a changeover at once: the action it was going to starts.
-      if (next === null && before?.changing === true && skill !== undefined && working(skill)) {
-        skill.actionTimer.stop();
-        skill.startActionTimer?.();
+      // A list taken off or paused ends a changeover at once: the action it was going to starts.
+      if ((next === null || !next.on) && before?.changing === true) {
+        going.delete(folk.id);
+        if (skill !== undefined && working(skill)) {
+          if (next !== null) next.at = A().current(skill).map((a) => a.id);
+          skill.actionTimer.stop();
+          skill.startActionTimer?.();
+        }
       }
       if (next !== null && next.on) readNow(folk.id);
       changed(folk);

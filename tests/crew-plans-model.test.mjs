@@ -158,6 +158,27 @@ test('only the recipe or only the queue: the row says which', () => {
   assert.equal(m.planChanges(plan, crew)[0].queueOnly, undefined, 'another recipe');
 });
 
+test('a gatherer on another rock, tree, NPC or fish than the plan\'s has something to put back', () => {
+  const line = (pick, more = {}) => m.normalizePlan({ id: 'p', name: 'P', entries: [{ ...miner, pick, ...more }] });
+  const now = (pick, more = {}) => [{ id: 'b', name: 'B', jobId: null, recipeId: null, queue: [], working: true, walking: false, available: true, skillId: 'melvorD:Mining', pick, ...more }];
+  const kind = (saved, live, more, nowMore) => m.planChanges(line(saved, more), now(live, nowMore)).map((r) => [r.kind, r.queueOnly ?? false])[0];
+  assert.deepEqual(kind({ rock: 'Copper' }, { rock: 'Copper' }), ['same', false]);
+  assert.deepEqual(kind({ rock: 'Copper' }, { rock: 'Tin' }), ['recipe', false], 'shown as another recipe, not only a queue');
+  assert.deepEqual(kind({ rock: 'Copper' }, { rock: 'Tin' }, {}, { working: false }), ['recipe', false], 'idle: put on it and started');
+  assert.deepEqual(kind({ trees: ['Oak', 'Yew'] }, { trees: ['Yew', 'Oak'] }), ['same', false], 'the same trees in any order');
+  assert.deepEqual(kind({ trees: ['Oak'] }, { trees: ['Yew', 'Oak'] }), ['recipe', false]);
+  assert.deepEqual(kind({ area: 'Farm', npc: 'Farmer' }, { area: 'Farm', npc: 'Man' }), ['recipe', false]);
+  assert.deepEqual(kind({ area: 'Sea', on: 'Crab' }, { area: 'Sea', on: 'Shark' }), ['recipe', false], 'another fish of the same area');
+  assert.deepEqual(kind({ area: 'Sea' }, { area: 'Sea', on: 'Shark' }), ['same', false], 'a plan from before it kept the fish');
+  assert.deepEqual(kind({ on: 'OakLog' }, { on: 'YewLog' }), ['recipe', false], 'Firemaking\'s log');
+  assert.deepEqual(kind({ spell: 'Alch', item: 'Fish' }, { spell: 'Alch', item: 'Rune' }), ['recipe', false], 'the same spell on another item');
+  assert.deepEqual(kind({ spell: 'Alch', item: 'Fish' }, { spell: 'Alch', item: 'Fish', bar: null }), ['same', false]);
+  assert.deepEqual(kind(null, { rock: 'Tin' }), ['same', false], 'nothing saved: nothing to compare');
+  assert.deepEqual(kind({ mode: 2, hex: { q: 1, r: 1 } }, { mode: 2, hex: { q: 2, r: 1 } }), ['same', false], 'a survey target is used up as it goes');
+  const keep = { on: true, mark: 50, last: false, lines: [{ id: 'Copper', qty: 5 }] };
+  assert.deepEqual(kind({ rock: 'Copper' }, { rock: 'Tin' }, { keep }, { keep }), ['same', false], 'its stock list picks the rock');
+});
+
 test('a Folk saved idle is moved but never started, and stopped on its skill', () => {
   const plan = m.normalizePlan({ id: 'p', name: 'P', entries: [
     { folkId: 'a', skillId: 'S1', recipeId: 'r1', working: false },

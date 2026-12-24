@@ -64,6 +64,21 @@ test('the mod\'s own stop moves nobody: the Folk keeps its skill and the pick wa
   assert.equal(w.hiring.pending.get(w.thieving), b.id);
 });
 
+test('a skill the game refuses to stop doesn\'t stay running with nobody at it', () => {
+  const folk = w.hire(w.thieving);
+  let resets = 0;
+  Object.assign(w.thieving, { isActive: true, stunState: 1, resetActionState() { resets += 1; this.isActive = false; } });
+  w.hiring.forceStop(w.thieving);
+  assert.equal(w.hiring.delegated.has(w.thieving), false);
+  assert.deepEqual([w.thieving.isActive, resets], [false, 1]);
+  assert.equal(folk.skillId, 't:Thieving', 'the Folk keeps its skill');
+  // One that stops as asked is left as the game left it.
+  w.hire(w.mining);
+  w.mining.resetActionState = () => { resets += 1; };
+  w.hiring.forceStop(w.mining);
+  assert.equal(resets, 1);
+});
+
 test('a Folk that stops goes to a free skill it was picked for, but never pushes another Folk off one', () => {
   const a = w.hire(w.mining);
   const b = w.hire(w.smithing);
@@ -78,6 +93,39 @@ test('a Folk that stops goes to a free skill it was picked for, but never pushes
   w.hiring.setWorker(w.smithing, c.id);
   w.hiring.stopFolk(c);
   assert.equal(c.skillId, 't:Smithing');
+});
+
+test('a Folk that stops never ends your own run on the skill it was picked for', () => {
+  const a = w.hire(w.mining);
+  w.hiring.setWorker(w.smithing, a.id);
+  w.hiring.game.activeAction = w.smithing;
+  w.hiring.stopFolk(a);
+  assert.equal(a.skillId, 't:Mining');
+  assert.equal(w.hiring.pending.get(w.smithing), a.id, 'it waits for your next start there');
+});
+
+test('a click that stops a Folk and starts it on another thing moves nobody; a click that only stops does', async () => {
+  const a = w.hire(w.mining);
+  w.hiring.setWorker(w.smithing, a.id);
+  // Another rock: the game stops the skill, then starts it, in one click.
+  w.mining.stop();
+  assert.equal(a.skillId, 't:Mining', 'still its own when the start asks who works here');
+  w.hiring.delegated.add(w.mining);
+  await Promise.resolve();
+  assert.equal(a.skillId, 't:Mining');
+  assert.equal(w.hiring.pending.get(w.smithing), a.id);
+  // Its own rock again: the skill only stops.
+  w.mining.stop();
+  await Promise.resolve();
+  assert.equal(a.skillId, 't:Smithing');
+});
+
+test('a Folk that runs out inside an action moves at once', () => {
+  const a = w.hire(w.mining);
+  w.hiring.setWorker(w.smithing, a.id);
+  w.hiring.folkTurn = true;
+  w.mining.stop();
+  assert.equal(a.skillId, 't:Smithing');
 });
 
 test('a Stop button is marked as one while the skill stops, and leaves the skill to you when You was picked', () => {
@@ -196,8 +244,27 @@ test('a crew from a save made before the sign is the save\'s own, an unreadable 
   assert.deepEqual([broken.saveBlockRead, broken.blockLost], [false, true]);
 });
 
+test('a Folk on the road stands still when a save loads without Voyage, dormant or gone, and walks on with it', () => {
+  const { hiring } = w;
+  const [walker, along] = [hiring.crew.hire('Junior'), hiring.crew.hire('Junior')];
+  const loaded = [];
+  installBackup({ onCharacterLoaded: (fn) => loaded.push(fn) }, { getHiring: () => hiring, B, folkModel, log() {} });
+  const before = globalThis.game;
+  let voyage = {};
+  globalThis.game = { skills: { getObjectByID: (id) => (id === 'voyage:Voyage' ? voyage : undefined) } };
+  try {
+    walker.travel = 'walking';
+    along.travel = 'with';
+    loaded.forEach((fn) => fn());
+    assert.equal(walker.travel, 'walking');
+    voyage = undefined;
+    loaded.forEach((fn) => fn());
+    assert.deepEqual([walker.travel, along.travel], ['idle', 'with']);
+  } finally { globalThis.game = before; }
+});
+
 test('the safety copies know a stand-in crew by its sign, or by the mark while it is untouched', () => {
-  const safetyOf = (hiring) => installBackup({}, { getHiring: () => hiring, B, folkModel, log() {} }).safety;
+  const safetyOf = (hiring) => installBackup({ onCharacterLoaded() {} }, { getHiring: () => hiring, B, folkModel, log() {} }).safety;
   const empty = world().hiring;
   empty._xp = 0;
   // Saved by an earlier version before the crew came back: no sign, only the device's mark.

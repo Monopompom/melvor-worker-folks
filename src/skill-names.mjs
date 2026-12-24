@@ -7,6 +7,10 @@
 const SKIP = 'button, a, input, textarea, select, option, script, style, .wf-skill-name, .wf-title-name, .wf-item-name, [data-no-skill-names]';
 let pattern;
 let byName;
+let builtFor;
+/** The players' own names (Folks, plans): a skill's name inside one ("Magic Cora") is part of that name. */
+let ownNames = () => [];
+export const setOwnNames = (fn) => { ownNames = fn; };
 
 /** A pattern for whole-word skill names, longest first (so "Alt Magic" wins over "Magic"); null without names. Pure. */
 export function namePattern(names) {
@@ -16,13 +20,32 @@ export function namePattern(names) {
   return list.length === 0 ? null : new RegExp(`(?<![\\p{L}\\p{N}])(${list.join('|')})(?![\\p{L}\\p{N}])`, 'gu');
 }
 
-/** `text` split into plain strings and { name } parts. Pure; resets the pattern itself (test() and matchAll share lastIndex). */
-export function splitNames(text, pattern) {
+/** The names in `names` that hold a skill's name and more: the only ones that need keeping whole. Pure. */
+export function namesToKeep(names, pattern) {
+  if (pattern === null || pattern === undefined) return [];
+  return [...new Set(names)].filter((name) => typeof name === 'string' && splitNames(name, pattern).some((p) => typeof p === 'string' && p.trim() !== '')
+    && splitNames(name, pattern).some((p) => typeof p !== 'string'));
+}
+
+/** Where a kept name stands in `text`: [from, to] pairs. */
+const keptIn = (text, keep) => {
+  const out = [];
+  for (const name of keep) for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + name.length)) out.push([at, at + name.length]);
+  return out;
+};
+
+/**
+ * `text` split into plain strings and { name } parts, never inside one of the names in `keep`. Pure; resets the pattern
+ * itself (test() and matchAll share lastIndex).
+ */
+export function splitNames(text, pattern, keep = []) {
   if (pattern === null || pattern === undefined) return [text];
   pattern.lastIndex = 0;
   const parts = [];
   let last = 0;
+  const kept = keptIn(text, keep);
   for (const m of text.matchAll(pattern)) {
+    if (kept.some(([from, to]) => m.index >= from && m.index < to)) continue;
     if (m.index > last) parts.push(text.slice(last, m.index));
     parts.push({ name: m[1] });
     last = m.index + m[1].length;
@@ -32,7 +55,9 @@ export function splitNames(text, pattern) {
   return parts;
 }
 
+const languageNow = () => (typeof setLang === 'string' ? setLang : '');
 const build = () => {
+  builtFor = languageNow();
   byName = new Map();
   for (const s of game.skills.allObjects) if (s?.name && s?.media) byName.set(s.name, s);
   // The mod names Magic "Alt. Magic" (Hiring.skillName); give that name the Alt. Magic icon too.
@@ -57,8 +82,10 @@ const chip = (skill, name) => {
 export function skillNames(root) {
   try {
     if (!root) return;
-    if (pattern === undefined) build();
+    // The game switches languages without a reload, and every skill's name with it.
+    if (pattern === undefined || builtFor !== languageNow()) build();
     if (pattern === null) return;
+    const keep = namesToKeep(ownNames(), pattern);
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const hits = [];
     for (let n = walker.nextNode(); n !== null; n = walker.nextNode()) {
@@ -68,7 +95,7 @@ export function skillNames(root) {
     }
     for (const n of hits) {
       const frag = document.createDocumentFragment();
-      for (const part of splitNames(n.nodeValue, pattern)) frag.append(typeof part === 'string' ? part : chip(byName.get(part.name), part.name));
+      for (const part of splitNames(n.nodeValue, pattern, keep)) frag.append(typeof part === 'string' ? part : chip(byName.get(part.name), part.name));
       n.replaceWith(frag);
     }
   } catch (e) { console.warn('[Worker Folks] skill names failed', e); }

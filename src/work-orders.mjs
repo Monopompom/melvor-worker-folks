@@ -75,6 +75,8 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
   };
   const unlocked = (skill, action) => {
     try {
+      // The game's own check looks at levels only: a skill still locked (Adventure mode, an expansion's) makes nothing.
+      if (skill.isUnlocked === false) return false;
       if (typeof skill.isMasteryActionUnlocked === 'function' && !skill.isMasteryActionUnlocked(action)) return false;
       if (typeof skill.canMineOre === 'function' && !skill.canMineOre(action)) return false;
       if (typeof skill.isTreeUnlocked === 'function' && !skill.isTreeUnlocked(action)) return false;
@@ -121,8 +123,16 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
     return out;
   };
   const candidates = () => allCandidates().filter((c) => c.askable !== false);
-  /** The candidate an item on a card comes from (asked or not), or undefined. */
-  const candidateFor = (skillId, itemId) => allCandidates().find((c) => c.skillId === skillId && c.itemIds.includes(itemId));
+  /**
+   * The candidate an item on a card comes from (asked or not), or undefined. Several recipes may make it: the one that
+   * takes the least time, so a card is never cut to what a slower recipe makes in its hours.
+   */
+  const candidateFor = (skillId, itemId) => {
+    const time = (c) => (Number.isFinite(c.unitMs) ? c.unitMs : Infinity);
+    return allCandidates().filter((c) => c.skillId === skillId && c.itemIds.includes(itemId))
+      .sort((a, b) => (a.askable === false) - (b.askable === false) || (time(a) === time(b) ? 0 : time(a) - time(b)))[0];
+  };
+  const locked = (skillId) => (hiring.delegableSkills ?? []).some((s) => s?.id === skillId && s.isUnlocked === false);
   /**
    * Items in `hours` of work on a card's item now: the chain per item, or, for an item no Folk can get in full (a
    * monster drop in it), the part a Folk can. null when it can't be told (then the card stays as it is).
@@ -134,8 +144,9 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
   };
   /**
    * Orders posted before materials counted (build .248): each open one shrinks to the hours it asks for, never below
-   * what came (an order that already has as much is delivered); one nobody started on an item no board asks for now
-   * goes, and the board fills its place. Every load: an order posted since already has its amount.
+   * what came (an order that already has as much is delivered); one nobody started on an item no board asks for now,
+   * or of a skill you haven't unlocked, goes, and the board fills its place. Every load: an order posted since already
+   * has its amount.
    */
   const resizeOld = () => {
     if (board === null) return;
@@ -145,7 +156,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
       const c = candidateFor(o.skillId, o.itemId);
       // What counts for it as the recipe has it now (a dish's perfect version did not before).
       if (c !== undefined) o.itemIds = [...new Set([...o.itemIds, ...c.itemIds])];
-      if (c?.askable === false && o.delivered === 0) { gone.push(o); continue; }
+      if ((c?.askable === false || locked(o.skillId)) && o.delivered === 0) { gone.push(o); continue; }
       const qty = amountFor(c, model.SIZE[o.size].hours);
       if (qty === null) continue;
       const before = o.qty;
@@ -604,7 +615,8 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
     if (hiring === undefined || grid === null) return;
     if (document.getElementById(CONTAINER_ID)?.classList.contains('d-none')) return; // drawn when the page shows
     const now = Date.now();
-    if (!dirty && now - lastDraw < 1000) return;
+    // A clock set back would hold the countdown until it caught up.
+    if (!dirty && now >= lastDraw && now - lastDraw < 1000) return;
     lastDraw = now;
     try {
       drawClock();
@@ -625,6 +637,8 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
     markDirty,
     candidates: () => candidates(),
     candidateFor: (skillId, itemId) => candidateFor(skillId, itemId),
+    /** Whether this skill is one you haven't unlocked: no board asks for its goods. */
+    locked,
     amountFor: (skillId, itemId, hours) => amountFor(candidateFor(skillId, itemId), hours),
     refreshNow: () => { refreshNow(); },
     /** Dev aid: the board's clock moved by `ticks`. */

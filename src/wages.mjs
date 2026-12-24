@@ -94,10 +94,15 @@ export function repayDebt({ debt, debtMs }, reserve, bank) {
   return { fromReserve: split.fromReserve, fromBank: split.fromBank, debt: split.unpaid, debtMs: cleared ? 0 : debtMs, cleared };
 }
 
-/** After an unpaid action of `intervalMs`: new debt, unpaid work time, and whether the Folk strikes now. */
+/**
+ * After an unpaid action of `intervalMs`: new debt, unpaid work time, and whether the Folk strikes now. `intervalMs` is
+ * the time that went unpaid. The first shortfall of an episode only warns, however long the time it was charged for (a
+ * run to town is paid in one sum): it uses up the grace at most, and the next unpaid work strikes.
+ */
 export function onUnpaid({ debt, debtMs }, unpaid, intervalMs, graceMs = STRIKE_GRACE_MS) {
   const nextDebt = debt + unpaid;
-  const nextMs = (debtMs || 0) + Math.max(0, intervalMs || 0);
+  const time = Math.max(0, intervalMs || 0);
+  const nextMs = debt > 0 ? (debtMs || 0) + time : Math.min(time, graceMs);
   return { debt: nextDebt, debtMs: nextMs, strike: nextMs > graceMs };
 }
 

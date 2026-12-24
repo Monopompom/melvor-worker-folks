@@ -60,6 +60,14 @@ export function split(qty, freeMs, msPerUnit) {
   return { toRoom, toBank: n - toRoom };
 }
 
+/**
+ * The room one input may still take: the free room, and no more in all than its even share of the room (`inputs` how
+ * many the recipe has, `heldMs` what lies there of it), so a line that brings one of two never shuts the other out.
+ */
+export function freeFor({ freeMs, capMs, heldMs, inputs }) {
+  return Math.max(0, Math.min(freeMs, capMs / Math.max(1, inputs) - heldMs));
+}
+
 /** An input taken from the stock first, the rest from your bank: { fromStock, fromBank }. */
 export function draw(need, stockQty) {
   const n = Math.max(0, Math.floor(need));

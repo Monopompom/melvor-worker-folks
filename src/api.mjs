@@ -122,13 +122,23 @@ export function lazyFolkView(folk, find) {
   });
 }
 
-/** Event payloads with every Folk record swapped for its view, and a commission or order as a copy. */
+/** A frozen copy of plain data, all the way down; the game's own objects inside it (an item) are passed as they are. */
+export function plainCopy(x) {
+  if (Array.isArray(x)) return Object.freeze(x.map(plainCopy));
+  if (x === null || typeof x !== 'object' || Object.getPrototypeOf(x) !== Object.prototype) return x;
+  return Object.freeze(Object.fromEntries(Object.entries(x).map(([k, v]) => [k, plainCopy(v)])));
+}
+
+/** What a payload carries of the mod's own records: another mod's change to one must never reach the save. */
+const COPIED = Object.freeze(['commission', 'order', 'reward', 'lost', 'trait']);
+
+/** Event payloads with every Folk record swapped for its view, and the mod's own records as copies. */
 function viewPayload(payload, view, elderView) {
   if (payload === null || typeof payload !== 'object') return payload;
   const out = { ...payload };
   if (payload.folk !== null && typeof payload.folk === 'object' && typeof payload.folk.id === 'string') out.folk = view(payload.folk);
   if (payload.receiver !== null && typeof payload.receiver === 'object' && typeof payload.receiver.id === 'string') out.receiver = view(payload.receiver);
-  for (const key of ['commission', 'order']) if (payload[key] !== null && typeof payload[key] === 'object') out[key] = Object.freeze({ ...payload[key] });
+  for (const key of COPIED) if (payload[key] !== undefined) out[key] = plainCopy(payload[key]);
   if (Array.isArray(payload.folks)) out.folks = payload.folks.map(view);
   if (elderView !== undefined && payload.elder !== null && typeof payload.elder === 'object') out.elder = elderView(payload.elder);
   return Object.freeze(out);
@@ -393,8 +403,9 @@ export function createApi({ getHiring, model, pricing, rules, getBackup, version
       const jobs = hiring().jobs;
       if (jobs === undefined) throw new Error('jobs are not loaded');
       const wrap = (fn) => (typeof fn === 'function' ? (folk, ...rest) => fn(view(folk), ...rest) : undefined);
-      jobs.register({ ...def, everyMs: wrap(def.everyMs), work: wrap(def.work), refusal: wrap(def.refusal), describe: wrap(def.describe), working: wrap(def.working), badge: wrap(def.badge), effects: wrap(def.effects) });
-      return () => jobs.unregister(def.id);
+      const kind = jobs.register({ ...def, everyMs: wrap(def.everyMs), work: wrap(def.work), refusal: wrap(def.refusal), describe: wrap(def.describe), working: wrap(def.working), badge: wrap(def.badge), effects: wrap(def.effects) });
+      // Registered again since: the old function leaves the new job alone.
+      return () => (jobs.kind(def.id) === kind ? jobs.unregister(def.id) : false);
     },
     /**
      * Every job, with the Folks on it: [{ id, name, holder, holders }] (v11; `holders`, every Folk id on it, since v12;

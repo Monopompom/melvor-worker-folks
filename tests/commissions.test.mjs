@@ -95,6 +95,24 @@ test('moved to another skill during its run, the Folk starts on what is picked t
   assert.equal(w.wood.started, 0);
 });
 
+test('Town Standing with your bonus is what comes, and what the card and the event say', () => {
+  const rewards = [];
+  w.hiring.addXP = () => {};
+  w.hiring.playerModifier = (id) => (id === 'townStanding' ? 15 : 0);
+  w.hiring.events.on('commissionDelivered', ({ reward }) => rewards.push(reward.standing));
+  const [c] = w.live.commissions;
+  Object.assign(c, { qty: 10, standing: 100 });
+  const base = model.payout(c).standing;
+  const before = w.live.standing.points;
+  w.done();
+  w.ticks(model.runTicksFor(false) + 2);
+  assert.equal(c.state, 'done');
+  const got = Math.round(base * 1.15);
+  assert.ok(got > base);
+  assert.equal(w.live.standing.points - before, got);
+  assert.deepEqual([c.paid.standing, rewards], [got, [got]]);
+});
+
 test('a commission delivered while you are away is told once, without the run and the thanks', () => {
   const told = [];
   w.hiring.tellAway = (t) => told.push(t.text);

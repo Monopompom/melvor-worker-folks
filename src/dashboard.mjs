@@ -32,7 +32,7 @@ const MADE_SCROLL_HOLD_MS = 1500;
 /** Each bulk action looks like the same action on a card: Stop red, Restock blue, Restart and Settle green. */
 const BULK_LOOK = { stop: 'btn-outline-danger', restock: 'btn-outline-info', plans: 'btn-outline-info' };
 
-export function install(ctx, { swalClass, getHiring, model, milestones, bulk, plans, layout, tips, marquee, popupDidRender, log }) {
+export function install(ctx, { swalClass, getHiring, model, milestones, bulk, plans, layout, tips, marquee, popupDidRender, keepFocus = (root, draw) => draw(), log }) {
   let hiring;
   const tally = model.createTally();
   let dirty = true;
@@ -49,6 +49,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
   let workDragging = false;
   /** Made this session's item box, its tiles by item id and their order; null while it shows no items. */
   let made = null;
+  let madeTop = null;
   let madeHover = false;
   let madePressed = false;
   let madeScrolledAt = 0;
@@ -94,13 +95,17 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
   const n = (v) => numberWithCommas(Math.floor(v));
 
   /**
-   * Puts `before` in front of `keep` and drops the band's other children, without ever moving `keep`: a scroll box
-   * taken out of the page loses its position and ends a scrollbar drag in progress (a player's report).
+   * Makes `nodes` the band's children, in that order, without moving one that already stands in its place: a scroll box
+   * taken out of the page loses its position and ends a scrollbar drag in progress (a player's report), and a chip
+   * loses the tooltip open on it.
    */
-  const swapAround = (band, keep, before) => {
-    for (const child of [...band.children]) if (child !== keep) child.remove();
-    if (keep.parentNode !== band) band.append(keep);
-    keep.before(...before);
+  const place = (band, nodes) => {
+    for (const child of [...band.children]) if (!nodes.includes(child)) child.remove();
+    let at = band.firstElementChild;
+    for (const node of nodes) {
+      if (node === at) at = at.nextElementSibling;
+      else band.insertBefore(node, at);
+    }
   };
 
   // ---- The bands' height ----
@@ -271,6 +276,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     grid = null;
     work = null;
     made = null;
+    madeTop = null;
     madeHover = false;
     madePressed = false;
     workHeld = false;
@@ -444,7 +450,8 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     badges.append(strikes, asking);
     head.append(drop, count, badges);
     const list = el('div', 'wf-dash-scroll wf-dash-roster');
-    list.addEventListener('pointerdown', () => { workHeld = true; });
+    // The buttons under the list too: one redrawn between press and release never gets its click.
+    workBand.addEventListener('pointerdown', () => { workHeld = true; });
     window.addEventListener('pointerup', releasePointers);
     window.addEventListener('pointercancel', releasePointers);
     workBand.append(head, list);
@@ -524,8 +531,12 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
       rows.push(fold);
     } else work.list.classList.remove('wf-dash-roster-open');
     work.list.replaceChildren(...rows);
+    // The buttons are built again only when what they say changes: a tooltip open on one stays open.
+    const says = JSON.stringify([v.bulk, plans?.count()]);
+    if (work.bulk !== null && work.bulkSays === says) return;
     work.bulk?.remove();
     work.bulk = bulkButtons(v.bulk);
+    work.bulkSays = says;
     workBand.append(work.bulk);
   };
 
@@ -630,6 +641,35 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     }
   };
 
+  /** The currency and XP chips, updated in place as the item tiles are: a tooltip open on one stays open while it counts. */
+  const syncTop = (v) => {
+    if (madeTop === null) madeTop = { box: el('div', 'wf-dash-xp'), chips: new Map() };
+    const seen = [];
+    const chip = (key, media, tip, label) => {
+      let c = madeTop.chips.get(key);
+      if (c === undefined) {
+        const box = el('span', 'wf-dash-xp-chip');
+        if (media) box.append(icon(media));
+        c = { el: box, text: el('span', 'font-w600 text-success') };
+        box.append(c.text);
+        madeTop.chips.set(key, c);
+      }
+      if (c.text.textContent !== label) c.text.textContent = label;
+      tips?.set(c.el, tip);
+      seen.push(key);
+    };
+    // Currencies first, then XP, all as the same chips on one row (the user, build .98).
+    for (const c of v.currencies) chip(`currency:${c.name}`, c.media, `${c.name}\n+${n(c.amount)}`, `+${short(c.amount)}`);
+    // An XP chip says "XP" after its number: beside the skill icon alone it read as a count of something.
+    for (const x of v.xp) chip(`xp:${x.name}`, x.media, `${x.name}\n${templateLangString('MOD_WF_DASH_XP', { xp: n(x.xp) })}`, templateLangString('MOD_WF_DASH_XP', { xp: short(x.xp) }));
+    for (const [key, c] of madeTop.chips) {
+      if (seen.includes(key)) continue;
+      tips?.clear(c.el);
+      madeTop.chips.delete(key);
+    }
+    place(madeTop.box, seen.map((key) => madeTop.chips.get(key).el));
+  };
+
   /** XP as skill chips, currencies on one line, then the item chips in their own scroll box. */
   const drawMade = (v) => {
     const kinds = v.kinds > 0 ? el('span', 'ml-auto wf-subtle text-nowrap flex-shrink-0', (v.kinds === 1 ? getLangString('MOD_WF_DASH_KINDS_ONE') : templateLangString('MOD_WF_DASH_KINDS', { count: `${v.kinds}` }))) : undefined;
@@ -637,33 +677,23 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     if (v.xp.length === 0 && v.currencies.length === 0 && v.items.length === 0) {
       parts.push(note(getLangString('MOD_WF_DASH_NOTHING')));
       made = null;
+      madeTop = null;
       madeHover = false;
       madeBand.replaceChildren(...parts);
       return;
     }
-    // Currencies first, then XP, all as the same chips on one row (the user, build .98).
     if (v.xp.length > 0 || v.currencies.length > 0) {
-      const xp = el('div', 'wf-dash-xp');
-      const chip = (media, amount, tip, label = `+${short(amount)}`) => {
-        const c = el('span', 'wf-dash-xp-chip');
-        if (media) c.append(icon(media));
-        c.append(el('span', 'font-w600 text-success', label));
-        tips?.set(c, tip);
-        xp.append(c);
-      };
-      for (const c of v.currencies) chip(c.media, c.amount, `${c.name}\n+${n(c.amount)}`);
-      // An XP chip says "XP" after its number: beside the skill icon alone it read as a count of something.
-      for (const x of v.xp) chip(x.media, x.xp, `${x.name}\n${templateLangString('MOD_WF_DASH_XP', { xp: n(x.xp) })}`, templateLangString('MOD_WF_DASH_XP', { xp: short(x.xp) }));
-      parts.push(xp);
+      syncTop(v);
+      parts.push(madeTop.box);
     }
     if (v.items.length === 0) {
       made = null;
       madeHover = false;
-      madeBand.replaceChildren(...parts);
+      place(madeBand, parts);
       return;
     }
     syncItems(v);
-    swapAround(madeBand, made.box, parts);
+    place(madeBand, [...parts, made.box]);
   };
 
   /** The Next unlock pill in the title row, naming what unlocks (scan A-08, build .112); gone once every milestone is reached. */
@@ -675,7 +705,6 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     else if (v.percent !== null) {
       const bar = el('div', 'progress wf-dash-bar');
       const fill = el('div', 'progress-bar bg-info');
-      fill.setAttribute('role', 'progressbar');
       fill.style.width = `${v.percent}%`;
       bar.append(fill);
       parts.push(bar, el('span', 'font-w600', templateLangString('MOD_WF_PERCENT', { n: `${v.percent}` })));
@@ -696,7 +725,8 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
         const key = JSON.stringify(v);
         if (key === shownKeys[part]) continue;
         shownKeys[part] = key;
-        draw(v);
+        if (part === 'work') keepFocus(workBand, () => draw(v));
+        else draw(v);
         drawn = true;
       }
       if (drawn) tips?.sweep?.();

@@ -191,17 +191,38 @@ export function heldBy(record) {
   return { items, currencies };
 }
 
+/** The record's money by where it lies: { purses, reserve }, each { id: n }. A purse is paid out to you, the Reserve is spent on wages. */
+function moneyOf(record) {
+  const all = heldBy(record).currencies;
+  let root;
+  try { root = typeof record === 'string' ? JSON.parse(record) : record; } catch { root = null; }
+  const reserve = {};
+  if (isObj(root?.reserve)) for (const [id, n] of Object.entries(root.reserve)) bump(reserve, id, n);
+  const purses = Object.fromEntries(Object.entries(all).map(([id, n]) => [id, n - (reserve[id] ?? 0)]).filter(([, n]) => n > 0));
+  return { purses, reserve };
+}
+/** [[id, n]] of what `a` holds beyond `b`. */
+const beyond = (a, b) => Object.entries(a).map(([id, n]) => [id, n - (b[id] ?? 0)]).filter(([, n]) => n > 0);
+
 /**
  * What the crew now holds beyond what the backup's crew holds: [[id, n]] items and currencies to hand back, so gear,
  * room stacks and Reserve gathered since the backup aren't lost when its crew replaces this one. What the backup's
- * crew holds beyond now comes back with it, less what `takes` finds moved to the bank since.
+ * crew holds beyond now comes back with it, less what `takes` finds moved to the bank since. Purses and the Reserve are
+ * counted apart: money that went from one to the other is not the same money twice.
  */
 export function returns(nowRecord, backupRecord) {
-  const now = heldBy(nowRecord);
-  const then = heldBy(backupRecord);
-  const diff = (a, b) => Object.entries(a).map(([id, n]) => [id, n - (b[id] ?? 0)]).filter(([, n]) => n > 0);
-  return { items: diff(now.items, then.items), currencies: diff(now.currencies, then.currencies) };
+  const now = moneyOf(nowRecord);
+  const then = moneyOf(backupRecord);
+  const money = {};
+  for (const [id, n] of [...beyond(now.reserve, then.reserve), ...beyond(now.purses, then.purses)]) bump(money, id, n);
+  return { items: beyond(heldBy(nowRecord).items, heldBy(backupRecord).items), currencies: Object.entries(money) };
 }
+
+/**
+ * The part of the backup's Reserve a crew that lived on doesn't get back: [[id, n]]. It was spent on wages, or taken
+ * out to your own money, since the backup: a restore that put it back would make it a second time.
+ */
+export const reserveSpent = (nowRecord, backupRecord) => beyond(moneyOf(backupRecord).reserve, moneyOf(nowRecord).reserve);
 
 /**
  * What comes out of the bank so a restore never makes an item twice: [[id, n]]. For each item the backup's crew holds
@@ -238,13 +259,8 @@ export function bankSnapshot(record, bankOf) {
  * you hold. A crew lost with the mod never paid it out, so its restore doesn't call this.
  */
 export function currencyTakes(nowRecord, backupRecord, have) {
-  const now = heldBy(nowRecord).currencies;
-  const out = [];
-  for (const [id, n] of Object.entries(heldBy(backupRecord).currencies)) {
-    const take = Math.min(n - (now[id] ?? 0), count(have(id)));
-    if (take > 0) out.push([id, take]);
-  }
-  return out;
+  return beyond(moneyOf(backupRecord).purses, moneyOf(nowRecord).purses)
+    .map(([id, n]) => [id, Math.min(n, count(have(id)))]).filter(([, n]) => n > 0);
 }
 
 /**
@@ -291,6 +307,17 @@ export function keepCommissions(commissions, folks) {
 export function leaving(nowRecord, backupRecord) {
   const kept = new Set(folksIn(backupRecord).map((f) => f.id));
   return folksIn(nowRecord).filter((f) => !kept.has(f.id)).map(({ id, name }) => ({ id, name }));
+}
+
+/** Those of now who became Guild Elders since the backup: their seat goes with the restore. [{ id, name }] */
+export function eldersLost(nowRecord, backupRecord) {
+  const of = (record) => {
+    let root;
+    try { root = typeof record === 'string' ? JSON.parse(record) : record; } catch { root = null; }
+    return (Array.isArray(root?.elders) ? root.elders : []).filter((e) => isObj(e) && typeof e.id === 'string');
+  };
+  const kept = new Set(of(backupRecord).map((e) => e.id));
+  return of(nowRecord).filter((e) => !kept.has(e.id)).map((e) => ({ id: e.id, name: String(e.name ?? e.id) }));
 }
 
 /** A Folk's travel after a restore: walking alone needs Voyage's walk, so without Voyage it stands where it is. */

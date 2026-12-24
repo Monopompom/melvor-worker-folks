@@ -93,7 +93,7 @@ export function normalizeMarks(raw) {
 }
 
 /** A name from a save or a backup code, with what could break popup markup taken out. */
-const plainName = (text) => [...text.replace(/[<>&"`]/g, '').trim()].slice(0, NAME_MAX).join('').trim();
+export const plainName = (text) => [...text.replace(/[<>&"`]/g, '').trim()].slice(0, NAME_MAX).join('').trim();
 
 export function isTier(tier) {
   return TIER_SET.has(tier);
@@ -405,13 +405,19 @@ export function normalizeReserve(raw) {
   return reserve;
 }
 
-/** Frozen crew slots after a death: { slotIndex: untilMs }. Expired entries are dropped. */
+/** Frozen crew slots after a death last this long (health-model.mjs freezeUntil). */
+export const FREEZE_MAX_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Frozen crew slots after a death: { slotIndex: untilMs }. Expired entries are dropped. With `now` none lasts longer than
+ * a freeze from now: a clock set back since the death would hold the slot for that much more.
+ */
 export function normalizeFrozen(raw, now = 0) {
   const frozen = {};
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return frozen;
   for (const [slot, until] of Object.entries(raw)) {
     const index = Number(slot);
-    if (Number.isInteger(index) && index >= 0 && typeof until === 'number' && Number.isFinite(until) && until > now) frozen[index] = Math.floor(until);
+    if (Number.isInteger(index) && index >= 0 && typeof until === 'number' && Number.isFinite(until) && until > now) frozen[index] = Math.floor(now > 0 ? Math.min(until, now + FREEZE_MAX_MS) : until);
   }
   return frozen;
 }

@@ -38,15 +38,59 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
 
   // ---- Reading the crew ----
 
+  /**
+   * What a skill whose recipe no queue picks is on (its rock, trees, NPC, log…) as the plan keeps it. A fishing area
+   * holds several fish and a cooking place several dishes: `on` is the one picked there, and Firemaking's log. Alt.
+   * Magic is on a spell, with the item it turns or the bar it melts.
+   */
+  const pickOf = (folk, skill, atWork) => {
+    if (isAltMagic(skill)) {
+      const spell = skill.selectedSpell?.id;
+      return spell === undefined ? null : { spell, item: skill.selectedConversionItem?.id ?? null, bar: skill.selectedSmithingRecipe?.id ?? null };
+    }
+    if (hiring.skillActions?.kindOf(skill) === 'firemaking') {
+      const log = skill.selectedRecipe?.id;
+      return log === undefined ? null : { on: log };
+    }
+    const pick = (atWork ? resume.toSaved(resume.selectionOf(skill)) : null) ?? folk.pick ?? null;
+    if (pick === null || (pick.cook === undefined && (pick.area === undefined || pick.npc !== undefined))) return pick;
+    const on = atWork ? hiring.skillActions?.current(skill)[0]?.id : undefined;
+    return on === undefined ? pick : { ...pick, on };
+  };
+  const isAltMagic = (skill) => typeof AltMagic === 'function' && skill instanceof AltMagic;
+  /** Puts Alt. Magic back on a plan's spell, with its item or bar. */
+  const selectSpell = (skill, saved) => {
+    const spell = skill.actions.getObjectByID(saved.spell);
+    if (spell === undefined) return;
+    skill.selectedSpell = spell;
+    skill.selectedConversionItem = saved.item === null ? undefined : hiring.game.items.getObjectByID(saved.item);
+    skill.selectedSmithingRecipe = saved.bar === null ? undefined : hiring.game.smithing?.actions.getObjectByID(saved.bar);
+    skill.renderQueue.selectedSpellImage = true;
+    skill.renderQueue.selectedSpellInfo = true;
+  };
+  /** The game's objects a line's pick names: a rock, the trees, an NPC, the fish of an area… */
+  const pickedOf = (skill, saved) => {
+    if (typeof saved?.spell === 'string') return isAltMagic(skill) ? [skill.actions.getObjectByID(saved.spell)].filter((x) => x !== undefined) : [];
+    const pick = resume.fromSaved(skill, saved, hiring.game);
+    const on = typeof saved?.on === 'string' ? hiring.skillActions?.find(skill, saved.on) : undefined;
+    if (pick === null) return on === undefined ? [] : [on];
+    if (pick.mode !== undefined) return [];
+    return pick.trees ?? [on ?? pick.rock ?? pick.vein ?? pick.digSite ?? pick.npc ?? pick.area ?? pick.cook];
+  };
+  /** Of those, the ones that make one known item: the rules can be asked about them. */
+  const actionsOf = (skill, saved) => {
+    const A = hiring.skillActions;
+    return A?.kindOf(skill) === undefined ? [] : pickedOf(skill, saved).filter((x) => A.find(skill, x.id) === x);
+  };
+
   /** The crew now, Folk by Folk: who works what, as a plan keeps it. */
   const capture = () => hiring.crew.all.flatMap((folk) => {
     if (folk.job !== null) return [{ folkId: folk.id, jobId: folk.job }];
     const skill = hiring.skillOf(folk);
     if (skill === undefined) return [];
     const atWork = working(folk);
-    const pick = atWork ? resume.toSaved(resume.selectionOf(skill)) : folk.pick;
     // Whether it was at work: applying the plan starts only those, so an idle Folk never takes a Shift Slot a worker needs.
-    return [{ folkId: folk.id, skillId: skill.id, recipeId: recipeIdOf(skill), pick: pick ?? folk.pick ?? null, queue: queue()?.stepsOf(folk) ?? [], working: atWork, keep: folk.keep ?? null, supplies: folk.supplies ?? null }];
+    return [{ folkId: folk.id, skillId: skill.id, recipeId: recipeIdOf(skill), pick: pickOf(folk, skill, atWork), queue: queue()?.stepsOf(folk) ?? [], working: atWork, keep: folk.keep ?? null, supplies: folk.supplies ?? null }];
   });
 
   const crewView = () => hiring.crew.all.map((folk) => {
@@ -57,6 +101,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
       skillId: folk.job === null ? folk.skillId : null,
       jobId: folk.job,
       recipeId: skill === undefined ? null : recipeIdOf(skill),
+      pick: skill === undefined ? null : pickOf(folk, skill, working(folk)),
       queue: queue()?.stepsOf(folk) ?? [],
       keep: folk.keep ?? null,
       supplies: folk.supplies ?? null,
@@ -79,19 +124,31 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
     if (entry.recipeId !== null && (recipe === undefined || !queue().canRun(skill, recipe))) {
       return templateLangString('MOD_WF_PLANS_NO_RECIPE', { recipe: recipe === undefined ? entry.recipeId : queue().nameOf(recipe) });
     }
-    return hiring.pickRefusal(folk, skill);
+    // What it would work on: a plan never stops a Folk to put it on something it then can't start.
+    const own = entry.recipeId === null && entry.working && !model.picksItself(entry) ? actionsOf(skill, entry.pick) : [];
+    const open = own.filter((a) => hiring.skillActions.canRun(skill, a));
+    if (own.length > 0 && open.length === 0) return templateLangString('MOD_WF_PLANS_NO_RECIPE', { recipe: hiring.skillActions.nameOf(skill, own[0]) });
+    // A spell, a mark or a dig site has no single product, so only its level is asked for.
+    const other = own.length === 0 && entry.recipeId === null && entry.working && !model.picksItself(entry) ? pickedOf(skill, entry.pick).filter((x) => typeof x?.level === 'number') : [];
+    if (other.length > 0 && !other.some((x) => hiring.skillActions.levels(skill, x))) return templateLangString('MOD_WF_PLANS_NO_RECIPE', { recipe: other[0].name });
+    const on = recipe ?? open[0];
+    const ask = () => hiring.pickRefusal(folk, skill);
+    // Another realm's work asks for other levels, so the rules judge the Folk with the plan's own work picked.
+    return on === undefined || !entry.working || hiring.skillActions?.kindOf(skill) === undefined ? ask() : hiring.skillActions.withAction(skill, on, ask);
   };
   const preview = (plan) => model.planChanges(plan, crewView(), { refusal, sharedJob: (id) => jobKind(id)?.def?.shared === true });
 
   // ---- Words ----
 
-  const skillText = (skillId, recipeId) => {
+  const skillText = (skillId, recipeId, pick) => {
     const skill = skillById(skillId);
     const name = skill === undefined ? skillId : hiring.skillName(skill);
     const recipe = skill === undefined || recipeId === null ? undefined : queue()?.recipeOf(skill, recipeId);
-    return recipe === undefined ? name : templateLangString('MOD_WF_PLANS_SKILL_RECIPE', { skill: name, recipe: queue().nameOf(recipe) });
+    const on = recipe !== undefined ? queue().nameOf(recipe)
+      : skill === undefined || pick === null ? '' : pickedOf(skill, pick).map((x) => x.name).filter((n) => typeof n === 'string').join(sep());
+    return on === '' ? name : templateLangString('MOD_WF_PLANS_SKILL_RECIPE', { skill: name, recipe: on });
   };
-  const entryText = (e) => (e.jobId !== null ? jobKind(e.jobId)?.name ?? e.jobId : skillText(e.skillId, e.queue[0]?.recipeId ?? e.recipeId));
+  const entryText = (e) => (e.jobId !== null ? jobKind(e.jobId)?.name ?? e.jobId : skillText(e.skillId, e.queue[0]?.recipeId ?? e.recipeId, model.picksItself(e) ? null : e.pick));
   const nowText = (folk) => {
     if (folk.job !== null) return jobKind(folk.job)?.name ?? folk.job;
     return folk.skillId === null ? getLangString('MOD_WF_PLANS_NO_WORK') : hiring.skillName(folk.skillId);
@@ -367,7 +424,15 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, resume, 
           if (head !== undefined && queue().canRun(skill, head)) queue().select(skill, head);
         }
       }
-      const why = hiring.room?.startFolk(folk, resume.fromSaved(skill, e.pick, hiring.game) ?? hiring.lastPick?.(skill) ?? null) ?? 'notStarted';
+      const pick = resume.fromSaved(skill, e.pick, hiring.game);
+      if (e.recipeId === null && !model.picksItself(e)) {
+        // The saved rock, NPC or fish, whatever the skill still has selected.
+        if (typeof e.pick?.spell === 'string' && isAltMagic(skill)) selectSpell(skill, e.pick);
+        resume.forgetPick(skill, pick);
+        const [on] = typeof e.pick?.on === 'string' ? actionsOf(skill, e.pick) : [];
+        if (on !== undefined && hiring.skillActions.canRun(skill, on)) hiring.skillActions.select(skill, [on]);
+      }
+      const why = hiring.room?.startFolk(folk, pick ?? hiring.lastPick?.(skill) ?? null) ?? 'notStarted';
       if (why === '') started.push(folk);
       // Nothing to work now, but goods to keep in stock: it waits for them and starts by itself.
       else if (hiring.keep?.waits(folk, why) === true && why !== 'noSlot') started.push(folk);

@@ -37,9 +37,9 @@ export function createPickerList({ model }) {
     input.spellcheck = false;
     input.enterKeyHint = 'search';
     input.value = view.text;
-    // The game's own "Search...".
-    input.placeholder = getLangString('SEARCH');
-    input.setAttribute('aria-label', getLangString('SEARCH'));
+    // The mod's own text: the game's "Search..." holds a translator's note in Japanese.
+    input.placeholder = getLangString('MOD_WF_PICKER_SEARCH');
+    input.setAttribute('aria-label', getLangString('MOD_WF_PICKER_SEARCH'));
     const clear = el('button', 'btn btn-sm wf-picker-clear');
     clear.type = 'button';
     clear.innerHTML = '<i class="fa fa-times" aria-hidden="true"></i>';

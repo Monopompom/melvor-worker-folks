@@ -273,6 +273,13 @@ export function install(ctx, { getHiring, rules, resume, isDisabled = () => fals
     if (hiring === undefined) return;
     hiring.computeDelegableSkills();
     hiring.delegableSkills.forEach(wrapStop);
+    if (isDisabled()) {
+      // Off for this session: a skill a Folk was at when you saved has nobody to run it, and would refuse your own start.
+      hiring.delegableSkills.forEach((skill) => {
+        if (skill.isActive && skill !== this.activeAction && folkFor(skill) !== undefined) skill.resetActionState();
+      });
+      return;
+    }
     const { delegated, zombies } = rules.rebuildDelegated({
       skills: hiring.delegableSkills,
       mainAction: this.activeAction,

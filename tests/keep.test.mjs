@@ -130,6 +130,20 @@ test('it fills the first line, changes over for the paid minutes, then fills the
   assert.equal(w.skill.isActive, false, 'nothing left to do: it stands still, unpaid');
 });
 
+test('a list paused in the middle of a changeover ends it: the action it was going to starts', () => {
+  const lines = [{ id: 'a:Bar', qty: 1 }, { id: 'a:Steel', qty: 2 }];
+  w.api.set(w.folk, { lines });
+  w.act();
+  assert.equal(w.api.stateOf(w.folk), 'changing');
+  assert.equal(w.timer.ms, 360_000);
+  w.api.set(w.folk, { lines, on: false });
+  assert.equal(w.folk.keep.changing, false);
+  assert.equal(on(), 'a:Steel');
+  assert.deepEqual([w.timer.isActive, w.timer.ms], [true, 2000], 'at work at once, not after minutes that make nothing');
+  w.act(3);
+  assert.equal(w.bank.get('i:Steel'), 3, 'and past the line, since the list is paused');
+});
+
 test('a waiting Folk starts by itself once stock falls under the mark', () => {
   w.api.set(w.folk, { lines: [{ id: 'a:Bar', qty: 4 }] });
   w.act(4);

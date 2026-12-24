@@ -193,10 +193,12 @@ export function install(ctx, { getHiring, model, roomModel, depotModel, log }) {
       const got = roomModel.take(courier.room, id, qty, 'stock');
       if (got.qty <= 0) return;
       const part = got.qty === qty ? weight : (weight * got.qty) / qty;
+      const before = roomModel.qtyOf(place.room, id, 'stock');
       roomModel.put(place.room, id, got.qty, part, 'stock');
       total.set(id, (total.get(id) ?? 0) + got.qty);
       ms += part;
       if (place.folk !== undefined) hiring.supply?.carried?.(place.folk, id, got.qty);
+      else hiring.supply?.carriedToDepot?.(place.depot.id, hiring.room.membersOf(place.depot.id) ?? [], id, got.qty, before);
     });
     if (place.folk !== undefined) {
       const { perAction, intervalMs } = hiring.room.inputsOf(place.folk);

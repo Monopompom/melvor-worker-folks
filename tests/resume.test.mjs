@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectionOf, startAgain, toSaved, fromSaved, realmOf } from '../src/resume.mjs';
+import { selectionOf, startAgain, forgetPick, toSaved, fromSaved, realmOf } from '../src/resume.mjs';
 
 test('trees: the pick is the tree set, replayed through selectTree', () => {
   const calls = [];
@@ -127,6 +127,29 @@ const registry = (...ids) => {
   const objs = new Map(ids.map((id) => [id, { id }]));
   return { getObjectByID: (id) => objs.get(id) };
 };
+
+test('forgetPick: a stopped skill drops what it kept, so the start goes to the pick asked for', () => {
+  const calls = [];
+  const thieving = { isActive: false, currentArea: 'farm', currentNPC: 'man', startThieving(a, n) { calls.push(`steal ${a} ${n}`); }, start() { calls.push('start'); } };
+  const pick = { area: 'town', npc: 'guard' };
+  startAgain(thieving, pick);
+  assert.deepEqual(calls.splice(0), ['start'], 'it would go back to the one it kept');
+  forgetPick(thieving, pick);
+  startAgain(thieving, pick);
+  assert.deepEqual(calls.splice(0), ['steal town guard']);
+  const running = { isActive: true, selectedRock: 'tin' };
+  forgetPick(running, { rock: 'copper' });
+  assert.equal(running.selectedRock, 'tin', 'a running skill is left alone');
+  const fishing = { isActive: false, activeFishingArea: 'sea' };
+  forgetPick(fishing, null);
+  forgetPick(fishing, { mode: 2, hex: {} });
+  assert.equal(fishing.activeFishingArea, 'sea', 'no pick to go to');
+  forgetPick(fishing, { area: 'lake' });
+  assert.equal(fishing.activeFishingArea, undefined);
+  const cutting = { isActive: false, activeTrees: new Set(['oak']) };
+  forgetPick(cutting, { trees: ['yew'] });
+  assert.equal(cutting.activeTrees.size, 0);
+});
 
 test('a pick goes into the save as ids and comes back as the skill\'s own objects', () => {
   const wc = { actions: registry('oak', 'willow'), activeTrees: new Set(), selectTree() {} };

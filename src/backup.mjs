@@ -43,7 +43,17 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
   const dateLang = () => B.dateLocale(typeof setLang === 'string' ? setLang : 'en', globalThis.navigator?.language);
   const when = (at) => { try { return new Date(at).toLocaleString(dateLang(), { dateStyle: 'medium', timeStyle: 'short' }); } catch { return new Date(at).toISOString(); } };
   const ours = (o) => o?.namespace === NS;
-  const voyageLoaded = () => { try { return game.registeredNamespaces.hasNamespace('voyage'); } catch { return false; } };
+  // By its skill: the game knows a mod's namespace even when the mod then does nothing (Voyage without Atlas of Discovery).
+  const voyageLoaded = () => { try { return game.skills.getObjectByID('voyage:Voyage') !== undefined; } catch { return false; } };
+  // A Folk on a road only Voyage walks stands still without it, or it would wait for the end of that road for good.
+  ctx.onCharacterLoaded(() => {
+    const voyage = voyageLoaded();
+    getHiring()?.crew.all.forEach((f) => {
+      const travel = B.travelAfter(f.travel, voyage);
+      if (travel !== f.travel) log(`${f.name} was on the road, and Voyage is not here: it stands still`);
+      f.travel = travel;
+    });
+  });
   const plural = (n, one, many) => t(n === 1 ? one : many, { n: num(n) });
   const names = (list) => list.map((f) => f.name).join(getLangString('MOD_WF_LIST_SEP'));
   const bold = (x) => `<strong>${esc(x)}</strong>`;
@@ -222,6 +232,11 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
   };
 
   // ---- Restore ----------------------------------------------------------------------------------------------------
+  /**
+   * The abyssal Hiring XP a restore leaves. A backup from before the guild tree leaves the tree as it is, so the levels
+   * that paid for it stay too: the higher of the two.
+   */
+  const abyssalAfter = (b) => (hasTree(b.record) ? b.abyssalXP : Math.max(b.abyssalXP, getHiring()._abyssalXP || 0));
   /** Writes a backup back into the game; no save, no reload. Throws when it can't (the caller reloads unsaved). */
   const applyBackup = (b) => {
     const h = getHiring();
@@ -236,6 +251,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     // A crew that lived on keeps its Work Orders and commissions: nothing finished since is paid twice.
     const live = B.livedOn(h._xp, b.xp, h.blockLost);
     const coinTaken = live ? B.currencyTakes(nowRecord, b.record, (id) => game.currencies.getObjectByID(id)?.amount ?? 0) : [];
+    const spent = live ? B.reserveSpent(nowRecord, b.record) : [];
     const boardNow = h.crew.board;
     const commissionsNow = h.crew.commissions;
     // The guild tree's re-plan count never goes back: a restore is no way round its rising price.
@@ -248,6 +264,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     // A workshop built since the backup stays: its goods and GP are gone.
     h.crew.workshops = B.keepWorkshops(workshopsNow, h.crew.workshops);
     try { h.keep?.settleAll({ restored: true }); } catch (e) { log('backup: stock lists not set back', e); }
+    for (const [id, n] of spent) h.crew.adjustReserve(id, -n);
     if (live) {
       h.crew.board = boardNow;
       const kept = B.keepCommissions(commissionsNow, h.crew.all);
@@ -259,7 +276,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     h.blockKept?.();
     // The skill as it was: XP, mastery by slot, the pool, relics and level caps (caps only within one game mode).
     h._xp = b.xp;
-    if (b.abyssalXP > 0 || h._abyssalXP > 0) h._abyssalXP = b.abyssalXP;
+    if (b.abyssalXP > 0 || h._abyssalXP > 0) h._abyssalXP = abyssalAfter(b);
     if (b.unlocked) h._unlocked = true;
     if (b.mode === game.currentGamemode?.id) {
       if (b.caps.level !== null) h._currentLevelCap = b.caps.level;
@@ -301,7 +318,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     // The guild tree's nodes, when the backup holds them (from 1.17.0): bought again as far as the restored abyssal
     // level's points reach. An older backup leaves the tree as it is.
     try {
-      if (h.guildTree !== undefined && hasTree(b.record)) h.guildTree.restore(h.crew.tree, Math.min(abyssalLevel(b.abyssalXP), h.currentAbyssalLevelCap ?? 60));
+      if (h.guildTree !== undefined && hasTree(b.record)) h.guildTree.restore(h.crew.tree, Math.min(abyssalLevel(abyssalAfter(b)), h.currentAbyssalLevelCap ?? 60));
     } catch (e) { log('backup: guild tree not restored', e); }
     log(`backup restored: Hiring ${level(b.xp)}, ${h.crew.size} Folks, ${taken.length} kinds taken from the bank, ${back.items.length} kinds handed back, ${plan.add.length} items topped up, ${plan.buys.length} purchases, ${plan.buildings.length} buildings, ${plan.pets.length} pets`);
   };
@@ -312,6 +329,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
   };
 
   const itemRows = (list) => list.slice(0, SHOWN).map(([id, n]) => { let it; try { it = game.items.getObjectByID(id); } catch {} return [it?.name ?? id, num(n), it?.media]; });
+  const moreText = (more) => (more === 1 ? t('MOD_WF_RESTORE_ITEMS_MORE_ONE') : t('MOD_WF_RESTORE_ITEMS_MORE', { more: num(more) }));
   const nameOf = (list, id) => { try { return list.getObjectByID(id)?.name ?? id; } catch { return id; } };
 
   /**
@@ -328,16 +346,23 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     // What is lost: the skill and crew as they are now, Folks hired since, a backup of another character.
     const lost = [];
     if (h._xp > 0 || h.crew.size > 0) lost.push({ html: t('MOD_WF_RESTORE_REPLACES', { now: bold(num(level(h._xp))), then: bold(num(level(b.xp))) }) });
+    const abyssNow = abyssalLevel(h._abyssalXP || 0);
+    const abyssThen = abyssalLevel(abyssalAfter(b));
+    if (h.hasAbyssalLevels === true && abyssNow !== abyssThen) lost.push({ html: t('MOD_WF_RESTORE_REPLACES_ABYSSAL', { now: bold(num(abyssNow)), then: bold(num(abyssThen)) }) });
     const gone = B.leaving(nowRecord, b.record);
     if (gone.length > 0) lost.push({ html: t('MOD_WF_RESTORE_LEAVE', { names: bold(names(gone)) }) });
+    const elders = B.eldersLost(nowRecord, b.record);
+    if (elders.length > 0) lost.push({ html: t('MOD_WF_RESTORE_ELDERS', { names: bold(names(elders)) }) });
     const back = B.returns(nowRecord, b.record);
     if (back.items.length + back.currencies.length > 0) lost.push(t('MOD_WF_RESTORE_HANDED_BACK'));
     const taken = B.takes(nowRecord, b, bankFor(b.record));
-    if (taken.length > 0) {
+    const coins = live ? B.currencyTakes(nowRecord, b.record, (id) => game.currencies.getObjectByID(id)?.amount ?? 0) : [];
+    if (taken.length + coins.length > 0) {
       lost.push(t('MOD_WF_RESTORE_TAKEN'));
-      lost.push({ rows: itemRows(taken) });
-      if (taken.length > SHOWN) lost.push(t('MOD_WF_RESTORE_ITEMS_MORE', { more: num(taken.length - SHOWN) }));
+      lost.push({ rows: [...coins.map(([id, n]) => { const c = game.currencies.getObjectByID(id); return [c?.name ?? id, num(n), c?.media]; }), ...itemRows(taken)] });
+      if (taken.length > SHOWN) lost.push(moreText(taken.length - SHOWN));
     }
+    if (live && B.reserveSpent(nowRecord, b.record).length > 0) lost.push(t('MOD_WF_RESTORE_RESERVE_SPENT'));
     if (b.name !== '' && b.name !== game.characterName) lost.push({ html: t('MOD_WF_RESTORE_OTHER', { name: bold(b.name), here: bold(game.characterName) }) });
     if (b.mode !== '' && b.mode !== game.currentGamemode?.id) lost.push(t('MOD_WF_RESTORE_OTHER_MODE'));
     if (lost.length > 0) sections.push({ head: t('MOD_WF_RESTORE_LOST_HEAD'), warn: true, body: lost });
@@ -346,7 +371,7 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     const bank = [];
     if (plan.add.length > 0) {
       bank.push({ rows: itemRows(plan.add) });
-      if (plan.add.length > SHOWN) bank.push(t('MOD_WF_RESTORE_ITEMS_MORE', { more: num(plan.add.length - SHOWN) }));
+      if (plan.add.length > SHOWN) bank.push(moreText(plan.add.length - SHOWN));
     }
     if (plan.buys.length > 0) bank.push(t('MOD_WF_RESTORE_BUYS', { buys: plan.buys.map(([id]) => nameOf(game.shop.purchases, id)).join(getLangString('MOD_WF_LIST_SEP')) }));
     if (plan.buildings.length > 0) bank.push(t('MOD_WF_RESTORE_BUILDINGS', { buildings: [...new Set(plan.buildings.map((x) => nameOf(game.township.buildings, x.id)))].join(getLangString('MOD_WF_LIST_SEP')) }));
@@ -438,10 +463,19 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
   };
 
   // ---- the page's foot --------------------------------------------------------------------------------------------
-  /** The two buttons under everything on the Hiring page, once. */
+  let listening = false;
+  /** The two buttons under everything on the Hiring page, made again in the new words after a language switch. */
   const mount = (tips) => {
     const foot = document.querySelector('#worker-folks-container [data-wf="backup-foot"]');
     if (foot === null || foot.firstChild !== null) return;
+    if (!listening) {
+      listening = true;
+      document.addEventListener('worker-folks-language', () => {
+        foot.querySelectorAll('button').forEach((b) => tips?.clear?.(b));
+        foot.replaceChildren();
+        mount(tips);
+      });
+    }
     foot.innerHTML = `<button type="button" class="btn btn-sm btn-outline-info" data-wf-backup="out">${esc(t('MOD_WF_BACKUP_BUTTON'))}</button>`
       + `<button type="button" class="btn btn-sm btn-outline-info" data-wf-backup="in">${esc(t('MOD_WF_RESTORE_BUTTON'))}</button>`;
     const [out, inn] = foot.querySelectorAll('button');

@@ -367,10 +367,10 @@ export function install(ctx, { getHiring, model, time, tips, swalClass, popupPar
   ctx.patch(Game, 'exitOfflineLoop').after(function () {
     if (hiring?.crew === undefined) return;
     const lines = awayLog;
-    const opened = awayOpened;
     awayLog = [];
+    // Nothing ran out and none still open (one that opened may have closed by itself): nothing to show.
+    if (lines.length === 0 && (awayOpened === 0 || api.openCount() === 0)) { awayOpened = 0; return; }
     awayOpened = 0;
-    if (lines.length === 0 && opened === 0) return;
     api.awayPush(awayItem(lines), 0);
   });
 

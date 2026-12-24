@@ -60,6 +60,28 @@ test('without deliveries the step runs down as it works from your bank', () => {
   assert.ok(w.api.bonus(w.smith) <= 1);
 });
 
+test('a line carried to a tent depot earns the step for the Folk that draws on it, and only for one it supplies', () => {
+  const w = world();
+  const other = { id: 'o', name: 'Oda', job: null, skillId: 's:Smithing', supplies: null, room: { stock: {} } };
+  w.hiring.crew.all.push(other);
+  w.api.carriedToDepot('tent', [w.smith, other], 'ore', 100, 0);
+  w.api.carriedToDepot('tent', [w.smith, other], 'coal', 100, 0);
+  let left = 100;
+  const draw = (folk) => {
+    left -= 1;
+    w.api.used(folk, [{ id: 'ore', qty: 1, stock: 0, left, depot: { id: 'tent', qty: 1, left } }, { id: 'coal', qty: 2, stock: 0, left: 0 }], 2000);
+  };
+  draw(other);
+  assert.equal(w.api.bonus(other), 0, 'nobody supplies it');
+  draw(w.smith);
+  assert.equal(w.api.bonus(w.smith), 10, 'one of its two inputs is the line\'s; the coal nobody supplies is not');
+  // What was taken out of the depot since is no longer the line's.
+  left = 1;
+  draw(w.smith);
+  for (let i = 0; i < 900; i += 1) { left = 50; draw(w.smith); }
+  assert.ok(w.api.bonus(w.smith) <= 1, 'goods put there by hand later earn nothing');
+});
+
 test('stock from elsewhere earns nothing; the end of the line ends the step', () => {
   const w = world();
   w.stock.set('ore', 50);
@@ -107,4 +129,12 @@ test('below the level there is no step', () => {
   const w = world({ level: 59 });
   assert.equal(w.mine(5), 0);
   assert.equal(w.api.bonus(w.smith), 0);
+});
+
+test('a line that brings one of two inputs fills half the receiver\'s room; the rest goes to the bank, and old goods make way', () => {
+  const w = world();
+  // An ore is half of a 2 s action: the hour's room holds 3,600, half of it 1,800.
+  assert.equal(w.mine(5000), 1800);
+  w.smith.room.stock.ore.ms = 1_800_000;
+  assert.equal(w.mine(10), 0);
 });

@@ -135,8 +135,11 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       stopWith(folk, skill, hiring.shortRefusal(folk, skill).text);
       return 'notStarted';
     }
-    if (!covered(folk, skill)) {
+    // Its own stock: the new step's inputs come from your bank first, where auto-restock may fetch them.
+    if (!covered(folk, skill) && !(room()?.fetchFor?.(folk) === true && covered(folk, skill))) {
       stopWith(folk, skill, waitText(recipe));
+      // What its stock lacks may still come: a delivery, a restock.
+      room()?.ranDry?.(folk);
       return 'notStarted';
     }
     if (running) {
@@ -285,8 +288,11 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       const user = later.find((r) => inputIdsOf(r).includes(item.id));
       const { perAction, intervalMs } = inputsFor(folk, skill, user);
       const per = perAction.find((p) => p.id === item.id)?.qty ?? 0;
-      const unitMs = per > 0 && intervalMs > 0 ? intervalMs / per : 0;
-      const kept = model.roomFor(quantity, room().capMs(folk) - room().usedMs(folk), unitMs);
+      // An input is worth its even share of the action, as Restock weighs it.
+      const unitMs = per > 0 && intervalMs > 0 ? intervalMs / perAction.length / per : 0;
+      const capMs = room().capMs(folk);
+      const free = model.chainFree({ freeMs: capMs - room().usedMs(folk), capMs, heldMs: folk.room.stock?.[item.id]?.ms ?? 0, inputs: perAction.length, ownStock: room().usesStock?.(folk) === true });
+      const kept = model.roomFor(quantity, free, unitMs);
       if (kept > 0) room().putStock(folk, item.id, kept, kept * unitMs);
       return kept;
     },
