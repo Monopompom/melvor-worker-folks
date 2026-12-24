@@ -354,12 +354,12 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
     } else {
       const action = hiring.currentActionName(skill);
       const change = hiring.keepView?.changeText(holder) ?? '';
-      // A changeover is paid work in a Shift Slot, never "Idle".
+      // A changeover is paid work in a Shift Slot, never "Idle"; blue, as in the Folk's stock list and its hour's bar.
       if (change !== '') status = change;
       else status = action === null
         ? templateLangString('MOD_WF_CTRL_WORKING', { name: holder.name })
         : templateLangString('MOD_WF_CTRL_WORKING_ON', { name: holder.name, action });
-      tone = 'text-success font-w600';
+      tone = `${change !== '' ? 'text-info' : 'text-success'} font-w600`;
     }
     const statusEl = q('status');
     const parts = [];
@@ -369,8 +369,9 @@ export function install(ctx, { swalClass, fireQuick, getHiring, isDisabled = () 
       piece.className = 'wf-ctrl-slots wf-subtle font-w400';
       // The space stays outside the no-wrap piece: a long status (German, 375px) can then end its line there
       // and put "· 0 of 11 …" on the next, instead of pushing it past the card's edge (build .369).
-      piece.textContent = status === '' ? slots : `· ${slots}`;
-      if (status !== '') parts.push(document.createTextNode(' '));
+      const sep = getLangString('MOD_WF_DOT_SEP');
+      piece.textContent = status === '' ? slots : `${sep.trimStart()}${slots}`;
+      if (status !== '' && sep !== sep.trimStart()) parts.push(document.createTextNode(' '));
       parts.push(piece);
     }
     const key = JSON.stringify([status, showSlots ? slots : '', tone]);

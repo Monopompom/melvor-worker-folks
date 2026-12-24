@@ -30,7 +30,7 @@ test('skill names: Chinese names count only where set apart by a zero-width spac
 const N = ' ';
 
 test('title ties: coordinates, articles, the last two words', async () => {
-  const { tieTitle, tieCoords, tieArticles, tieLast } = await import('../src/skill-names.mjs');
+  const { tieTitle, tieCoords, tieArticles, tieLast, tieLabel } = await import('../src/skill-names.mjs');
   assert.equal(tieCoords('Water (2, 8) and (-3, 12)'), `Water (2,${N}8) and (-3,${N}12)`);
   assert.equal(tieArticles('Fire Ada the Punctual?'), `Fire Ada the${N}Punctual?`);
   assert.equal(tieArticles('A Folk and an Expert'), `A${N}Folk and an${N}Expert`);
@@ -38,6 +38,9 @@ test('title ties: coordinates, articles, the last two words', async () => {
   assert.equal(tieLast(' to Journeyman?'), ` to${N}Journeyman?`);
   assert.equal(tieLast('Tips'), 'Tips');
   assert.equal(tieLast(' gear'), ' gear');
+  assert.equal(tieLabel('Keep in stock · '), `Keep${N}in${N}stock${N}· `);
+  assert.equal(tieLabel(`Keep in stock${N}· `), `Keep${N}in${N}stock${N}· `, 'the texts keep the dot with its word already');
+  assert.equal(tieLabel('Fire Ada?'), 'Fire Ada?');
   assert.equal(tieTitle('Promote Ysolde the Second Breakfast to Journeyman?'), `Promote Ysolde the${N}Second Breakfast to${N}Journeyman?`);
   assert.equal(tieTitle('Worker Folks: Hiring is switched off'), `Worker Folks: Hiring is switched${N}off`);
 });

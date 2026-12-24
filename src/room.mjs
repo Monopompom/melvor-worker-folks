@@ -229,7 +229,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
   const itemTiles = (list, { lost = false, small = false } = {}) => `<div class="wf-item-grid${small ? ' wf-item-grid-sm' : ''}" data-no-skill-names>${list.map(({ id, qty, have }) => {
     const item = game.items.getObjectByID(id);
     const icon = item?.media ? `<img class="wf-item-tile-icon" src="${item.media}" alt="">` : '';
-    const count = typeof formatNumber === 'function' ? formatNumber(qty) : numberWithCommas(qty);
+    const count = (typeof formatNumber === 'function' ? formatNumber(qty) : numberWithCommas(qty)).replaceAll('\u00a0', ' ');
     // `have` on an entry: the bank holds fewer than `qty`, the tile red and its tooltip saying how many (build .216).
     const short = have !== undefined;
     return `<div class="wf-item-tile${lost || short ? ' wf-item-tile-lost' : ''}" data-wf-item="${esc(id)}" data-wf-qty="${qty}"${short ? ` data-wf-have="${have}"` : ''}>${icon}<span class="wf-item-tile-count">${esc(count)}</span></div>`;
@@ -603,6 +603,7 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
     if (skill === undefined) return 'noSkill';
     if (skill.isActive || hiring.delegated.has(skill)) return 'busy';
     if (!hiring.folkAvailable(folk)) return 'unavailable';
+    hiring.queue?.ready?.(folk);
     if (hiring.workRefusal(folk, skill) !== '') return 'refused';
     if (hiring.decideStart?.(skill) !== 'delegate') return 'noSlot';
     try {
@@ -1240,6 +1241,8 @@ export function install(ctx, { getHiring, model, depotModel, resume, time, tips,
     if (skill === undefined || hiring.delegated.has(skill)) return;
     // Only a stop the room made (this session): a Folk you stopped yourself costs nothing.
     if (!blocked.has(folk.id) && !dry.has(folk.id)) return;
+    // All of its stock list is there: it has nothing to do, and is not standing by for you.
+    if (folk.keep?.on === true && folk.keep.wait === 'full') return;
     hiring.payroll?.chargeTime?.(folk, skill, CHECK_TICKS * TICK_INTERVAL);
   };
 

@@ -176,9 +176,10 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       addProgress(s, 'hired', ms);
       if (hiring.struck(folk)) addProgress(s, 'strikeOpen', ms);
       else model.resetProgress(s, 'settled');
-      // Idle by the player's choice only: not while striking, resting after one, or on the road (Voyage). A job at work
-      // is work.
-      if (!hiring.isWorking(folk) && !hiring.struck(folk) && folk.cooldownTicks === 0 && folk.travel === 'idle') addProgress(s, 'idle', ms);
+      // Idle by the player's choice only: not while striking, resting after one, on the road (Voyage), or standing by
+      // with everything on its stock list there. A job at work is work.
+      const allThere = folk.keep?.on === true && folk.keep.wait === 'full';
+      if (!hiring.isWorking(folk) && !hiring.struck(folk) && folk.cooldownTicks === 0 && folk.travel === 'idle' && !allThere) addProgress(s, 'idle', ms);
       const health = hiring.health;
       if (health === undefined || health.hpOf(folk) >= health.maxHpOf(folk)) addProgress(s, 'fullHp', ms);
       else model.resetProgress(s, 'hurt');

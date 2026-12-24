@@ -416,7 +416,7 @@ test('keep lines belong to a skill and survive a save', () => {
   const base = { id: 'a', slot: 0, tier: 'Junior', name: 'A', keep: { lines: [{ id: 'melvorD:Copper', qty: 500 }], mark: 25, at: ['melvorD:Copper'], busy: true, changing: true } };
   assert.equal(normalizeFolk(base).keep, null);
   const f = normalizeFolk({ ...base, skillId: 'melvorD:Mining' });
-  assert.deepEqual(f.keep, { on: true, mark: 25, last: false, lines: [{ id: 'melvorD:Copper', qty: 500 }], at: ['melvorD:Copper'], busy: true, changing: true, todo: [], wait: null });
+  assert.deepEqual(f.keep, { on: true, mark: 25, last: false, lines: [{ id: 'melvorD:Copper', qty: 500 }], at: ['melvorD:Copper'], busy: true, changing: true, todo: [], wait: null, held: false });
   assert.deepEqual(parseRoot(serializeRoot([f])).root.folks[0].keep, f.keep);
 });
 

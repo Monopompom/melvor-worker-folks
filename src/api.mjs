@@ -122,11 +122,13 @@ export function lazyFolkView(folk, find) {
   });
 }
 
-/** Event payloads with every Folk record swapped for its view. */
+/** Event payloads with every Folk record swapped for its view, and a commission or order as a copy. */
 function viewPayload(payload, view, elderView) {
   if (payload === null || typeof payload !== 'object') return payload;
   const out = { ...payload };
   if (payload.folk !== null && typeof payload.folk === 'object' && typeof payload.folk.id === 'string') out.folk = view(payload.folk);
+  if (payload.receiver !== null && typeof payload.receiver === 'object' && typeof payload.receiver.id === 'string') out.receiver = view(payload.receiver);
+  for (const key of ['commission', 'order']) if (payload[key] !== null && typeof payload[key] === 'object') out[key] = Object.freeze({ ...payload[key] });
   if (Array.isArray(payload.folks)) out.folks = payload.folks.map(view);
   if (elderView !== undefined && payload.elder !== null && typeof payload.elder === 'object') out.elder = elderView(payload.elder);
   return Object.freeze(out);
@@ -469,7 +471,12 @@ export function createApi({ getHiring, model, pricing, rules, getBackup, version
       h.outsideTraits.set(def.id, entry);
       h.invalidateFolkTables?.();
       if (h.renderQueue !== undefined) h.renderQueue.folks = true;
-      return () => { if (h.outsideTraits?.get(def.id) === entry) h.outsideTraits.delete(def.id); };
+      return () => {
+        if (h.outsideTraits?.get(def.id) !== entry) return;
+        h.outsideTraits.delete(def.id);
+        h.invalidateFolkTables?.();
+        if (h.renderQueue !== undefined) h.renderQueue.folks = true;
+      };
     },
     /**
      * A Folk learns a registered trait (v5): an open slot, or the queue when they are full, with the usual notice and

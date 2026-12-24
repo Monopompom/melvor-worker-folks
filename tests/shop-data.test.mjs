@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildShopData, licenceItems, licencePurchase } from '../src/shop-data.mjs';
+import { buildShopData, hirePurchase, licenceItems, licencePurchase } from '../src/shop-data.mjs';
 import { shiftSlotPrice, shiftSlotCap } from '../src/pricing.mjs';
 
 test('Expert licence asks the same base items with any expansion mix, plus the Atlas of Discovery pair', () => {
@@ -69,4 +69,13 @@ test('shop text uses each tier\'s plural and article (Journeymen, an Apprentice)
   assert.match(names, /promoting Journeymen/);
   assert.ok(shopPurchases.some((p) => p.customName === 'Hire an Apprentice'));
   assert.ok(shopPurchases.some((p) => p.customName === 'Hire a Foreman'));
+});
+
+test('a Produce Rate is written as the player\'s language writes a percentage', () => {
+  assert.match(hirePurchase('Newbie').customDescription, /Produce Rate 60%/);
+  globalThis.formatPercent = (n, digits) => `${n.toFixed(digits)}\u00a0%`;
+  try {
+    assert.match(hirePurchase('Newbie').customDescription, /Produce Rate 60\u00a0%/);
+    assert.match(licencePurchase('Expert', {}).customDescription, /Produce Rate 140\u00a0%/);
+  } finally { delete globalThis.formatPercent; }
 });

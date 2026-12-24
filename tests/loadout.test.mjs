@@ -47,6 +47,14 @@ test('one familiar never sits in both Summon slots, as the game rules for you; m
   assert.equal(w.api.equip(w.folk, TWO, w.other, 1), true);
 });
 
+test('two items the game never lets you wear together never sit on one Folk', () => {
+  w.other.cantEquipWith = [w.familiar];
+  assert.equal(w.api.equip(w.folk, ONE, w.familiar, 5), true);
+  assert.equal(w.api.equip(w.folk, TWO, w.other, 1), false);
+  assert.deepEqual(w.notices, ['TOASTS_CANNOT_EQUIP_WITH:Mole|Ent']);
+  assert.equal(w.bank.get(w.other), 50);
+});
+
 test('a Folk that left while the picker was open takes nothing from the bank', () => {
   w.crew.delete(w.folk.id);
   assert.equal(w.api.equip(w.folk, ONE, w.familiar, 5), false);

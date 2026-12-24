@@ -168,7 +168,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
   };
 
   /** One paragraph per sentence (scan A-28, C-07, build .112). */
-  const paragraphs = (text) => text.split(/(?<=[.!?])\s+/).filter(Boolean).map((line) => el('p', 'wf-help-p', line));
+  const paragraphs = (text) => text.split(/(?<=[.!?])\s+|(?<=[。！？])(?![”」』）])/).filter(Boolean).map((line) => el('p', 'wf-help-p', line));
   /**
    * The reserve's capacity steps as a small table, from the code's own numbers (TIP_12; scan A-28, C-07), each as it
    * holds now: the guild tree's Payroll Reserve node makes every step larger.
@@ -561,7 +561,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
       btn.setAttribute('aria-disabled', `${off}`);
       btn.addEventListener('click', () => { if (!btn.classList.contains('disabled')) bulk.run(kind, mark); });
       const who = off ? getLangString(`MOD_WF_BULK_${key}_NONE`) : templateLangString(`MOD_WF_BULK_${key}_COUNT`, { count: `${count}` });
-      tips?.set(btn, [getLangString(`MOD_WF_BULK_${key}_TIP`), { text: who, cls: off ? 'text-muted' : 'font-w600' }]);
+      tips?.set(btn, [getLangString(`MOD_WF_BULK_${key}_TIP`), { text: who, cls: 'font-w600' }]);
       row.append(btn);
     };
     button('stop', 'STOP', b.stop);
@@ -573,7 +573,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
       btn.type = 'button';
       btn.addEventListener('click', () => plans.open(mark));
       const n = plans.count();
-      tips?.set(btn, [getLangString('MOD_WF_BULK_PLANS_TIP'), { text: n === 0 ? getLangString('MOD_WF_BULK_PLANS_NONE') : templateLangString('MOD_WF_BULK_PLANS_COUNT', { count: `${n}`, max: `${plans.max}` }), cls: n === 0 ? 'text-muted' : 'font-w600' }]);
+      tips?.set(btn, [getLangString('MOD_WF_BULK_PLANS_TIP'), { text: n === 0 ? getLangString('MOD_WF_BULK_PLANS_NONE') : templateLangString('MOD_WF_BULK_PLANS_COUNT', { count: `${n}`, max: `${plans.max}` }), cls: 'font-w600' }]);
       row.append(btn);
     }
     row.append(shop());

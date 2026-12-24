@@ -5,7 +5,7 @@
 const NOTICE = 'worker_folks:workshops';
 const REFRESH_MS = 1000;
 
-export function install(ctx, { getHiring, model, data, swalClass, popupDidRender, time, tips, log }) {
+export function install(ctx, { getHiring, model, data, swalClass, popupDidRender, time, tips, keepFocus, log }) {
   let hiring;
   const A = () => hiring.skillActions;
   const t = (key, vars) => (vars === undefined ? getLangString(`MOD_WF_WORKSHOPS${key}`) : templateLangString(`MOD_WF_WORKSHOPS${key}`, vars));
@@ -102,9 +102,11 @@ export function install(ctx, { getHiring, model, data, swalClass, popupDidRender
     open: (skillId) => openPopup(skillId),
   };
 
-  const onMade = ({ item, quantity, town }) => {
+  const onMade = ({ skill, item, quantity, town }) => {
     const { site } = state();
     if (site === null || town === true || item === undefined) return;
+    // What a thief picks up was made by someone else.
+    if (typeof Thieving === 'function' && skill instanceof Thieving) return;
     const bill = siteBill();
     if (bill === null) return;
     const id = familyOf(item.id).find((o) => bill.items.some((i) => i.id === o));
@@ -145,7 +147,8 @@ export function install(ctx, { getHiring, model, data, swalClass, popupDidRender
       return parts;
     };
 
-    const draw = () => {
+    const draw = () => keepFocus(root, build);
+    const build = () => {
       clearTips();
       root.replaceChildren();
       const grid = el('div', 'wf-workshops-skills');
@@ -157,7 +160,7 @@ export function install(ctx, { getHiring, model, data, swalClass, popupDidRender
         img.src = skill.media;
         img.alt = '';
         b.append(img, el('small', '', `${levelOf(id)} / ${model.LEVELS}`));
-        b.setAttribute('aria-label', `${hiring.skillName(skill)}: ${t('_LEVEL_OF', { level: `${levelOf(id)}`, max: `${model.LEVELS}` })}`);
+        b.setAttribute('aria-label', templateLangString('MOD_WF_LABEL_VALUE', { label: hiring.skillName(skill), value: t('_LEVEL_OF', { level: `${levelOf(id)}`, max: `${model.LEVELS}` }) }));
         b.setAttribute('aria-pressed', `${on}`);
         b.classList.toggle('wf-workshops-site', state().site?.skillId === id);
         tip(b, [{ media: skill.media, text: hiring.skillName(skill) }, t('_LEVEL_OF', { level: `${levelOf(id)}`, max: `${model.LEVELS}` }), ...(state().site?.skillId === id ? [t('_SITE_OPEN')] : [])]);
@@ -192,6 +195,11 @@ export function install(ctx, { getHiring, model, data, swalClass, popupDidRender
       const mine = site?.skillId === picked;
       const foot = el('div', 'wf-workshops-foot');
       const say = el('div', 'wf-workshops-say');
+      /** The two buttons of the question a Close asks first: the count is gone for good. */
+      const closeAsk = () => [
+        button('btn-danger', t('_CLOSE'), () => { api.closeSite(); asking = false; draw(); }),
+        button('btn-outline-info', getLangString('MOD_WF_BUTTON_CANCEL'), () => { asking = false; draw(); }),
+      ];
       const amber = (text) => { say.className = 'wf-workshops-say font-w600 text-warning'; say.textContent = text; };
       if (level >= model.LEVELS) {
         say.classList.add('text-success', 'font-w600');
@@ -201,11 +209,11 @@ export function install(ctx, { getHiring, model, data, swalClass, popupDidRender
         return;
       }
       if (bill === null) {
-        amber(t('_FULL_GAME'));
+        amber(t(asking ? '_CLOSE_TEXT' : '_FULL_GAME'));
         root.append(say);
         // A site left open from before: it can still be closed, or no other could open.
         if (mine) {
-          foot.append(button('btn-outline-danger', t('_CLOSE'), () => { api.closeSite(); draw(); }));
+          foot.append(...(asking ? closeAsk() : [button('btn-outline-danger', t('_CLOSE'), () => { asking = true; draw(); })]));
           root.append(foot);
         }
         names();
@@ -239,7 +247,7 @@ export function install(ctx, { getHiring, model, data, swalClass, popupDidRender
       coin.src = game.gp.media;
       coin.alt = '';
       const gpText = el('div', 'wf-keep-top');
-      const gpShort = el('span', 'wf-keep-amount text-warning');
+      const gpShort = el('span', 'wf-keep-amount font-w600 text-warning');
       gpText.append(el('span', 'font-w600', t('_GP', { gp: n(bill.gp) })), gpShort);
       gpRow.append(coin, gpText);
       box.append(gpRow);
@@ -249,7 +257,7 @@ export function install(ctx, { getHiring, model, data, swalClass, popupDidRender
       let main;
       if (asking) {
         amber(t('_CLOSE_TEXT'));
-        foot.append(button('btn-danger', t('_CLOSE'), () => { api.closeSite(); asking = false; draw(); }), button('btn-outline-info', getLangString('MOD_WF_BUTTON_CANCEL'), () => { asking = false; draw(); }));
+        foot.append(...closeAsk());
       } else if (mine) {
         main = button('btn-success wf-picker-equip', t('_BUILD'), () => {
           if (api.build()) game.notifications.createSuccessNotification(NOTICE, t('_BUILT_NOTICE', { skill: skillName(picked), level: `${levelOf(picked)}` }), hiring.media);
@@ -308,7 +316,7 @@ export function install(ctx, { getHiring, model, data, swalClass, popupDidRender
       showConfirmButton: false,
       showCloseButton: true,
       willClose: () => { clearInterval(timer); clearTips(); },
-      customClass: swalClass({ popup: 'wf-ui wf-tool wf-queue-popup wf-workshops-popup' }),
+      customClass: swalClass({ popup: 'wf-ui wf-tool wf-pic wf-queue-popup wf-workshops-popup' }),
     });
   };
 

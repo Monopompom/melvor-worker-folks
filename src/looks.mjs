@@ -156,12 +156,12 @@ export function install(ctx, { swalClass, getHiring, model, art, popupDidRender,
       const row = node('div', 'wf-look-step');
       const prev = button('btn btn-outline-info wf-look-arrow');
       prev.append(icon('fa fa-chevron-left'));
-      prev.setAttribute('aria-label', `${say('PREV')}: ${label}`);
+      prev.setAttribute('aria-label', templateLangString('MOD_WF_LABEL_VALUE', { label: say('PREV'), value: label }));
       const value = node('span', 'wf-look-value');
       const place = node('span', 'wf-look-count');
       const next = button('btn btn-outline-info wf-look-arrow');
       next.append(icon('fa fa-chevron-right'));
-      next.setAttribute('aria-label', `${say('NEXT')}: ${label}`);
+      next.setAttribute('aria-label', templateLangString('MOD_WF_LABEL_VALUE', { label: say('NEXT'), value: label }));
       prev.addEventListener('click', () => setDraft({ [key]: (draft[key] + names.length - 1) % names.length }));
       next.addEventListener('click', () => setDraft({ [key]: (draft[key] + 1) % names.length }));
       redraws.push(() => {

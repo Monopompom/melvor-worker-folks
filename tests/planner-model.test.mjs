@@ -35,6 +35,18 @@ test('actions run side by side share the skill\'s time', () => {
   assert.equal(P.plan('bow', 60, (id) => trees[id], new Set(), () => 2).loads.wood, 0.6, 'the longest step still takes its time');
 });
 
+test('one id in two skills is two steps', () => {
+  const logs = {
+    ash: { key: 'x:Log', skillId: 'fire', per: 100, inputs: [{ id: 'log', perHour: 100 }] },
+    log: { key: 'x:Log', skillId: 'wood', per: 50, inputs: [] },
+  };
+  const r = P.plan('ash', 10, (id) => logs[id]);
+  assert.deepEqual(r.steps.map((s) => [s.skillId, s.key, s.perHour]), [['wood', 'x:Log', 10], ['fire', 'x:Log', 10]]);
+  assert.deepEqual(r.loads, { fire: 0.1, wood: 0.2 });
+  assert.deepEqual(P.amounts(r.steps).map((a) => [a.skillId, a.qty]), [['wood', 40], ['fire', 240]]);
+  assert.deepEqual(P.amounts(r.steps, 100).map((a) => a.qty), [40, 100], 'never past what a line holds');
+});
+
 test('a recipe that needs itself ends at the bank', () => {
   const loop = { x: { key: 'k', skillId: 's', per: 10, inputs: [{ id: 'x', perHour: 5 }] } };
   assert.deepEqual(P.plan('x', 10, (id) => loop[id]).bank, [{ id: 'x', perHour: 5 }]);

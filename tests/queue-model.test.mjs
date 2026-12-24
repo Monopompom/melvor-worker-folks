@@ -47,7 +47,8 @@ test('the count field reads whole numbers only; empty is not "for ever"', () => 
   assert.deepEqual(q.countOf(' １２ '), { kind: 'qty', qty: 12 });
   assert.deepEqual(q.countOf('1,000'), { kind: 'qty', qty: 1000 });
   assert.deepEqual(q.countOf('1 000'), { kind: 'qty', qty: 1000 });
-  for (const bad of ['', '0', '-3', '2.5e3', 'abc', '1e3', String(q.COUNT_MAX + 1), undefined, null]) {
+  assert.deepEqual(q.countOf('1.000.000'), { kind: 'qty', qty: 1_000_000 });
+  for (const bad of ['2.5', '0,5', '12,34', '', '0', '-3', '2.5e3', 'abc', '1e3', String(q.COUNT_MAX + 1), undefined, null]) {
     assert.deepEqual(q.countOf(bad), { kind: 'bad' }, String(bad));
   }
 });

@@ -560,7 +560,8 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       // Idle for a reason (no free Shift Slot, stopped by the mod): one short amber line. A tile that can't be picked
       // gives its reason on hover and in a toast instead, never on the tile.
       const idle = this.pickRefusal(folk, pageSkill) === '' ? this.idleWhy(folk) : '';
-      if (idle !== '') lines.push({ text: idle, cls: 'text-warning' });
+      // All of its list in stock is how it should be, no warning.
+      if (idle !== '') lines.push({ text: idle, cls: this.keep?.allFull(folk) === true ? 'wf-subtle' : 'text-warning' });
       // Idle on this page's skill because it may not work where it stands (Voyage's ground): said short on the tile.
       if (status === 'idle' && folk.skillId === pageSkill?.id) {
         const refused = this.refusalLine(folk, pageSkill);
@@ -725,7 +726,7 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
               body: [templateLangString('MOD_WF_RESERVE_HELP_CAP', { capacity: this.payroll.capacityText() }), getLangString('MOD_WF_RESERVE_HELP_COVERS'), getLangString('MOD_WF_RESERVE_HELP_GROWS')],
             }] : []),
           ]
-          : [{ head: getLangString('MOD_WF_SLOT_FROZEN_HEAD'), body: (this.health?.freezeReason() ?? '').split(/(?<=[.!?])\s+/) }]; // one sentence a line
+          : [{ head: getLangString('MOD_WF_SLOT_FROZEN_HEAD'), body: (this.health?.freezeReason() ?? '').split(/(?<=[.!?])\s+|(?<=[。！？])(?![”」』）])/) }]; // one sentence a line
         const html = sections.map((sec) => `<div class="wf-band">${sec.head ? `<div class="wf-help-head">${sec.head}</div>` : ''}`
           + `${sec.body.filter(Boolean).map((l) => `<p class="wf-help-p">${l}</p>`).join('')}</div>`).join('');
         // Centred, as every popup (the user, 20 Oct 2026, of the frozen slot's: "this should be at least centered").

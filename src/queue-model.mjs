@@ -10,14 +10,14 @@ export const DEFAULT_COUNT = 100;
 export const COUNT_MAX = 1e9;
 
 /**
- * What the count field holds: { kind: 'qty', qty } for a whole number from 1 to COUNT_MAX (full-width digits and
- * spaces or commas between groups count), else { kind: 'bad' }. An empty field is bad too: "until inputs run out" is
+ * What the count field holds: { kind: 'qty', qty } for a whole number from 1 to COUNT_MAX (full-width digits, and a
+ * space, comma, point or apostrophe between groups of three), else { kind: 'bad' }: "2.5" is no 25. An empty field is bad too: "until inputs run out" is
  * its own switch, so unreadable text never means "for ever".
  */
 export function countOf(raw) {
-  const text = String(raw ?? '').normalize('NFKC').replace(/[\s,.'  ]/g, '');
-  if (!/^[0-9]+$/.test(text)) return { kind: 'bad' };
-  const qty = Number(text);
+  const text = String(raw ?? '').normalize('NFKC').trim();
+  if (!/^(?:\d+|\d{1,3}(?:([\s.,'\u2019])\d{3})(?:\1\d{3})*)$/.test(text)) return { kind: 'bad' };
+  const qty = Number(text.replace(/\D/g, ''));
   return Number.isSafeInteger(qty) && qty >= 1 && qty <= COUNT_MAX ? { kind: 'qty', qty } : { kind: 'bad' };
 }
 

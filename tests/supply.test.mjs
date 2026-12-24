@@ -81,6 +81,28 @@ test('after a load a stock of what the supplier makes counts as delivered', () =
   assert.equal(w.api.bonus(w.smith), 10);
 });
 
+test('a new skill starts with no share of the last one\'s inputs', () => {
+  const w = world();
+  w.mine(5);
+  w.act();
+  assert.equal(w.api.bonus(w.smith), 10);
+  w.stock.set('ore', 0);
+  w.hiring.events.emit('folkAssigned', { folk: w.smith, previous: 's:Smithing', skillId: 's:Cooking' });
+  assert.equal(w.api.bonus(w.smith), 0);
+});
+
+test('goods that went back to your bank are no longer the line\'s', () => {
+  const w = world();
+  w.mine(400);
+  w.stock.set('ore', 0); // sent home
+  w.mine(1);
+  w.stock.set('ore', 401); // the rest yours, by a Restock
+  w.act();
+  const share = w.api.share(w.smith);
+  for (let i = 0; i < 300; i += 1) w.act();
+  assert.ok(w.api.share(w.smith) < share, 'yours earn nothing');
+});
+
 test('below the level there is no step', () => {
   const w = world({ level: 59 });
   assert.equal(w.mine(5), 0);

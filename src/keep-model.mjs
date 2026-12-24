@@ -32,11 +32,13 @@ export const DEFAULT_QTY = Object.freeze({
 });
 export const defaultQty = (kind, hiringLevel) => (DEFAULT_QTY[kind] ?? DEFAULT_QTY.goods)[hiringLevel >= 80 ? 3 : hiringLevel >= 60 ? 2 : hiringLevel >= 40 ? 1 : 0];
 
-/** What the amount field holds: { qty } for a whole number from 1 to QTY_MAX (spaces and commas between groups count), else { bad }. */
+/**
+ * What the amount field holds: { qty } for a whole number from 1 to QTY_MAX (a space, comma, point or apostrophe between
+ * groups of three counts), else { bad }: "2.5" is no 25. */
 export function qtyOf(raw) {
-  const text = String(raw ?? '').normalize('NFKC').replace(/[\s,.'\u00a0\u202f\u2019]/g, '');
-  if (!/^[0-9]+$/.test(text)) return { bad: true };
-  const qty = Number(text);
+  const text = String(raw ?? '').normalize('NFKC').trim();
+  if (!/^(?:\d+|\d{1,3}(?:([\s.,'\u2019])\d{3})(?:\1\d{3})*)$/.test(text)) return { bad: true };
+  const qty = Number(text.replace(/\D/g, ''));
   return Number.isSafeInteger(qty) && qty >= 1 && qty <= QTY_MAX ? { qty } : { bad: true };
 }
 /** Why a Folk with keep lines stands still: everything is in stock, or a short line lacks its inputs. */

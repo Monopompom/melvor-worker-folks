@@ -119,5 +119,5 @@ test('Welcome Back keeps a Folk\'s action count and the word "actions" on one li
 test('the strings exist', () => {
   for (const key of ['MOD_WF_SETTING_DEMANDS', 'MOD_WF_SETTING_DEMANDS_HINT', 'MOD_WF_DEMAND_ITEM', 'MOD_WF_DEMAND_KILL',
     'MOD_WF_DEMAND_DUNGEON', 'MOD_WF_DEMAND_GONE', 'MOD_WF_DEMAND_LOCKED', 'MOD_WF_DEMAND_UNLOCK', 'MOD_WF_DEMANDS_HEAD', 'MOD_WF_SETTLE_DEMANDS', 'MOD_WF_AUTO_SETTLED_ITEMS',
-    'MOD_WF_OFFLINE_STRUCK_SETTLED_ITEMS', 'MOD_WF_OFFLINE_STRUCK_FIX_DEMANDS']) assert.ok(lang[key], key);
+    'MOD_WF_OFFLINE_STRUCK_SETTLED_ITEMS']) assert.ok(lang[key], key);
 });

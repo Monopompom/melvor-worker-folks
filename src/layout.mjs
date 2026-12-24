@@ -13,7 +13,7 @@ const CONTAINER_ID = 'worker-folks-container';
 
 /** `model` is src/layout-model.mjs, passed in from setup.mjs (modules loaded through ctx.loadModule don't import). */
 export function install(ctx, { log, tips, model }) {
-  const { COLUMNS, DEFAULT_COLS, STORAGE_KEY, cleanLayout, defaultLayout, isDefault, orderCards, parseLayout, pruneCards, serializeLayout, setFolded } = model;
+  const { COLUMNS, DEFAULT_COLS, STORAGE_KEY, cleanLayout, defaultLayout, isDefault, keptCards, orderCards, parseLayout, serializeLayout, setFolded } = model;
   let layout = defaultLayout();
   let wired = false;
   const cols = {};
@@ -36,8 +36,8 @@ export function install(ctx, { log, tips, model }) {
   };
   const save = () => {
     try {
-      layout = pruneCards(layout, live);
-      if (isDefaultNow()) localStorage.removeItem(STORAGE_KEY);
+      layout = keptCards(layout, live);
+      if (isDefaultNow() && layout.cards.every((id) => live.includes(id))) localStorage.removeItem(STORAGE_KEY);
       else localStorage.setItem(STORAGE_KEY, serializeLayout(layout));
     } catch (err) { log('layout not saved', err); }
   };
@@ -164,7 +164,7 @@ export function install(ctx, { log, tips, model }) {
         onStart: startDrag,
         onEnd: () => {
           setSwipes(false);
-          layout = { ...layout, cards: Array.from(list.querySelectorAll(':scope > .wf-card-col')).map((el) => el.dataset.wfFolk) };
+          layout = keptCards(layout, live, Array.from(list.querySelectorAll(':scope > .wf-card-col')).map((el) => el.dataset.wfFolk));
           save();
           refresh();
           rerender(); // the cards' rows changed: their heights are measured again
@@ -241,7 +241,7 @@ export function install(ctx, { log, tips, model }) {
     resetButton.className = 'btn btn-sm btn-outline-info d-none';
     resetButton.textContent = getLangString('MOD_WF_LAYOUT_RESET');
     resetButton.addEventListener('click', () => {
-      layout = defaultLayout();
+      layout = { ...defaultLayout(), cards: keptCards(layout, live, []).cards };
       save();
       apply();
       rerender(); // the cards back in slot order
@@ -301,7 +301,7 @@ export function install(ctx, { log, tips, model }) {
 
   /** The card order set from elsewhere (a row dragged in the Overview's At work list). */
   const setCardOrder = (ids) => {
-    layout = { ...layout, cards: ids };
+    layout = keptCards(layout, live, ids);
     save();
     refresh();
     rerender();

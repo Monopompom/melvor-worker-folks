@@ -110,7 +110,8 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, time, po
       if (why === '') started.push(r.folk);
       // Nothing to work now, but goods to keep in stock: it waits for them and starts by itself.
       else if (hiring.keep?.waits(r.folk, why) === true && why !== 'noSlot') started.push(r.folk);
-      else misses.push({ why, name: r.folk.name, folk: r.folk });
+      // Its own stock is empty: that is why, and its card holds the Restock.
+      else misses.push({ why: why === 'notStarted' && room()?.isDry(r.folk) === true ? 'dry' : why, name: r.folk.name, folk: r.folk });
     }
     if (misses.length === 0) {
       if (started.length > 0) notify('success', done('MOD_WF_BULK_STARTED', started));

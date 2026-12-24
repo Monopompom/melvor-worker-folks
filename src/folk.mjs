@@ -231,6 +231,8 @@ export function normalizeKeep(raw) {
     // The lines not filled yet since they were added or changed: each goes up to its amount once.
     todo: lines.map((l) => l.id).filter((id) => Array.isArray(raw.todo) && raw.todo.includes(id)),
     wait: KEEP_WAITS.includes(raw.wait) ? raw.wait : null,
+    // Stopped by its queue or a commission, not by you: the lines go on once those are over.
+    held: raw.held === true,
   };
 }
 

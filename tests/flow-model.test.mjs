@@ -12,9 +12,32 @@ test('made and used are per hour, and what shrinks says how long it lasts', () =
   F.tick(f, 1_800_000);
   const v = F.view(f, (id) => (id === 'ore' ? 400 : 5));
   assert.equal(v.ready, true);
-  assert.deepEqual(v.goods[0], { id: 'ore', made: 200, used: 300, have: 400, lastsMs: 4 * HOUR, waitMs: 0 });
+  assert.deepEqual(v.goods[0], { id: 'ore', made: 200, used: 300, have: 400, all: 400, lastsMs: 4 * HOUR, waitMs: 0 });
   assert.equal(v.goods[1].lastsMs, null, 'a good nobody uses never runs out');
   assert.deepEqual(v.head, { kind: 'out', id: 'ore', lastsMs: 4 * HOUR });
+});
+
+test('what the crew holds counts to how long a good lasts; none of it left is short, an even trade is not', () => {
+  const f = F.createFlow();
+  F.addUsed(f, 'ore', 100);
+  F.addMade(f, 'bar', 1000);
+  F.addUsed(f, 'bar', 1001);
+  F.tick(f, HOUR);
+  const v = F.view(f, () => 0, (id) => (id === 'ore' ? 200 : 0));
+  assert.equal(v.goods.find((g) => g.id === 'ore').lastsMs, 2 * HOUR);
+  assert.equal(v.goods.find((g) => g.id === 'ore').have, 0, 'the bank column is the bank');
+  assert.equal(v.goods.find((g) => g.id === 'bar').lastsMs, null);
+  assert.deepEqual(F.view(f, () => 0).head, { kind: 'wait', id: 'ore' });
+});
+
+test('a good Folks stood waiting for is short, however much too little of it the bank holds', () => {
+  const g = { made: 0, used: 0, have: 600, lastsMs: null, waitMs: 5000 };
+  assert.equal(F.isShort(g), true);
+  assert.equal(F.isShort({ ...g, waitMs: 0 }), false);
+  assert.equal(F.isShort({ ...g, made: 10 }), false, 'it grows');
+  assert.equal(F.isShort({ ...g, used: 10, lastsMs: 60_000 }), false, 'it says how long it lasts');
+  assert.equal(F.isShort({ ...g, have: 0, made: 10 }), true);
+  assert.equal(F.isShort({ ...g, lastsMs: 0, waitMs: 0 }), true);
 });
 
 test('what Folks wait for comes first and is the head', () => {

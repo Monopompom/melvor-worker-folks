@@ -263,3 +263,12 @@ test('a date follows the game language, in the browser\'s own form of it when th
   assert.equal(B.dateLocale('zh-TW', 'zh-CN'), 'zh-TW');
   assert.equal(B.dateLocale('en', undefined), 'en');
 });
+
+test('a restore never takes a workshop level away, and keeps the site its skill still builds', () => {
+  const now = { levels: { a: 2, b: 1 }, site: { skillId: 'b', made: { x: 5 } } };
+  const back = { levels: { a: 1, c: 3 }, site: { skillId: 'a', made: { y: 9 } } };
+  assert.deepEqual(B.keepWorkshops(now, back), { levels: { a: 2, b: 1, c: 3 }, site: now.site });
+  assert.deepEqual(B.keepWorkshops({ ...now, site: null }, back).site, null, 'built since: that site is done');
+  assert.deepEqual(B.keepWorkshops({ levels: {}, site: null }, back), back, 'a lost crew gets the backup\'s');
+  assert.deepEqual(B.keepWorkshops(undefined, null), { levels: {}, site: null });
+});

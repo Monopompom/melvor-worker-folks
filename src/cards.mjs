@@ -626,7 +626,7 @@ function fillCard(col, folk, view) {
       if (button !== null) {
         button.disabled = auto.disabled === true;
         setText(button.querySelector('.wf-pick-text') ?? button, current?.text ?? '');
-        setAttr(button, 'aria-label', `${auto.pickLabel}: ${current?.text ?? ''}`);
+        setAttr(button, 'aria-label', templateLangString('MOD_WF_LABEL_VALUE', { label: auto.pickLabel, value: current?.text ?? '' }));
       }
       // Rebuilt only when the lines or the pick change, so an open menu survives the card's redraws (the menu element
       // itself stays, and Bootstrap's open state with it).
@@ -659,7 +659,7 @@ function fillCard(col, folk, view) {
     if (button !== null) {
       // The text sits in its own span, so a long name is cut with an ellipsis and the caret stays.
       setText(button.querySelector('.wf-pick-text') ?? button, pick.currentText);
-      setAttr(button, 'aria-label', `${pick.pickLabel}: ${pick.currentText}`);
+      setAttr(button, 'aria-label', templateLangString('MOD_WF_LABEL_VALUE', { label: pick.pickLabel, value: pick.currentText }));
     }
     const key = `${pick.current}|${pick.options.map((o) => `${o.id}:${o.text}:${o.why}`).join('|')}`;
     if (menu === null || menu.dataset.wfLines === key) return;

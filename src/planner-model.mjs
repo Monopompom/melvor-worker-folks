@@ -8,6 +8,8 @@ export const GOAL_HOURS = 24;
 /** The least kept of a good on the way, in minutes of the work it goes into: twice what a line waits for to start. */
 export const WAY_MINUTES = 20;
 const DEPTH_MAX = 24;
+/** Two skills may name an action alike (an Abyssal log is felled and burnt under one id). */
+const ownKey = (s) => `${s.skillId}|${s.key}`;
 
 /**
  * `recipeOf(itemId)`: null for what no skill here makes, else { key, skillId, per, inputs: [{ id, perHour }] }, `per` the
@@ -21,16 +23,17 @@ export function plan(goal, perHour, recipeOf, fromBank = new Set(), parallelOf =
   const bank = new Map();
   const visit = (id, rate, depth, path) => {
     const recipe = depth > 0 && fromBank.has(id) ? null : recipeOf(id);
-    if (recipe === null || recipe === undefined || !(recipe.per > 0) || path.includes(recipe.key) || depth > DEPTH_MAX) {
+    const own = recipe === null || recipe === undefined ? '' : ownKey(recipe);
+    if (recipe === null || recipe === undefined || !(recipe.per > 0) || path.includes(own) || depth > DEPTH_MAX) {
       bank.set(id, (bank.get(id) ?? 0) + rate);
       return;
     }
-    const s = steps.get(recipe.key) ?? { key: recipe.key, id, skillId: recipe.skillId, perHour: 0, load: 0, depth, per: recipe.per, uses: recipe.inputs };
+    const s = steps.get(own) ?? { key: recipe.key, id, skillId: recipe.skillId, perHour: 0, load: 0, depth, per: recipe.per, uses: recipe.inputs };
     s.perHour += rate;
     s.load += rate / recipe.per;
     s.depth = Math.max(s.depth, depth);
-    steps.set(recipe.key, s);
-    recipe.inputs.forEach((i) => { if (i.perHour > 0) visit(i.id, (rate * i.perHour) / recipe.per, depth + 1, [...path, recipe.key]); });
+    steps.set(own, s);
+    recipe.inputs.forEach((i) => { if (i.perHour > 0) visit(i.id, (rate * i.perHour) / recipe.per, depth + 1, [...path, own]); });
   };
   visit(goal, perHour, 0, []);
   const loads = {};
@@ -60,19 +63,19 @@ export function round2(n) {
 /**
  * The amounts to keep in stock, a line a step, raw goods first: [{ key, skillId, qty }]. A good on the way holds some
  * hours of its use, and never less than WAY_MINUTES of the work it goes into (or that line's whole amount, if less): a
- * slow plan would else keep so little that every line starts for a handful of actions.
+ * slow plan would else keep so little that every line starts for a handful of actions. `max`: the most a line holds.
  */
-export function amounts(steps) {
+export function amounts(steps, max = Infinity) {
   const qty = new Map();
   [...steps].sort((a, b) => a.depth - b.depth).forEach((s) => {
-    const least = steps.reduce((max, c) => {
+    const least = steps.reduce((most, c) => {
       const use = c.uses?.find((u) => u.id === s.id);
-      if (use === undefined || !qty.has(c.key)) return max;
-      return Math.max(max, Math.min((use.perHour * WAY_MINUTES) / 60, (use.perHour / c.per) * qty.get(c.key)));
+      if (use === undefined || !qty.has(ownKey(c))) return most;
+      return Math.max(most, Math.min((use.perHour * WAY_MINUTES) / 60, (use.perHour / c.per) * qty.get(ownKey(c))));
     }, 0);
-    qty.set(s.key, round2(Math.max(least, s.perHour * (s.depth === 0 ? GOAL_HOURS : WAY_HOURS))));
+    qty.set(ownKey(s), Math.min(max, round2(Math.max(least, s.perHour * (s.depth === 0 ? GOAL_HOURS : WAY_HOURS)))));
   });
-  return steps.map((s) => ({ key: s.key, skillId: s.skillId, qty: qty.get(s.key) }));
+  return steps.map((s) => ({ key: s.key, skillId: s.skillId, qty: qty.get(ownKey(s)) }));
 }
 
 /**

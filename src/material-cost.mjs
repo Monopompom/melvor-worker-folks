@@ -39,7 +39,7 @@ export function create({ model, rockMs = ({ intervalMs }) => intervalMs, log = (
   const productsOf = (action) => {
     const items = [];
     if (action?.product instanceof Item) items.push(action.product);
-    if (action?.perfectCook instanceof Item) items.push(action.perfectCook);
+    if (action?.perfectItem instanceof Item) items.push(action.perfectItem);
     if (Array.isArray(action?.potions)) action.potions.forEach((p) => { if (p instanceof Item) items.push(p); });
     return items;
   };

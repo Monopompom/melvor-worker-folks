@@ -201,7 +201,7 @@ export function install(ctx, { swalClass, popupParts, getHiring, model, traitMod
     button.setAttribute('aria-expanded', 'false');
     const cur = options.find((o) => o.id === current) ?? options[0];
     button.append(el('span', 'wf-pick-text', cur?.text ?? ''));
-    button.setAttribute('aria-label', `${label}: ${cur?.text ?? ''}`);
+    button.setAttribute('aria-label', templateLangString('MOD_WF_LABEL_VALUE', { label, value: cur?.text ?? '' }));
     const menu = el('div', 'dropdown-menu dropdown-menu-right font-size-sm');
     for (const o of options) {
       const b = el('button', `dropdown-item${o.id === current ? ' active' : ''}`);

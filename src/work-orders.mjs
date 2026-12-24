@@ -60,7 +60,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
     const items = [];
     if (action.product instanceof Item) items.push(action.product);
     // A cooked food's perfect version counts too; a potion's every tier (the tier follows the Folk's mastery).
-    if (action.perfectCook instanceof Item) items.push(action.perfectCook);
+    if (action.perfectItem instanceof Item) items.push(action.perfectItem);
     if (Array.isArray(action.potions)) action.potions.forEach((p) => { if (p instanceof Item) items.push(p); });
     return items;
   };
@@ -143,6 +143,8 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
     for (const o of board.orders) {
       if (o.state !== 'open') continue;
       const c = candidateFor(o.skillId, o.itemId);
+      // What counts for it as the recipe has it now (a dish's perfect version did not before).
+      if (c !== undefined) o.itemIds = [...new Set([...o.itemIds, ...c.itemIds])];
       if (c?.askable === false && o.delivered === 0) { gone.push(o); continue; }
       const qty = amountFor(c, model.SIZE[o.size].hours);
       if (qty === null) continue;

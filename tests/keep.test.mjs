@@ -87,7 +87,7 @@ function world() {
     patch: (Class, name) => ({ after: (fn) => patches.set(name, fn), replace: (fn) => patches.set(name, fn) }),
   };
   installActions(ctx, { getHiring: () => hiring });
-  api = install(ctx, { getHiring: () => hiring, model, normalizeKeep, log: () => {} });
+  api = install(ctx, { getHiring: () => hiring, model, normalizeKeep, numbers: { shortNumber: String }, log: () => {} });
   const tick = (n = 1) => { for (let i = 0; i < n; i += 1) patches.get('tick').call(game); };
   /** One action of the running skill: its timer fires, the goods move, then the tick ends. */
   const act = (n = 1) => {
@@ -150,6 +150,8 @@ test('without inputs it waits and says for what; no free slot is said too', () =
   w.tick();
   assert.equal(w.api.stateOf(w.folk), 'inputs');
   assert.equal(w.api.waitText(w.folk), 'MOD_WF_KEEP_WAIT_INPUTS:Coal');
+  w.bank.set('i:Coal', 3);
+  assert.equal(w.api.waitText(w.folk), 'MOD_WF_KEEP_WAIT_PART:Coal|3|200', 'some, not enough for the 100 it is short of');
   w.bank.set('i:Coal', 10_000);
   w.setSlots(0);
   w.tick(20);
@@ -240,6 +242,72 @@ test('a queue step it cannot start leaves the Folk stopped on it, not waiting on
   w.tick(100);
   assert.equal(tries, 1);
   assert.equal(w.folk.keep.wait, null);
+});
+
+test('a queue step that ran dry and is taken off gives the Folk back to its list', () => {
+  w.bank.set('i:Bar', 0);
+  w.api.set(w.folk, { lines: [{ id: 'a:Bar', qty: 5 }] });
+  w.tick();
+  w.folk.queue = [{ recipeId: 'a:Dagger', count: 9, made: 0 }];
+  // The step's action ends out of inputs: the game stops the skill inside it.
+  w.skill.isActive = false;
+  w.delegated.delete(w.skill);
+  w.hiring.events.emit('folkActionDone', { folk: w.folk, skill: w.skill });
+  w.tick(40);
+  assert.equal(w.folk.keep.wait, null, 'the queue waits there with its reason');
+  assert.equal(w.folk.keep.held, true);
+  assert.equal(w.skill.isActive, false);
+  w.folk.keep = normalizeKeep(JSON.parse(JSON.stringify(w.folk.keep)));
+  w.folk.queue = [];
+  w.hiring.events.emit('queueChanged', { folk: w.folk });
+  w.tick();
+  assert.equal(w.skill.isActive, true);
+  assert.equal(on(), 'a:Bar');
+  assert.equal(w.folk.keep.held, false);
+});
+
+test('a commission that ends while its Folk stands dry gives it back to its list; one you stopped stays stopped', () => {
+  let holds = true;
+  w.hiring.commissions = { holds: () => holds };
+  const dry = () => {
+    w.skill.isActive = false;
+    w.delegated.delete(w.skill);
+    w.hiring.events.emit('folkActionDone', { folk: w.folk, skill: w.skill });
+    w.tick(20);
+  };
+  w.api.set(w.folk, { lines: [{ id: 'a:Bar', qty: 5000 }] });
+  dry();
+  assert.equal(w.skill.isActive, false);
+  holds = false;
+  w.tick(20);
+  assert.equal(w.skill.isActive, true, 'nobody told it: it looks by itself');
+  holds = true;
+  w.tick(20);
+  dry();
+  w.api.halt(w.folk);
+  holds = false;
+  w.tick(100);
+  assert.equal(w.skill.isActive, false);
+});
+
+test('with no Shift Slot free a waiting Folk leaves its inputs in your bank', () => {
+  w.setSlots(0);
+  w.hiring.decideStart = () => 'refuse';
+  w.hiring.levels = { autoRestock: () => true };
+  Object.assign(w.folk, { ownStock: true, restockAt: 1 });
+  let restocks = 0;
+  Object.assign(w.hiring.room, { restockResult: () => { restocks += 1; }, stockHome: () => {} });
+  w.hiring.forceStop(w.skill);
+  w.api.set(w.folk, { lines: [{ id: 'a:Bar', qty: 5000 }] });
+  w.api.begin(w.folk);
+  w.tick(60);
+  assert.equal(restocks, 0);
+  assert.equal(w.api.waitText(w.folk), 'MOD_WF_IDLE_NO_SLOT');
+  w.setSlots(1);
+  w.hiring.decideStart = () => 'delegate';
+  w.tick(20);
+  assert.equal(restocks > 0, true);
+  assert.equal(w.skill.isActive, true);
 });
 
 test('on a commission your pick leaves the list on, and the lines go on after it', () => {

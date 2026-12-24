@@ -89,6 +89,8 @@ export const tieLast = (text) => {
   const at = s.trimEnd().lastIndexOf(' ');
   return at <= 0 || s.slice(0, at).trim() === '' ? s : `${s.slice(0, at)}${NBSP}${s.slice(at + 1)}`;
 };
+/** What a window is about stays whole before its dot: "Keep in stock ·" / "Ysolde the Second", not "Keep in" / "stock · Ysolde". */
+export const tieLabel = (text) => String(text).replace(/^(.+?)[ \u00a0]\u00b7/, (all, label) => `${label.replace(/ /g, NBSP)}${NBSP}\u00b7`);
 /** All three on a plain title. */
 export const tieTitle = (text) => tieLast(tieArticles(tieCoords(text)));
 
@@ -140,6 +142,7 @@ const fitTitle = (title, tries = 0) => {
     };
     step(texts(), tieCoords);
     step(texts(), tieArticles);
+    step(texts().slice(0, 1), tieLabel);
     title.querySelectorAll(`.${TITLE_NAME}`).forEach((el) => {
       // What follows a name goes with it ("?", "'s"): the end of a no-wrap span is a place to break. Merged into the
       // name's text, so the last-word tie below sees "Breakfast?" whole.

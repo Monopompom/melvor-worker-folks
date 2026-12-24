@@ -48,6 +48,24 @@ function makeHiring() {
   return { hiring, refreshed: () => refreshed };
 }
 
+test('api: an event hands out no live record: the receiver is a view, a commission and an order are copies', () => {
+  const { hiring } = makeHiring();
+  const api = createApi({ getHiring: () => hiring, model });
+  const [folk, receiver] = [hiring.crew.hire('Junior'), hiring.crew.hire('Junior')];
+  const commission = { id: 'c1', qty: 5 };
+  const got = [];
+  api.on('folkSupplied', (p) => got.push(p));
+  api.on('commissionRun', (p) => got.push(p));
+  hiring.events.emit('folkSupplied', { folk, receiver, quantity: 1 });
+  hiring.events.emit('commissionRun', { folk, commission });
+  assert.equal(got[0].receiver.id, receiver.id);
+  assert.notEqual(got[0].receiver, receiver);
+  assert.ok(Object.isFrozen(got[0].receiver));
+  assert.deepEqual(got[1].commission, commission);
+  assert.throws(() => { got[1].commission.qty = 0; });
+  assert.equal(commission.qty, 5);
+});
+
 test('api: version, read-only views, places and travel with a folkMoved event', () => {
   const { hiring } = makeHiring();
   const api = createApi({ getHiring: () => hiring, model });

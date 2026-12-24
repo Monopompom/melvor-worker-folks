@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  COLUMNS, DEFAULT_COLS, allowed, cleanLayout, defaultLayout, isDefault, orderCards, parseLayout, pruneCards, serializeLayout,
+  COLUMNS, DEFAULT_COLS, allowed, cleanLayout, defaultLayout, isDefault, keptCards, orderCards, parseLayout, serializeLayout,
   setFolded,
 } from '../src/layout-model.mjs';
 
@@ -80,7 +80,9 @@ test('cards: dragged order first, the rest by slot; fired Folks dropped', () => 
   assert.deepEqual(orderCards([], ['a', 'b', 'c']), ['a', 'b', 'c']);
   assert.deepEqual(orderCards(['c', 'gone', 'a'], ['a', 'b', 'c']), ['c', 'a', 'b']);
   const l = { ...defaultLayout(), cards: ['c', 'gone'] };
-  assert.deepEqual(pruneCards(l, ['a', 'b', 'c']), { ...l, cards: ['c'] });
+  assert.deepEqual(keptCards(l, ['a', 'b', 'c']), { ...l, cards: ['c', 'gone'] }, 'another character\'s Folk keeps its place');
+  assert.deepEqual(keptCards(l, ['a', 'b', 'c'], ['b', 'c', 'a']).cards, ['b', 'c', 'a', 'gone']);
+  assert.deepEqual(keptCards(l, ['a', 'b', 'c'], []).cards, ['gone'], 'reset for this crew only');
 });
 
 test('isDefault with cards: slot order', () => {

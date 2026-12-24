@@ -5,7 +5,7 @@
 // are covered by Node tests in tests/.
 
 /** Bumped on every zip build so the console shows which build is running. */
-export const BUILD = '2026-12-24.438';
+export const BUILD = '2026-12-24.450';
 /**
  * Dev tooling switch. false for shipping builds: no `[Worker Folks]` debug logging and no
  * `workerFolksDev` console helpers (src/dev.mjs is not loaded and the release build leaves it out of
@@ -444,7 +444,9 @@ export async function setup(ctx) {
   });
 
   // 5d3'''a. Recipe queues (round 5): up to three steps per Folk in its skill, a chain kept in its own stock.
-  (await ctx.loadModule('src/queue.mjs')).install(ctx, { swalClass,
+  const { keepFocus } = await ctx.loadModule('src/popup-focus.mjs');
+  const pickerList = (await ctx.loadModule('src/picker-list.mjs')).createPickerList({ model: await ctx.loadModule('src/picker-model.mjs') });
+  (await ctx.loadModule('src/queue.mjs')).install(ctx, { swalClass, keepFocus, pickerList,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: await ctx.loadModule('src/queue-model.mjs'),
     popupDidRender,
@@ -461,10 +463,11 @@ export async function setup(ctx) {
   (await ctx.loadModule('src/keep.mjs')).install(ctx, {
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: keepModel,
+    numbers,
     normalizeKeep: folkModel.normalizeKeep,
     log,
   });
-  (await ctx.loadModule('src/keep-view.mjs')).install(ctx, { swalClass, numbers, time,
+  (await ctx.loadModule('src/keep-view.mjs')).install(ctx, { swalClass, numbers, time, keepFocus, pickerList,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: keepModel,
     popupDidRender,
@@ -474,7 +477,7 @@ export async function setup(ctx) {
 
   // 5d3'''c. Production: workshops (Hiring 22), the planner (48) and the Production block (12) that opens both.
   const workshopRules = await ctx.loadModule('src/workshops-model.mjs');
-  (await ctx.loadModule('src/workshops.mjs')).install(ctx, { swalClass, time,
+  (await ctx.loadModule('src/workshops.mjs')).install(ctx, { swalClass, time, keepFocus,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: workshopRules,
     data: await ctx.loadData('data/workshops.json'),
@@ -483,7 +486,7 @@ export async function setup(ctx) {
     log,
   });
   const plannerRules = await ctx.loadModule('src/planner-model.mjs');
-  (await ctx.loadModule('src/planner.mjs')).install(ctx, { swalClass, numbers,
+  (await ctx.loadModule('src/planner.mjs')).install(ctx, { swalClass, numbers, keepFocus, pickerList,
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     model: plannerRules,
     keepModel,
@@ -565,6 +568,7 @@ export async function setup(ctx) {
   offline.install(ctx, {
     getHiring: () => game.skills.getObjectByID('worker_folks:Hiring'),
     time,
+    numbers,
     log,
   });
 

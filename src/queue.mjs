@@ -13,7 +13,7 @@
 
 const NOTICE = 'worker_folks:queue';
 
-export function install(ctx, { swalClass, getHiring, model, popupDidRender, titleName, tips, log }) {
+export function install(ctx, { swalClass, getHiring, model, popupDidRender, titleName, tips, keepFocus, pickerList, log }) {
   let hiring;
   const room = () => hiring.room;
 
@@ -175,7 +175,8 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     if (folk === undefined || queueOf(folk).length === 0 || skillFor(folk) !== skill) return;
     const head = model.headOf(queueOf(folk));
     const recipe = recipeOf(skill, head.recipeId);
-    if (recipe !== undefined && skill.selectedRecipe !== recipe) return; // switched elsewhere; the player's click clears
+    // On another recipe than its step's, and no click of yours (that ends the queue): the page was put on another realm's.
+    if (recipe !== undefined && skill.selectedRecipe !== recipe) { startHead(folk, skill); return; }
     if (model.stepDone(head)) { next(folk, skill, false); return; }
     // The game stops a recipe at the end of the action that left too little for the next one.
     if (skill.isActive || covered(folk, skill)) return;
@@ -251,6 +252,12 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       return true;
     },
     clear,
+    /** Puts an idle Folk's skill on its queue's first step before a start: the page may show another realm's recipe by now. */
+    ready(folk) {
+      const skill = skillFor(folk);
+      const recipe = skill === undefined || queueOf(folk).length === 0 ? undefined : recipeOf(skill, model.headOf(queueOf(folk)).recipeId);
+      if (recipe !== undefined && !skill.isActive && skill.selectedRecipe !== recipe && canRun(skill, recipe)) select(skill, recipe);
+    },
     /** An idle Folk that waited on its stock list goes on with its queue: '' or why it didn't start. */
     go(folk) {
       const skill = skillFor(folk);
@@ -364,8 +371,10 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     let countText = `${model.DEFAULT_COUNT}`;
     let untilOut = false;
     let picked;
+    const listView = pickerList.state();
 
-    const draw = () => {
+    const draw = () => keepFocus(root, build);
+    const build = () => {
       clearTips();
       root.replaceChildren();
       const head = document.createElement('small');
@@ -461,7 +470,8 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
       root.append(row);
 
       const grid = document.createElement('div');
-      grid.className = 'wf-picker-grid mb-2';
+      grid.className = 'wf-picker-grid';
+      const tiles = [];
       const pickedLine = document.createElement('div');
       pickedLine.className = 'wf-picked text-center mb-2';
       pickedLine.dataset.noSkillNames = '';
@@ -513,9 +523,12 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
             o.setAttribute('aria-pressed', `${on}`);
           });
           refresh();
+          goods.picked();
         };
         grid.append(b);
+        tiles.push({ el: b, name: nameOf(recipe) });
       });
+      const goods = pickerList.build(listView, { grid, tiles, first: steps.length === 0 });
       add.onclick = () => {
         const a = amount();
         if (picked === undefined || a.kind === 'bad') return;
@@ -525,13 +538,14 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
           return;
         }
         picked = undefined;
+        listView.pressed = null;
         draw();
       };
       refresh();
       const foot = document.createElement('div');
       foot.className = 'wf-picker-controls text-center';
       foot.append(add);
-      root.append(grid, pickedLine, foot);
+      root.append(goods.root, pickedLine, foot);
       names();
     };
 
@@ -539,12 +553,10 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
     // A step ends while the popup is open: its steps follow, with the count being typed and the recipes' scroll kept.
     const off = hiring.events.on('queueChanged', ({ folk: whose }) => {
       if (whose !== folk || !root.isConnected) return;
-      const typing = document.activeElement?.classList.contains('wf-picker-qty') === true && root.contains(document.activeElement);
       const scroll = root.querySelector('.wf-picker-grid')?.scrollTop ?? 0;
       draw();
       const grid = root.querySelector('.wf-picker-grid');
       if (grid !== null) grid.scrollTop = scroll;
-      if (typing) root.querySelector('.wf-picker-qty')?.focus();
     });
     SwalLocale.fire({
       didRender: popupDidRender,
@@ -573,6 +585,8 @@ export function install(ctx, { swalClass, getHiring, model, popupDidRender, titl
   // Your own recipe click on the page while a Folk works through a queue: the queue goes, with a toast.
   if (typeof ArtisanSkill === 'function') {
     ctx.patch(ArtisanSkill, 'selectRecipeOnClick').after(function (_, recipe) {
+      // Another realm shown, or a load: the game picks that realm's recipe by the same click, not you.
+      if (hiring?.keep?.realmPicking?.() === true) return;
       const folk = hiring?.crew.bySkill(this.id);
       const step = model.headOf(queueOf(folk));
       if (step === undefined || recipe?.id === step.recipeId) return;

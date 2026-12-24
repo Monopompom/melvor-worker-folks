@@ -65,7 +65,12 @@ export function install(ctx, { getHiring, model, plannerLevel, workshopsLevel, s
     /** room.mjs: a Folk's action used these, from your bank or its room. */
     used(id, qty) { model.addUsed(flow, id, qty); },
     /** The last hour as the block shows it. */
-    view: () => model.view(flow, (id) => { const i = itemOf(id); return i === undefined ? 0 : game.bank.getQty(i); }),
+    view: () => {
+      // What the crew's rooms and the depots hold is there to be used too.
+      const rooms = [...hiring.crew.all, ...Object.values(hiring.crew.depots ?? {})].map((x) => x?.room);
+      const held = (id) => rooms.reduce((sum, r) => sum + (r?.stock?.[id]?.qty ?? 0) + (r?.haul?.[id]?.qty ?? 0), 0);
+      return model.view(flow, (id) => { const i = itemOf(id); return i === undefined ? 0 : game.bank.getQty(i); }, held);
+    },
     wire,
     unwire,
     render,
@@ -126,12 +131,12 @@ export function install(ctx, { getHiring, model, plannerLevel, workshopsLevel, s
   }
 
   const lasts = (g) => {
-    if (g.waitMs > 0 && g.have <= 0) return { text: t('_SHORT'), cls: 'text-warning font-w600' };
+    if (model.isShort(g)) return { text: t('_SHORT'), cls: 'text-warning font-w600' };
     // Over a month at this pace is no news: it holds.
     if (g.lastsMs !== null && g.lastsMs < LONG_MS) return { text: time.shortTime(g.lastsMs), cls: g.lastsMs < model.SOON_MS ? 'text-warning font-w600' : '' };
     return g.made > g.used ? { text: t('_GROWS'), cls: 'text-success' } : { text: t('_STEADY'), cls: 'wf-subtle' };
   };
-  const rate = (v) => (v <= 0 ? '0' : v < 10 ? formatFixed(v, 1) : numbers.shortNumber(v));
+  const rate = (v) => (v <= 0 ? '0' : v < 0.05 ? `<${formatFixed(0.1, 1)}` : v < 10 ? formatFixed(v, 1) : numbers.shortNumber(v));
 
   const goodsBand = (v) => {
     const band = el('div', 'wf-band wf-flow-goods');
@@ -211,7 +216,7 @@ export function install(ctx, { getHiring, model, plannerLevel, workshopsLevel, s
     const site = hiring.workshops?.site() ?? null;
     const make = (key, level, open, note) => {
       const locked = hiring.level < level;
-      const b = el('button', `btn btn-sm btn-info${locked ? ' disabled' : ''}`, t(key));
+      const b = el('button', `btn btn-sm btn-outline-info${locked ? ' disabled' : ''}`, t(key));
       b.type = 'button';
       if (locked) {
         b.setAttribute('aria-disabled', 'true');
@@ -265,7 +270,7 @@ export function install(ctx, { getHiring, model, plannerLevel, workshopsLevel, s
     try {
       // Redrawn only when something shown moved: a tooltip or a press stays where it is.
       const v = api.view();
-      const sign = JSON.stringify([v.ready, v.head, all, hiring.level, hiring.workshops?.site(), v.goods.map((g) => [g.id, rate(g.made), rate(g.used), numbers.shortNumber(g.have), lasts(g).text]), v.folks.map((f) => [f.id, Math.round(f.work * 100), Math.round(f.change * 100), f.item])]);
+      const sign = JSON.stringify([v.ready, v.head, all, hiring.level, hiring.workshops?.site(), v.goods.map((g) => [g.id, rate(g.made), rate(g.used), numbers.shortNumber(g.have), lasts(g).text]), v.folks.map((f) => { const folk = hiring.crew.byId(f.id); return [f.id, folk?.name, folk === undefined ? '' : hiring.portraitOf(folk), Math.round(f.work * 100), Math.round(f.change * 100), Math.round(f.full * 100), Math.round(f.wait * 100), f.item]; })]);
       if (sign === drawn) return;
       drawn = sign;
       draw();

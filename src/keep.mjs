@@ -14,7 +14,7 @@ const LOOK_TICKS = 20;
  */
 const LOOK_TICKS_OFFLINE = 200;
 
-export function install(ctx, { getHiring, model, normalizeKeep, log }) {
+export function install(ctx, { getHiring, model, numbers, normalizeKeep, log }) {
   let hiring;
   /** Folks whose lines are looked at after this tick. */
   const due = new Set();
@@ -113,9 +113,15 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
     return own2 + (room()?.usesStock(folk) !== true || fetches(folk) ? bank() : 0);
   };
   /** The first input that doesn't cover `n` actions, or undefined. */
-  const lacks = (folk, inputs, n) => inputs.perAction.find(({ id, qty }) => reachOf(folk, id) < model.batchNeed(qty, n, n > 1 ? floorOf(id) : Infinity));
-  /** The input a line lacks before it can start, by id, or undefined. */
-  const lackOf = (folk, line, stock, action, inputs) => lacks(folk, inputs, model.batchActions(Math.max(1, line.qty - stock), action.baseQuantity ?? 1, inputs.intervalMs))?.id;
+  const needOf = ({ id, qty }, n) => model.batchNeed(qty, n, n > 1 ? floorOf(id) : Infinity);
+  const lacks = (folk, inputs, n) => inputs.perAction.find((input) => reachOf(folk, input.id) < needOf(input, n));
+  /** The input a line lacks before it can start, { id, have, need }, or undefined. */
+  const shortfall = (folk, line, stock, action, inputs) => {
+    const n = model.batchActions(Math.max(1, line.qty - stock), action.baseQuantity ?? 1, inputs.intervalMs);
+    const input = lacks(folk, inputs, n);
+    return input === undefined ? undefined : { id: input.id, have: reachOf(folk, input.id), need: needOf(input, n) };
+  };
+  const lackOf = (...args) => shortfall(...args)?.id;
 
   const can = (skill, action) => action !== undefined && A().canRun(skill, action);
   /** Nothing refuses the Folk this action: your level for its tier, the ground it stands on. Judged on the action itself, not on what the page shows. */
@@ -192,7 +198,8 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
       if (hiring.delegated.has(skill)) hiring.release(skill);
       keep.changing = change;
       if (change) going.set(folk.id, ids);
-      restock(folk, skill, actions);
+      // With no Shift Slot free it only looks: its goods stay in your bank until it can start.
+      if ((hiring.decideStart?.(skill) ?? 'delegate') === 'delegate') restock(folk, skill, actions);
       const why = working(skill) ? '' : A().inOwnRealm(skill, () => room()?.startFolk(folk)) ?? 'notStarted';
       if (!working(skill)) {
         keep.changing = false;
@@ -246,9 +253,13 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
     if (refused !== '') return refused;
     if (keep.wait === 'full') return getLangString(!anyOpen(folk, skill) ? 'MOD_WF_KEEP_ROW_LOCKED' : blocked(folk, skill) ? 'MOD_WF_KEEP_WAIT_REST' : 'MOD_WF_KEEP_WAIT_FULL');
     const short = shortOf(folk);
-    return short === undefined ? getLangString('MOD_WF_KEEP_WAIT_ANY') : templateLangString('MOD_WF_KEEP_WAIT_INPUTS', { item: inputName(short) });
+    if (short === undefined) return getLangString('MOD_WF_KEEP_WAIT_ANY');
+    const item = inputName(short.id);
+    // Some is there, not enough to start on: how much of what, or "waiting for logs" beside a bank with logs reads wrong.
+    return short.have > 0 && short.need > short.have ? templateLangString('MOD_WF_KEEP_WAIT_PART', { item, have: numbers.shortNumber(short.have), need: numbers.shortNumber(short.need) })
+      : templateLangString('MOD_WF_KEEP_WAIT_INPUTS', { item });
   };
-  /** The input the Folk's first short line lacks, by id. */
+  /** The input the Folk's first short line lacks: { id, have, need }. */
   const shortOf = (folk) => {
     const skill = skillFor(folk);
     if (skill === undefined || (folk.keep ?? null) === null) return undefined;
@@ -256,7 +267,7 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
     if (r.short === null) return undefined;
     const line = folk.keep.lines.find((l) => l.id === r.short);
     const action = A().find(skill, r.short);
-    return lackOf(folk, line, stockOf(folk, skill, action), action, A().inputsOf(folk, skill, action));
+    return shortfall(folk, line, stockOf(folk, skill, action), action, A().inputsOf(folk, skill, action));
   };
 
   const wait = (folk, skill, why, short) => {
@@ -320,6 +331,7 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
     wants.delete(folk.id);
     missing.delete(folk.id);
     folk.keep.wait = null;
+    folk.keep.held = !working(skill);
     changed(folk);
   };
 
@@ -333,13 +345,19 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
     // Yours, or waiting for you: hands off, its page's pick too.
     if (!running && (skill.isActive || hiring.pending?.get(skill) === null)) return;
     // A Folk you stopped, or that never started, stays stopped; so does one that something else stopped.
-    if (!running && keep.wait === null && !acted) return;
+    if (!running && keep.wait === null && !acted && !keep.held) return;
     if (running && keep.changing) return;
     if ((folk.queue ?? []).length > 0 || hiring.commissions?.holds?.(folk) === true) {
       // Its queue or a commission has it: the lines go on from what that leaves it set up for.
       if (running) settle(keep, A().current(skill).map((a) => a.id));
       else if (keep.wait !== null && (folk.queue ?? []).length > 0 && free(folk) && mayQueue(folk, skill)) startQueue(folk, skill);
+      // Stopped at the end of an action of theirs (out of inputs, a step it can't work): once they are over, the lines go on.
+      else if (keep.wait === null && acted) keep.held = true;
       return;
+    }
+    if (keep.held) {
+      keep.held = false;
+      if (!running) keep.wait ??= 'inputs';
     }
     if (running ? !hiring.folkAvailable(folk) || room()?.isFull(folk) === true : !free(folk)) return;
     const note = new Map();
@@ -367,7 +385,7 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
 
   const run = () => {
     ticks += 1;
-    if (ticks % (game._isInOnlineLoop === true ? LOOK_TICKS : LOOK_TICKS_OFFLINE) === 0) hiring.crew.all.forEach((f) => { if ((f.keep ?? null) !== null && (f.keep.wait !== null || (f.keep.on && stuck(f)))) due.add(f.id); });
+    if (ticks % (game._isInOnlineLoop === true ? LOOK_TICKS : LOOK_TICKS_OFFLINE) === 0) hiring.crew.all.forEach((f) => { if ((f.keep ?? null) !== null && (f.keep.wait !== null || (f.keep.on && (f.keep.held || stuck(f))))) due.add(f.id); });
     if (due.size === 0) return;
     const list = [...due];
     due.clear();
@@ -390,6 +408,8 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
 
   const api = {
     unlocked,
+    /** The game is putting a skill on its realm's own recipe: that click is not the player's. */
+    realmPicking: () => realmPick,
     skillFor,
     maxFor,
     changeMsOf,
@@ -428,7 +448,10 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
         next.todo = next.lines.filter((l) => turnedOn || !same(l) || before.todo.includes(l.id)).map((l) => l.id);
         // Switched on while the Folk works: it is set up for what it works now.
         if (turnedOn && skill !== undefined && working(skill)) next.at = A().current(skill).map((a) => a.id);
-        if (!next.on) next.wait = null;
+        if (!next.on) {
+          next.wait = null;
+          next.held = false;
+        }
         if (!next.at.some((id) => lineIds.includes(id))) next.busy = false;
       }
       folk.keep = next;
@@ -447,6 +470,7 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
     begin(folk) {
       if (folk.keep === null) return;
       if (!folk.keep.on) this.set(folk, { on: true });
+      folk.keep.held = false;
       if (folk.keep.wait === null && !working(skillFor(folk) ?? {})) folk.keep.wait = 'inputs';
       readNow(folk.id);
       changed(folk);
@@ -464,12 +488,16 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
     },
     /** You stopped it (its Stop, Stop all): it no longer starts by itself. */
     halt(folk) {
-      if ((folk?.keep ?? null) === null || folk.keep.wait === null) return;
-      folk.keep.wait = null;
+      if ((folk?.keep ?? null) === null) return;
+      const { keep } = folk;
+      const waited = keep.wait !== null || keep.held;
+      keep.wait = null;
+      keep.held = false;
+      // What it lacked goes too, or whoever makes that would go on filling it up for nobody.
       noSlot.delete(folk.id);
       wants.delete(folk.id);
       missing.delete(folk.id);
-      changed(folk);
+      if (waited) changed(folk);
     },
     /**
      * Around a restored backup, before the crew is replaced and after it (`restored`): a changeover belongs to the timer
@@ -596,6 +624,7 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
     keep.on = aside;
     keep.busy = false;
     keep.wait = null;
+    keep.held = aside && keep.held;
     wants.delete(folk.id);
     missing.delete(folk.id);
     changed(folk);
@@ -633,6 +662,7 @@ export function install(ctx, { getHiring, model, normalizeKeep, log }) {
     hiring.events.on('folkStarted', ({ folk } = {}) => {
       if ((folk?.keep ?? null) === null) return;
       folk.keep.wait = null;
+      folk.keep.held = false;
       readNow(folk.id);
     });
     // Its queue or its list ended or changed: the lines go on.

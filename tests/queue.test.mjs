@@ -92,6 +92,26 @@ function world() {
 }
 
 let w;
+
+test('another realm shown is no click of yours: the queue stays, and the Folk goes back to its step', () => {
+  w = world();
+  w.api.add(w.folk, 'a:Bar', 5);
+  w.hiring.keep = { realmPicking: () => true };
+  const click = (id) => { w.skill.selectedRecipe = w.skill.actions.getObjectByID(id); w.patches.get('selectRecipeOnClick').call(w.skill, undefined, w.skill.selectedRecipe); };
+  click('a:Dagger');
+  assert.equal(w.folk.queue.length, 1);
+  assert.deepEqual(w.notices, []);
+  w.actionDone();
+  assert.equal(w.skill.selectedRecipe.id, 'a:Bar', 'at work it is put back after the action');
+  click('a:Dagger');
+  w.skill.isActive = false;
+  w.api.ready(w.folk);
+  assert.equal(w.skill.selectedRecipe.id, 'a:Bar', 'idle, before its start');
+  w.hiring.keep.realmPicking = () => false;
+  click('a:Dagger');
+  assert.equal(w.folk.queue.length, 0, 'your own click ends it');
+});
+
 beforeEach(() => { w = world(); });
 
 test('only one-recipe skills take a queue; Alt. Magic is left out', () => {

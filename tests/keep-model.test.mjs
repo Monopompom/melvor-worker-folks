@@ -19,7 +19,7 @@ test('a saved list is cleaned: bad and double lines go, an empty list is none', 
   assert.equal(normalizeKeep({ lines: [] }), null);
   assert.equal(normalizeKeep({ lines: [{ id: 'a', qty: 0 }, { id: '', qty: 5 }, null] }), null);
   const k = normalizeKeep({ lines: [{ id: 'a', qty: 5, x: 1 }, { id: 'a', qty: 9 }, { id: 'b', qty: 2e9 }], mark: 60, wait: 'nap', at: ['a', 3], todo: ['b', 'gone', 7] });
-  assert.deepEqual(k, { on: true, mark: 50, last: false, lines: [{ id: 'a', qty: 5 }, { id: 'b', qty: M.QTY_MAX }], at: ['a'], busy: false, changing: false, todo: ['b'], wait: null });
+  assert.deepEqual(k, { on: true, mark: 50, last: false, lines: [{ id: 'a', qty: 5 }, { id: 'b', qty: M.QTY_MAX }], at: ['a'], busy: false, changing: false, todo: ['b'], wait: null, held: false });
   assert.equal(normalizeKeep({ lines: 'abcdefgh'.split('').map((id) => ({ id, qty: 1 })) }).lines.length, M.LINES_MAX);
   assert.deepEqual(normalizeKeep(JSON.parse(JSON.stringify(k))), k);
 });
@@ -121,7 +121,9 @@ test('the amount field starts by goods and stage, and takes grouped digits', () 
   assert.equal(M.defaultQty('unknown', 1), 500);
   assert.deepEqual(M.qtyOf('1,500'), { qty: 1500 });
   assert.deepEqual(M.qtyOf('1 500'), { qty: 1500 });
-  for (const raw of ['', '0', '-4', 'abc', '1e5', '2000000000']) assert.deepEqual(M.qtyOf(raw), { bad: true }, raw);
+  assert.deepEqual(M.qtyOf('1.000.000'), { qty: 1_000_000 });
+  assert.deepEqual(M.qtyOf('1’500'), { qty: 1500 });
+  for (const raw of ['2.5', '0,5', '1,5000', '12,34', '1.000,000', '1,', '', '0', '-4', 'abc', '1e5', '2000000000']) assert.deepEqual(M.qtyOf(raw), { bad: true }, raw);
 });
 
 test('lines are added, changed, moved and removed without touching the old list', () => {

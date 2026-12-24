@@ -17,8 +17,8 @@ export const COLUMNS = ['wide'];
 export const DEFAULT_COLS = { wide: ['dashboard', 'flow', 'orders', 'commissions', 'elders', 'crew'] };
 /** Blocks without a title row: they never fold. */
 export const FIXED = ['crew'];
-/** Most Folk ids kept (the mod's 24 slots, with room for ids of Folks since fired). */
-const MAX_CARDS = 48;
+/** Most Folk ids kept: some characters' crews of up to 24. */
+const MAX_CARDS = 120;
 
 const allIds = (defaults) => COLUMNS.flatMap((c) => defaults[c] ?? []);
 const homeOf = (id, defaults) => COLUMNS.find((c) => (defaults[c] ?? []).includes(id));
@@ -80,10 +80,13 @@ export function orderCards(saved, live) {
   return [...first, ...live.filter((id) => !first.includes(id))];
 }
 
-/** Ids of Folks no longer hired dropped from the card order. */
-export function pruneCards(layout, live) {
-  const set = new Set(live);
-  return { ...layout, cards: layout.cards.filter((id) => set.has(id)) };
+/**
+ * The card order as it is kept: this crew's (`live`) first, then the ids of other characters' Folks, for the layout is
+ * one per browser. Past MAX_CARDS the last ones go (Folks since fired end up there).
+ */
+export function keptCards(layout, live, order = layout.cards) {
+  const others = layout.cards.filter((id) => !live.includes(id));
+  return { ...layout, cards: [...order.filter((id) => live.includes(id)), ...others].slice(0, MAX_CARDS) };
 }
 
 /** Default: blocks in their default places, none folded, cards by slot (`live`: the hired Folks' ids, slot order). */

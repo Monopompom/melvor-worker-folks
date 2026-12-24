@@ -45,6 +45,16 @@ test('a job at work is no idle time; the same Folk standing is', () => {
   assert.equal(w.folk.traitState.counts.Lazy, 5000);
 });
 
+test('a Folk whose stock list is all there stands by, it is not left idle', () => {
+  w.setWorking(false);
+  w.folk.keep = { on: true, wait: 'full', lines: [{ id: 'x', qty: 1 }] };
+  w.seconds(5);
+  assert.equal(w.folk.traitState.counts.Lazy ?? 0, 0);
+  w.folk.keep.on = false;
+  w.seconds(5);
+  assert.equal(w.folk.traitState.counts.Lazy, 5000, 'paused by you: idle');
+});
+
 test('a job\'s work ends the idle count and makes no Specialist', () => {
   w.folk.traitState.counts.Lazy = 5 * HOUR;
   w.worked(HOUR);

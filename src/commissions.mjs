@@ -193,11 +193,17 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     hallKey = key;
   };
 
-  const notify = (kind, text, icon) => {
-    if (!online()) return;
+  /** `away`: the line Welcome Back shows for it when it happens while you are away (none: only the board says it). */
+  const notify = (kind, text, icon, away) => {
+    if (!online()) {
+      if (away !== undefined) hiring.tellAway?.({ kind, text: away, icon });
+      return;
+    }
     if (kind === 'error') game.notifications.createErrorNotification('worker_folks:commission', text);
     else game.notifications.createSuccessNotification('worker_folks:commission', text, icon);
   };
+  /** The same words in the notice and in Welcome Back. */
+  const tell = (kind, text, icon) => notify(kind, text, icon, text);
   const line = (c, kind, index) => getLangString(`MOD_WF_FIGURE_${c.figure}_${kind}_${index}`);
   // The amount never ends a line apart from its item ("60 / Golden Potion I"): the space after it does not break.
   const tieQty = (text) => text.replace('\u0001 ', '\u00a0').replace('\u0001', '');
@@ -241,13 +247,13 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     c.paid = { resources: added, lost: Math.max(0, Math.floor(p.resources) - added), standing: p.standing, late: p.late };
     const thanks = line(c, p.late ? 'LATE' : 'THANKS', 1 + Math.floor(Math.random() * (p.late ? model.LINES.late : model.LINES.thanks)));
     const parts = [...(added > 0 ? [resourceText(c.resourceId, added)] : []), templateLangString('MOD_WF_COMM_REWARD_STANDING', { points: n(p.standing) }), templateLangString('MOD_WF_COMM_REWARD_XP', { xp: n(xp) })];
-    notify('success', templateLangString('MOD_WF_COMM_DELIVERED', { figure: figureName(c.figure), name: folk?.name ?? '', what: askText(c), line: thanks, rewards: parts.join(getLangString('MOD_WF_LIST_SEP')) }), portraitOf(c.figure));
-    if (added < p.resources) notify('error', templateLangString('MOD_WF_COMM_STORAGE_FULL', { lost: resourceText(c.resourceId, p.resources - added) }));
+    notify('success', templateLangString('MOD_WF_COMM_DELIVERED', { figure: figureName(c.figure), name: folk?.name ?? '', what: askText(c), line: thanks, rewards: parts.join(getLangString('MOD_WF_LIST_SEP')) }), portraitOf(c.figure), templateLangString('MOD_WF_COMM_DELIVERED_AWAY', { what: askText(c), rewards: parts.join(getLangString('MOD_WF_LIST_SEP')) }));
+    if (added < p.resources) tell('error', templateLangString('MOD_WF_COMM_STORAGE_LOST', { lost: resourceText(c.resourceId, p.resources - added) }));
     if (tiers.after > tiers.before) {
       const id = model.TIERS[tiers.after].id;
       // What the tier does now (Trusted: a fourth commission and Townsfolk); the charters bring their own notice.
       const gives = id === 'Trusted' ? ` ${getLangString('MOD_WF_COMM_TIER_GIVES_Trusted')}` : '';
-      notify('success', `${templateLangString('MOD_WF_COMM_TIER_UP', { tier: getLangString(`MOD_WF_STANDING_${id}`) })}${gives}`, township()?.media);
+      tell('success', `${templateLangString('MOD_WF_COMM_TIER_UP', { tier: getLangString(`MOD_WF_STANDING_${id}`) })}${gives}`, township()?.media);
     }
     hiring.events.emit('commissionDelivered', { commission: c, folk: credit ?? folk, carriedBy: credit === folk ? null : folk?.id ?? null, reward: { ...p, resources: added, xp }, offline: !online() });
     log(`commission delivered: ${c.id} ${c.figure} ${c.itemId} ×${c.qty}`, p);
@@ -255,7 +261,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
       // The next step takes the card's place; the last one finishes the story and the town hands over its deed.
       const r = model.advanceStory(state, c, rollOpts(), (credit ?? folk)?.name ?? null, Date.now());
       if (r.finished !== null) {
-        notify('success', templateLangString('MOD_WF_STORY_FINISHED', { story: storyTitle(r.finished.id), line: getLangString(`MOD_WF_STORY_${r.finished.id}_DONE`) }), media(model.storyMedia(r.finished.id)));
+        tell('success', templateLangString('MOD_WF_STORY_FINISHED', { story: storyTitle(r.finished.id), line: getLangString(`MOD_WF_STORY_${r.finished.id}_DONE`) }), media(model.storyMedia(r.finished.id)));
         log(`story finished: ${r.finished.id}`);
       } else {
         const step = state.stories.active?.step ?? c.story.step + 1;
@@ -276,9 +282,9 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     const lost = Math.max(0, due - paid);
     c.paid = { resources: paid, lost, standing: 0, late: true };
     const key = due <= 0 ? 'MOD_WF_COMM_WITHDRAWN_NONE' : paid > 0 ? 'MOD_WF_COMM_WITHDRAWN' : 'MOD_WF_COMM_WITHDRAWN_LOST';
-    notify('error', templateLangString(key, { figure: figureName(c.figure), what: askText(c), paid: resourceText(c.resourceId, paid), lost: resourceText(c.resourceId, lost) }));
-    if (paid > 0 && lost > 0) notify('error', templateLangString('MOD_WF_COMM_STORAGE_FULL', { lost: resourceText(c.resourceId, lost) }));
-    if (c.story !== undefined) notify('error', templateLangString('MOD_WF_STORY_ENDED', { story: storyTitle(c.story.id), figure: figureName(c.figure) }));
+    tell('error', templateLangString(key, { figure: figureName(c.figure), what: askText(c), paid: resourceText(c.resourceId, paid), lost: resourceText(c.resourceId, lost) }));
+    if (paid > 0 && lost > 0) tell('error', templateLangString('MOD_WF_COMM_STORAGE_LOST', { lost: resourceText(c.resourceId, lost) }));
+    if (c.story !== undefined) tell('error', templateLangString('MOD_WF_STORY_ENDED', { story: storyTitle(c.story.id), figure: figureName(c.figure) }));
     hiring.events.emit('commissionWithdrawn', { commission: c, folk, offline: !online() });
     hiring.renderQueue.folks = true;
     markDirty();
@@ -362,7 +368,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     const lost = Math.max(0, Math.floor(r.resources) - paid);
     c.paid = { resources: paid, lost, standing: 0, late: false, price: r.price };
     notify('error', templateLangString('MOD_WF_COMM_DECLINED', { figure: figureName(c.figure), what: askText(c), points: standingText(r.price) }), portraitOf(c.figure));
-    if (lost > 0) notify('error', templateLangString('MOD_WF_COMM_STORAGE_FULL', { lost: resourceText(c.resourceId, lost) }));
+    if (lost > 0) notify('error', templateLangString('MOD_WF_COMM_STORAGE_LOST', { lost: resourceText(c.resourceId, lost) }));
     if (c.story !== undefined) notify('error', templateLangString('MOD_WF_STORY_ENDED', { story: storyTitle(c.story.id), figure: figureName(c.figure) }));
     hiring.events.emit('commissionWithdrawn', { commission: c, folk: undefined, declined: true, offline: false });
     log(`commission declined: ${c.id} ${c.figure} ${c.itemId}, ${r.price} Standing`);
@@ -406,6 +412,8 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     for (const c of state.commissions) {
       if (c.state !== 'open') continue;
       const cand = hiring.workOrders?.candidateFor(c.skillId, c.itemId);
+      // What counts for it as the recipe has it now (a dish's perfect version did not before).
+      if (cand !== undefined) c.itemIds = [...new Set([...c.itemIds, ...cand.itemIds])];
       if (cand?.askable === false && c.delivered === 0 && c.folkId === null && c.story === undefined) { gone.push(c); continue; }
       const qty = hiring.workOrders?.amountFor(c.skillId, c.itemId, c.hours) ?? null;
       if (qty === null) continue;
@@ -495,6 +503,8 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     const folk = byId(folkId);
     const c = folk === undefined ? undefined : model.commissionOf(state, folkId);
     if (c === undefined || state.runs[folkId] !== undefined) return;
+    // The wage of the action that filled the load may have ended in a strike: it goes once it is back (townCheck).
+    if (!hiring.folkAvailable(folk)) return;
     const skill = hiring.skillOf(folk);
     const working = skill !== undefined && hiring.delegated.has(skill);
     // Its last inputs often go into the load's last action: it goes back to work once it has inputs again.
@@ -517,12 +527,15 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
   };
 
   /** Back at work after a run: the skill started again on what it was doing, as an auto-restart would. */
-  const restart = (folk, saved) => {
+  const restart = (folk, saved, kept) => {
     const skill = hiring.skillOf(folk);
-    const pick = picks.get(folk.id) ?? resume.fromSaved(skill, saved, game);
-    picks.delete(folk.id);
+    const pick = kept ?? resume.fromSaved(skill, saved, game);
     if (skill === undefined || skill.isActive || hiring.delegated.has(skill) || !hiring.folkAvailable(folk)) return;
-    if (hiring.workRefusal(folk, skill) !== '') return;
+    if (hiring.workRefusal(folk, skill) !== '') {
+      // Refused what it was on; its stock list may hold something it can work.
+      hiring.keep?.waits(folk, 'refused');
+      return;
+    }
     try {
       hiring.startForFolk(skill, () => resume.startAgain(skill, pick ?? resume.selectionOf(skill)));
     } catch (err) {
@@ -554,11 +567,16 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     // Taken off its skill during the run (You picked there), it walked all the same: paid by the skill it left from,
     // for what it worked on there.
     const paidFor = hiring.delegableSkills.find((s) => s.id === run.skillId) ?? skill;
-    const workedOn = picks.get(folkId) ?? resume.fromSaved(paidFor, run.pick, game);
+    const kept = picks.get(folkId);
+    picks.delete(folkId);
+    const workedOn = kept ?? resume.fromSaved(paidFor, run.pick, game);
     if (paidFor !== undefined) hiring.payroll?.chargeTime?.(folk, paidFor, model.runTicksFor(folk.townsfolk === true) * TICK_INTERVAL, workedOn);
     if (run.restart) {
       // A Folk stopped full: its room has space again.
-      if (hiring.room?.afterRun(folk) !== false) restart(folk, run.pick);
+      // Put on another skill meanwhile, it starts on what is picked there.
+      if (hiring.room?.afterRun(folk) !== false) restart(folk, run.pick, skill?.id === run.skillId ? kept : undefined);
+      // Its own stock can't feed an action: with a stock list it waits for that, or works another line.
+      else if (skill !== undefined && !hiring.delegated.has(skill)) hiring.keep?.waits(folk, 'notStarted');
     }
     hiring.renderQueue.folks = true;
     markDirty();
@@ -613,7 +631,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     if (skill === undefined || !hiring.delegated.has(skill)) return undefined;
     try {
       const action = skill.masteryAction;
-      const ids = [action?.product?.id, action?.perfectCook?.id, ...(Array.isArray(action?.potions) ? action.potions.map((p) => p?.id) : [])].filter(Boolean);
+      const ids = [action?.product?.id, action?.perfectItem?.id, ...(Array.isArray(action?.potions) ? action.potions.map((p) => p?.id) : [])].filter(Boolean);
       return ids.length === 0 ? undefined : ids.some((id) => c.itemIds.includes(id));
     } catch { return undefined; }
   };
@@ -919,17 +937,20 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
         const run = state.runs[folk.id];
         const backIn = run === undefined ? '' : time.shortTime(run.ticks * TICK_INTERVAL);
         const still = idle(folk);
+        // At work, but on another item: "works on it" would be wrong, and its card says the same.
+        const other = run === undefined && !still && makesItem(folk, c) === false;
         const text = run !== undefined
           ? templateLangString('MOD_WF_COMM_FOLK_RUN', { name: folk.name, time: backIn })
           : still ? templateLangString('MOD_WF_COMM_FOLK_IDLE', { name: folk.name, item: itemOf(c.itemId)?.name ?? c.itemId })
-            : templateLangString('MOD_WF_COMM_FOLK_ON', { name: folk.name });
+            : other ? templateLangString('MOD_WF_COMM_CARD_WRONG', { skill: hiring.skillName(c.skillId), item: itemOf(c.itemId)?.name ?? c.itemId })
+              : templateLangString('MOD_WF_COMM_FOLK_ON', { name: folk.name });
         const row = el('div', 'd-flex align-items-center wf-comm-folk');
         const who = el('div', 'd-flex align-items-center wf-min0 flex-fill wf-comm-folk');
         const words = el('div', 'wf-min0 flex-fill');
         words.append(marquee('div', 'font-w600 wf-comm-folk-name', folk.name),
-          marquee('small', still ? 'text-warning' : 'wf-subtle', run !== undefined
+          marquee('small', still || other ? 'text-warning' : 'wf-subtle', run !== undefined
             ? templateLangString('MOD_WF_COMM_FOLK_RUN_SHORT', { time: backIn })
-            : getLangString(still ? 'MOD_WF_COMM_FOLK_IDLE_SHORT' : 'MOD_WF_COMM_FOLK_ON_SHORT')));
+            : getLangString(still ? 'MOD_WF_COMM_FOLK_IDLE_SHORT' : other ? 'MOD_WF_COMM_FOLK_OTHER_SHORT' : 'MOD_WF_COMM_FOLK_ON_SHORT')));
         who.append(img(hiring.portraitOf(folk), 'wf-comm-icon'), words);
         tips?.set(who, text);
         const back = el('button', 'btn btn-sm btn-outline-info flex-shrink-0', getLangString('MOD_WF_COMM_RECALL'));
@@ -995,7 +1016,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
     // Who works, and whom a courier serves: only for the Folks a card names.
     at: state?.commissions.filter((c) => c.state === 'open').map((c) => {
       const f = byId(c.folkId) ?? hiring.crew.bySkill(c.skillId);
-      return f === undefined ? null : [idle(f), served(f)];
+      return f === undefined ? null : [idle(f), served(f), makesItem(f, c) === false];
     }) ?? null,
     c: state?.commissions.map((c) => [c.id, c.story?.step ?? 0, c.delivered, c.state, c.late, c.folkId, Math.floor(model.deadlineLeft(c) / 72000),
       c.folkId === null ? 0 : (hiring.room?.townQty(byId(c.folkId), c.itemIds) ?? 0) + aboardFor(c)]) ?? null,

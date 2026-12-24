@@ -46,7 +46,8 @@ export function install(ctx, { getHiring, jobs, model, log }) {
       const equipped = p.equipment.equippedItems[slotId];
       if (equipped === undefined) continue;
       const itemId = equipped.isEmpty || equipped.item === game.emptyEquipmentItem ? null : equipped.item.id;
-      out.push({ key: slotId, kind, itemId, qty: equipped.quantity, bank: bankOf(itemId ?? memory[slotId]) });
+      const key = model.slotKey(p.selectedEquipmentSet, slotId);
+      out.push({ key, kind, itemId, qty: equipped.quantity, bank: bankOf(itemId ?? memory[key]) });
     }
     return out;
   };
@@ -81,7 +82,7 @@ export function install(ctx, { getHiring, jobs, model, log }) {
       p.renderQueue.food = true;
       return add;
     }
-    const equipped = p.equipment.equippedItems[r.key];
+    const equipped = p.equipment.equippedItems[r.key.split('|')[1]];
     if (equipped === undefined) return 0;
     if (!r.empty) {
       if (equipped.item !== item) return 0;
@@ -92,6 +93,9 @@ export function install(ctx, { getHiring, jobs, model, log }) {
       return add;
     }
     if (!equipped.isEmpty && equipped.item !== game.emptyEquipmentItem) return 0;
+    // What the game would refuse is left alone: asked at every look, it would answer with a red toast each time.
+    if (p.equipment.checkForItem(item) || !game.checkRequirements(item.equipRequirements, false)) return 0;
+    if ((item.cantEquipWith ?? []).some((other) => p.equipment.checkForItem(other))) return 0;
     // An emptied slot is equipped again the game's way: requirements, stats, what it may not be worn with.
     const before = game.bank.getQty(item);
     try { p.equipItem(item, p.selectedEquipmentSet, equipped.slot, add); } catch (err) { log('quartermaster equip failed', err); return 0; }
@@ -148,6 +152,18 @@ export function install(ctx, { getHiring, jobs, model, log }) {
       templateLangString('MOD_WF_QM_EVERY', { seconds: `${model.checkMs(folk.tier) / 1000}` }),
     ],
     lockText: () => hiring?.levels?.lockText(model.UNLOCK_LEVEL) ?? `${model.UNLOCK_LEVEL}`,
+  });
+
+  // A slot you empty yourself stays empty: only one that ran out is filled again.
+  const forget = (key) => hiring?.crew?.all.forEach((folk) => {
+    if (folk.job === model.JOB_ID) folk.jobMemory = model.forget(folk.jobMemory, key);
+  });
+  ctx.patch(Player, 'unequipItem').after((done, set, slot) => {
+    if (done === true) forget(model.slotKey(set, slot.id));
+  });
+  ctx.patch(Player, 'unequipFood').after(function () {
+    const i = this.food.selectedSlot;
+    if (this.food.slots[i]?.item === game.emptyFoodItem) forget(`food${i}`);
   });
 
   // What a Folk was told stays told through a new pick (a strike's restart included): the card's wait line still says

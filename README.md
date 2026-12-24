@@ -114,7 +114,7 @@ only from its room, never from your bank: a Folk on Steel Bars can't eat the Coa
 for yourself. **Restock** on the card fills the free room with the inputs of its current
 recipe from your bank (as many actions as fit and as your bank has) and starts the Folk
 again; the arrow beside it opens a slider to restock only up to the hours you pick, with
-what that takes from your bank shown before you press it. When the stock runs out, the Folk stops ("Out of inputs"); its wages don't wait.
+what that takes from your bank shown before you press it. When the stock runs out, the Folk stops ("Out of inputs") and costs no wage while it stands.
 Leftovers from an earlier recipe are used by any later recipe that needs them. Switching
 Own stock off sends the stock to your bank as far as it has space; what finds no free slot
 is lost, and the card warns you beside the switch.
@@ -670,6 +670,11 @@ cairn, and Voyage brings its own moments on the road. Without Voyage nothing of 
 
 Other mods' custom skills get a Worker box where their skill follows the game's skill
 classes. Mods that only add items, modifiers or UI are unaffected.
+
+## For other mods
+
+Worker Folks has an API for other mods: read the crew, listen to its events, refuse a change with a reason, and add jobs,
+traits and questions of your own. [API.md](API.md) lists every call and event, with examples.
 
 ## Backups
 

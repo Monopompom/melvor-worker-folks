@@ -5,7 +5,7 @@
 const NOTICE = 'worker_folks:keep';
 const REFRESH_MS = 1000;
 
-export function install(ctx, { getHiring, model, numbers, time, swalClass, popupDidRender, titleName, tips }) {
+export function install(ctx, { getHiring, model, numbers, time, swalClass, popupDidRender, titleName, tips, keepFocus, pickerList }) {
   let hiring;
   const K = () => hiring.keep;
   const A = () => hiring.skillActions;
@@ -59,7 +59,7 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
     cardRow(folk) {
       if (K()?.unlocked() !== true || K().skillFor(folk) === undefined) return undefined;
       const text = countText(folk);
-      return { label: t(''), text, aria: `${t('')}: ${text}`, tip: t('_TIP') };
+      return { label: t(''), text, aria: templateLangString('MOD_WF_LABEL_VALUE', { label: t(''), value: text }), tip: t('_TIP') };
     },
     /** The card's strip of goods, each with its stock and a bar: null without lines, else { key, fill(el) }. */
     cardTiles(folk) {
@@ -81,7 +81,7 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
             const bar = el('div', barClass(r));
             bar.style.width = `${r.pct}%`;
             track.append(bar);
-            tile.append(img, el('span', 'wf-item-tile-count', r.text), track);
+            tile.append(img, el('span', 'wf-item-tile-count', r.text.replaceAll('\u00a0', ' ')), track);
             tips?.set(tile, [
               { media: r.media, text: r.name },
               t('_STOCK', { have: n(r.stock), want: n(r.qty) }),
@@ -121,6 +121,7 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
     const title = esc(t('_TITLE', { name: '\u0000' })).replace('\u0000', titleName ? titleName(folk.name) : esc(folk.name));
     let picked;
     let qtyText = '';
+    const listView = pickerList.state();
     /** Updates the parts that move while it is open: stocks, bars, states, the status line. */
     let follow = () => {};
 
@@ -152,7 +153,8 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
       return b;
     };
 
-    const draw = () => {
+    const draw = () => keepFocus(root, build);
+    const build = () => {
       clearTips();
       root.replaceChildren();
       const keep = K().of(folk);
@@ -192,7 +194,7 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
         top.append(label, amount);
         text.append(top, track, note);
         const acts = el('span', 'wf-keep-acts');
-        const up = button('btn-outline-secondary wf-queue-remove', undefined, () => { K().set(folk, { lines: model.moveUp(K().of(folk)?.lines ?? [], line.id) }); draw(); });
+        const up = button('btn-outline-info wf-queue-remove', undefined, () => { K().set(folk, { lines: model.moveUp(K().of(folk)?.lines ?? [], line.id) }); draw(); });
         up.innerHTML = '<i class="fa fa-arrow-up" aria-hidden="true"></i>';
         up.setAttribute('aria-label', t('_UP_LABEL', { item: name }));
         up.disabled = i === 0;
@@ -273,7 +275,8 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
       qty.value = qtyText;
       qty.setAttribute('aria-label', t('_AMOUNT'));
       row.append(el('span', 'font-w600', t('_AMOUNT')), qty);
-      const grid = el('div', 'wf-picker-grid mb-2');
+      const grid = el('div', 'wf-picker-grid');
+      const tiles = [];
       const line = el('div', 'wf-picked text-center mb-2');
       line.dataset.noSkillNames = '';
       const add = button('btn-success wf-picker-equip', '', () => {
@@ -286,6 +289,7 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
         }
         K().set(folk, { lines: r.lines });
         picked = undefined;
+        listView.pressed = null;
         qtyText = '';
         draw();
       });
@@ -325,6 +329,7 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
             o.setAttribute('aria-pressed', `${on}`);
           });
           refresh();
+          goods.picked();
         });
         const img = el('img');
         img.src = A().mediaOf(skill, action);
@@ -339,10 +344,12 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
           });
         }
         grid.append(b);
+        tiles.push({ el: b, name: A().nameOf(skill, action) });
       });
+      const goods = pickerList.build(listView, { grid, tiles, first: lines.length === 0 });
       const foot = el('div', 'wf-picker-controls text-center');
       foot.append(add);
-      root.append(grid, row, line, foot);
+      root.append(goods.root, row, line, foot);
       refresh();
       follow();
       names();
@@ -350,18 +357,10 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
 
     draw();
     const redraw = () => {
-      const field = root.querySelector('.wf-picker-qty');
-      const typing = document.activeElement === field;
-      const at = typing ? field.selectionStart : null;
       const scroll = root.querySelector('.wf-picker-grid')?.scrollTop ?? 0;
       draw();
       const grid = root.querySelector('.wf-picker-grid');
       if (grid !== null) grid.scrollTop = scroll;
-      if (typing) {
-        const next = root.querySelector('.wf-picker-qty');
-        next?.focus();
-        next?.setSelectionRange(at, at);
-      }
     };
     // The list changed under the open window (a pause by your click, another skill): drawn again, or closed when it is gone.
     const shape = () => JSON.stringify([K().of(folk)?.lines ?? null, K().of(folk)?.on ?? null, K().maxFor(folk)]);

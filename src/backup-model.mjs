@@ -255,6 +255,18 @@ export function currencyTakes(nowRecord, backupRecord, have) {
 export const livedOn = (nowXP, backupXP, lost = false) => lost !== true && amount(nowXP) >= amount(backupXP);
 
 /**
+ * The workshops after a restore: each skill's higher level, for what a level took from the bank is gone. The open site
+ * is the one of now, else the backup's, while its skill is still at the level it was opened at.
+ */
+export function keepWorkshops(now, back) {
+  const of = (w, id) => count(w?.levels?.[id]);
+  const levels = {};
+  for (const id of new Set([...Object.keys(now?.levels ?? {}), ...Object.keys(back?.levels ?? {})])) levels[id] = Math.max(of(now, id), of(back, id));
+  const from = [now, back].find((w) => isObj(w?.site) && (levels[w.site.skillId] ?? 0) === of(w, w.site.skillId));
+  return { levels, site: from?.site ?? null };
+}
+
+/**
  * A restore over a crew that lived on keeps the Work Orders board and the commissions as they are now, so an order or
  * a commission finished since the backup can't be finished and paid again. The kept commissions meet the backup's
  * Folks: `commissions` the state now, `folks` the restored Folk records. Returns { commissions, home } with the runs of

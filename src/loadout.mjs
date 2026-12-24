@@ -109,6 +109,12 @@ export function install(ctx, { swalClass, getHiring, rules, consumptionRules, nu
         game.notifications.createErrorNotification('worker_folks:worn', templateLangString('TOASTS_ITEM_ALREADY_EQUIPPED', { itemName: item.name }));
         return false;
       }
+      // Nor what the game never lets you wear together, unless one takes the other's slot.
+      const clash = (item.cantEquipWith ?? []).find((other) => Object.keys(folk.loadout).some((id) => id !== slotId && api.entry(folk, id)?.item === other));
+      if (clash !== undefined) {
+        game.notifications.createErrorNotification('worker_folks:worn', templateLangString('TOASTS_CANNOT_EQUIP_WITH', { itemName: item.name, conflictingItemName: clash.name }));
+        return false;
+      }
       const qty = rules.equipQuantity(requested, { allowQuantity: slot.allowQuantity, available: game.bank.getQty(item) });
       if (qty === 0) return false;
       // A two-handed weapon and a shield never sit together: the other one goes back to the bank first, as for the player.

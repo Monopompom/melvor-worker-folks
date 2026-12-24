@@ -5,15 +5,15 @@ import * as model from '../src/work-orders-model.mjs';
 import { createEventBus } from '../src/events.mjs';
 
 /** The board's counting around a bare Hiring: one open order for ore, one Folk. */
-function world() {
+function world({ skills = [], order: more = {} } = {}) {
   globalThis.Game = class {};
   globalThis.game = { _isInOnlineLoop: true, items: { getObjectByID: () => undefined } };
   const order = {
-    id: 'o1', size: 'Small', skillId: 's:Mining', itemId: 'i:Ore', itemIds: ['i:Ore'], qty: 100, delivered: 0, level: 1, state: 'open', wages: 0,
+    id: 'o1', size: 'Small', skillId: 's:Mining', itemId: 'i:Ore', itemIds: ['i:Ore'], qty: 100, delivered: 0, level: 1, state: 'open', wages: 0, ...more,
   };
   const bus = createEventBus();
   const hiring = {
-    events: bus, level: 0, delegableSkills: [], highestLicence: null, diplomaItem: () => undefined,
+    events: bus, level: 0, delegableSkills: skills, highestLicence: null, diplomaItem: () => undefined,
     crew: { board: { orders: [order], ticks: 0 } },
   };
   const loaded = [];
@@ -49,6 +49,16 @@ test('goods for the town or a supply line are no failed action: the order doesn\
   w.action([['i:Ore', { supplied: true }]]);
   assert.equal(w.order().wages, 20);
   assert.equal(w.order().delivered, 2);
+});
+
+test('a dish\'s perfect version counts, for an order from before it did too', () => {
+  globalThis.Item = class { constructor(id) { this.id = id; } };
+  const action = { product: new Item('i:Stew'), perfectItem: new Item('i:Stew_Perfect'), baseInterval: 1000, level: 1 };
+  const cooking = { id: 's:Cooking', actions: { forEach: (fn) => fn(action) } };
+  const x = world({ skills: [cooking], order: { skillId: 's:Cooking', itemId: 'i:Stew', itemIds: ['i:Stew'] } });
+  assert.deepEqual(x.order().itemIds, ['i:Stew', 'i:Stew_Perfect']);
+  x.action([['i:Stew_Perfect']]);
+  assert.equal(x.order().delivered, 1);
 });
 
 test('an old debt paid back is no wage of the order', () => {

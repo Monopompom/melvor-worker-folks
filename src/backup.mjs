@@ -240,10 +240,13 @@ export function install(ctx, { swalClass, getHiring, B, folkModel, BUILD, popupD
     const commissionsNow = h.crew.commissions;
     // The guild tree's re-plan count never goes back: a restore is no way round its rising price.
     const replansNow = h.crew.tree?.replans ?? 0;
+    const workshopsNow = h.crew.workshops;
     // The crew, as the save's own load does it (older records migrate); walking Folks stand still without Voyage.
     const report = h.crew.load(b.record, { restored: true });
     if (h.crew.tree !== undefined) h.crew.tree = { ...h.crew.tree, replans: Math.max(replansNow, h.crew.tree.replans) };
     if (report.corrupt) throw new Error('backup record unreadable');
+    // A workshop built since the backup stays: its goods and GP are gone.
+    h.crew.workshops = B.keepWorkshops(workshopsNow, h.crew.workshops);
     try { h.keep?.settleAll({ restored: true }); } catch (e) { log('backup: stock lists not set back', e); }
     if (live) {
       h.crew.board = boardNow;

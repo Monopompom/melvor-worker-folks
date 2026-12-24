@@ -153,11 +153,15 @@ export function install(ctx, { getHiring, model, log }) {
       if (folk === undefined || !unlocked() || crew().suppliersOf(folk.id).length === 0) return 0;
       return model.bonus(api.share(folk));
     },
-    /** Goods a line brought into the receiver's stock (a delivery here, or a courier's). */
+    /**
+     * Goods a line brought into the receiver's stock (a delivery here, or a courier's), told once they lie there. What
+     * left the stock for the bank since is no longer the line's: the credit is at most what lay there before.
+     */
     arrived(folk, itemId, qty) {
       if (folk === undefined || !(qty > 0)) return;
       const mine = credit.get(folk.id) ?? new Map();
-      mine.set(itemId, (mine.get(itemId) ?? 0) + qty);
+      const before = Math.max(0, (room()?.stockQty?.(folk, itemId) ?? Infinity) - qty);
+      mine.set(itemId, Math.min(mine.get(itemId) ?? 0, before) + qty);
       credit.set(folk.id, mine);
     },
     /** A courier's delivery: a line's goods when a supplier of this Folk makes them, else goods from anywhere. */
@@ -318,12 +322,18 @@ export function install(ctx, { getHiring, model, log }) {
       }
     });
     // A new skill makes other things.
-    hiring.events.on('folkAssigned', ({ folk }) => { madeBy.delete(folk.id); inputsCache.delete(folk.id); });
-    // A fired Folk's lines go with it, and so do the kept answers about them.
     const forget = (folk) => { credit.delete(folk.id); share.delete(folk.id); };
+    hiring.events.on('folkAssigned', ({ folk, previous, skillId }) => {
+      madeBy.delete(folk.id);
+      inputsCache.delete(folk.id);
+      // The share was of the last skill's inputs.
+      if (previous !== skillId) forget(folk);
+    });
+    // A fired Folk's lines go with it, and so do the kept answers about them.
     hiring.events.on('folkFired', ({ folk }) => { madeBy.delete(folk.id); inputsCache.delete(folk.id); forget(folk); api.refreshLinks(folk); });
     // On another item of its list: its inputs are others from now on.
     hiring.events.on('keepChanged', ({ folk }) => { inputsCache.delete(folk.id); });
+    hiring.events.on('queueChanged', ({ folk }) => { inputsCache.delete(folk.id); });
     hiring.events.on('folkSupplyChanged', () => {
       // A Folk nobody supplies any more keeps no share from the lines it had.
       crew().all.forEach((f) => { if (share.has(f.id) && crew().suppliersOf(f.id).length === 0) forget(f); });

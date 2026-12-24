@@ -58,6 +58,17 @@ test('a site counts what Folks make from its opening, and Build takes goods and 
   assert.deepEqual(w.events, ['open', 'made', 'built']);
 });
 
+test('what a Folk steals is not made for the workshop', () => {
+  globalThis.Thieving = class {};
+  const w = world();
+  w.api.openSite('s:Smith');
+  w.make('i:Bar', 5, { skill: new Thieving() });
+  assert.deepEqual(w.hiring.crew.workshops.site.made, {});
+  w.make('i:Bar', 5, { skill: { id: 's:Smith' } });
+  assert.deepEqual(w.hiring.crew.workshops.site.made, { 'i:Bar': 5 });
+  delete globalThis.Thieving;
+});
+
 test('a level gives its Folk shorter changeovers and a bigger room; the next needs its Hiring level', () => {
   const w = world();
   w.hiring.crew.workshops = { site: null, levels: { 's:Smith': 1 } };

@@ -77,6 +77,9 @@ const FALLBACK = {
 };
 export const fallbackText = (key, vars = {}) => (FALLBACK[key] ?? key).replace(/\$\{(\w+)\}/g, (_, k) => `${vars[k] ?? ''}`);
 
+/** A tier's Produce Rate as the game writes a percentage in the player's language ("60 %" in German). */
+const rateText = (tier) => (typeof formatPercent === 'function' ? formatPercent(RATE[tier], 0) : `${RATE[tier]}%`);
+
 export function licencePurchase(tier, expansions, t = fallbackText) {
   const index = TIER_ORDER.indexOf(tier);
   const previous = index > 0 ? TIER_ORDER[index - 1] : null;
@@ -94,7 +97,7 @@ export function licencePurchase(tier, expansions, t = fallbackText) {
     purchaseRequirements,
     defaultBuyLimit: 1,
     customName: t('MOD_WF_SHOP_LICENCE_NAME', { role }),
-    customDescription: `${t('MOD_WF_SHOP_LICENCE_DESC', { role, roles: t(`MOD_WF_ROLES_${tier}`), rate: `${RATE[tier]}%` })}${extra}`,
+    customDescription: `${t('MOD_WF_SHOP_LICENCE_DESC', { role, roles: t(`MOD_WF_ROLES_${tier}`), rate: rateText(tier) })}${extra}`,
   };
 }
 
@@ -112,7 +115,7 @@ export function hirePurchase(tier, t = fallbackText, growth = DEFAULT_GROWTH_TEX
     purchaseRequirements: [{ type: 'ShopPurchase', purchaseID: `worker_folks:Licence_${tier}`, count: 1 }],
     defaultBuyLimit: 0,
     customName: t('MOD_WF_SHOP_HIRE_NAME', { role, aRole: t(`MOD_WF_A_ROLE_${tier}`) }),
-    customDescription: t('MOD_WF_SHOP_HIRE_DESC', { role, rate: `${RATE[tier]}%`, growth }),
+    customDescription: t('MOD_WF_SHOP_HIRE_DESC', { role, rate: rateText(tier), growth }),
   };
 }
 

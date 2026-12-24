@@ -9,6 +9,8 @@ export const STEPS = 12;
 export const MIN_MS = 300_000;
 /** A good that lasts longer than this is no worry. */
 export const SOON_MS = 24 * 3_600_000;
+/** Used over made by less than this part of its use counts as even. */
+const EVEN = 0.02;
 const HOUR = 3_600_000;
 
 const step = () => ({ ms: 0, made: new Map(), used: new Map(), folks: new Map() });
@@ -39,14 +41,17 @@ export function tick(flow, ms) {
 /** A Folk that left the crew, or moved to another skill, leaves the time shares. */
 export function dropFolk(flow, folkId) { flow.steps.forEach((s) => s.folks.delete(folkId)); }
 
+/** A good none is left of, or that Folks stood waiting for while the bank held some, too little to start on. */
+export const isShort = (g) => g.lastsMs === 0 || (g.waitMs > 0 && (g.have <= 0 || (g.lastsMs === null && g.made <= g.used)));
+
 /**
  * The hour as the block shows it. `have(id)`: how much of an item your bank holds.
  * { ms, ready, goods: [{ id, made, used, have, lastsMs, waitMs }], folks: [{ id, work, change, wait, full, item }], head }.
- * `made` and `used` an hour; `lastsMs` how long the bank covers what is used over what is made (null: it doesn't
- * shrink); goods Folks wait for come first, then what runs out soonest, then the biggest flow. A Folk's shares add up
+ * `made` and `used` an hour; `lastsMs` how long the bank and what Folks hold (`held(id)`) cover what is used over what
+ * is made (null: it doesn't shrink, or by less than a fiftieth of its use); goods Folks wait for come first, then what runs out soonest, then the biggest flow. A Folk's shares add up
  * to 1, `item` what it waited longest for; the one that waited most comes first, all in stock is no wait. `head`: { kind: 'wait' | 'out' | 'fine', id?, lastsMs? }.
  */
-export function view(flow, have) {
+export function view(flow, have, held = () => 0) {
   const sum = step();
   flow.steps.forEach((s) => {
     sum.ms += s.ms;
@@ -70,7 +75,8 @@ export function view(flow, have) {
     const made = perHour(sum.made.get(id) ?? 0);
     const used = perHour(sum.used.get(id) ?? 0);
     const stock = have(id);
-    return { id, made, used, have: stock, lastsMs: used > made ? (stock / (used - made)) * HOUR : null, waitMs: waits.get(id) ?? 0 };
+    const all = stock + held(id);
+    return { id, made, used, have: stock, all, lastsMs: used - made > used * EVEN ? (all / (used - made)) * HOUR : null, waitMs: waits.get(id) ?? 0 };
   });
   goods.sort((a, b) => b.waitMs - a.waitMs || (a.lastsMs ?? Infinity) - (b.lastsMs ?? Infinity) || Math.max(b.made, b.used) - Math.max(a.made, a.used));
   const folks = [...sum.folks].map(([id, f]) => {
@@ -80,7 +86,7 @@ export function view(flow, have) {
   });
   folks.sort((a, b) => b.wait - a.wait || a.work - b.work);
   const first = goods[0];
-  const head = first !== undefined && first.waitMs > 0 ? { kind: 'wait', id: first.id }
+  const head = first !== undefined && (first.waitMs > 0 || first.lastsMs === 0) ? { kind: 'wait', id: first.id }
     : first !== undefined && first.lastsMs !== null && first.lastsMs < SOON_MS ? { kind: 'out', id: first.id, lastsMs: first.lastsMs }
       : { kind: 'fine' };
   return { ms: sum.ms, ready: sum.ms >= MIN_MS, goods, folks, head };

@@ -78,6 +78,16 @@ test('standing by a dry room is paid, but not in the cooldown after a strike', (
   assert.equal(w.paid.length, 3);
 });
 
+test('a Folk whose stock list is all there costs nothing on the haul; one that waits for goods does', () => {
+  w.runDry();
+  w.folk.keep = { on: true, wait: 'full' };
+  w.seconds(3);
+  assert.equal(w.paid.length, 0);
+  w.folk.keep.wait = 'inputs';
+  w.seconds(3);
+  assert.equal(w.paid.length, 3);
+});
+
 test('a Folk moved to another skill leaves its stop behind: it waits there unpaid', () => {
   w.runDry();
   w.hiring.events.emit('folkAssigned', { folk: w.folk, previous: 's:Cooking', skillId: 's:Smithing' });

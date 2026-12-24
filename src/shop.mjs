@@ -68,7 +68,8 @@ export function install(ctx, { getHiring, pricing, licencePurchase, hirePurchase
     const crewSpace = new LiveRequirement(
       'WorkerFolksCrewSpace',
       () => hiring.crew.size < hiring.folkCap && hiring.crew.freeSlot({ limit: hiring.folkCap }) >= 0,
-      () => (hiring.crew.size < hiring.folkCap && hiring.health !== undefined && hiring.crew.frozenSlots().size > 0
+      // A frozen slot is the reason only when it is the one left: with another free, the line counts the crew (met).
+      () => (hiring.crew.size < hiring.folkCap && hiring.health !== undefined && hiring.crew.frozenSlots().size > 0 && hiring.crew.freeSlot({ limit: hiring.folkCap }) < 0
         ? hiring.health.thawText()
         : templateLangString('MOD_WF_REQ_CREW_SPACE', { size: `${hiring.crew.size}`, cap: `${hiring.folkCap}` })),
     );

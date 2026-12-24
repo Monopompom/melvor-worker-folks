@@ -61,6 +61,18 @@ export function remember(memory, slots) {
   return out;
 }
 
+/** The memory's key for an equipment slot: each equipment set has its own, so a set left empty stays empty. */
+export function slotKey(set, slotId) {
+  return `${set}|${slotId}`;
+}
+
+/** Without the item of one slot: you emptied it yourself, so it is no longer the Folk's to fill. */
+export function forget(memory, key) {
+  if (!(key in (memory ?? {}))) return memory;
+  const { [key]: gone, ...rest } = memory;
+  return rest;
+}
+
 /**
  * One look over your slots. `slots`: [{ key, kind, itemId (null when empty), qty, bank }] where `bank` is how many of
  * the item the slot holds (or last held, from `memory`) are in your bank. Only the kinds the tier watches count.

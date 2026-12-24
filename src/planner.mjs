@@ -5,12 +5,12 @@
 const NOTICE = 'worker_folks:planner';
 const FIRST_AMOUNT = 100;
 
-export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidRender, numbers, tips }) {
+export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidRender, numbers, tips, keepFocus, pickerList }) {
   let hiring;
   const A = () => hiring.skillActions;
   const t = (key, vars) => (vars === undefined ? getLangString(`MOD_WF_PLANNER${key}`) : templateLangString(`MOD_WF_PLANNER${key}`, vars));
   const n = (value) => numberWithCommas(value);
-  const rate = (v) => (v < 10 ? formatFixed(v, 1) : numbers.shortNumber(v));
+  const rate = (v) => (v < 0.05 ? `<${formatFixed(0.1, 1)}` : v < 10 ? formatFixed(v, 1) : numbers.shortNumber(v));
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -89,8 +89,9 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
     let goal = last?.goal ?? null;
     let amount = last?.amount ?? `${FIRST_AMOUNT}`;
     let fromBank = new Set(last?.fromBank ?? []);
-    let wrote = '';
-    let wroteTo = 0;
+    /** How many lists the last press of Write changed, until the plan is another one. */
+    let wrote = 0;
+    const listView = pickerList.state();
     const tipped = [];
     const tip = (e, content) => { tips?.set(e, content); tipped.push(e); };
     const clearTips = () => tipped.splice(0).forEach((e) => tips?.clear(e));
@@ -107,7 +108,7 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
       const row = el('div', 'wf-workshops-skills');
       list.forEach((s) => {
         const on = s === skill;
-        const b = button(`${on ? 'btn-info' : 'btn-outline-info'} wf-workshops-skill`, undefined, () => { skill = s; draw(); });
+        const b = button(`${on ? 'btn-info' : 'btn-outline-info'} wf-workshops-skill`, undefined, () => { skill = s; listView.text = ''; draw(); });
         b.append(picture(s.media));
         b.setAttribute('aria-label', hiring.skillName(s));
         b.setAttribute('aria-pressed', `${on}`);
@@ -115,11 +116,12 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
         row.append(b);
       });
       const grid = el('div', 'wf-picker-grid');
+      const tiles = [];
       steady(skill).forEach((action) => {
         const b = button('btn-outline-info wf-picker-item', undefined, () => {
           goal = { skill, action };
           fromBank = new Set();
-          wrote = '';
+          wrote = 0;
           draw();
         });
         b.append(picture(A().mediaOf(skill, action)));
@@ -127,8 +129,9 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
         const item = A().itemOf(skill, action);
         tip(b, [{ item }]);
         grid.append(b);
+        tiles.push({ el: b, name: A().nameOf(skill, action) });
       });
-      root.append(row, grid);
+      root.append(row, pickerList.build(listView, { grid, tiles, folds: false }).root);
       names();
     };
 
@@ -137,7 +140,7 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
       const head = el('div', 'wf-planner-goal');
       const name = el('span', 'font-w700 wf-min0', A().nameOf(goal.skill, goal.action));
       name.dataset.noSkillNames = '';
-      head.append(picture(A().mediaOf(goal.skill, goal.action), 'wf-queue-icon'), name, button('btn-sm btn-outline-info', t('_OTHER'), () => { skill = goal.skill; goal = null; draw(); }));
+      head.append(picture(A().mediaOf(goal.skill, goal.action), 'wf-queue-icon'), name, button('btn-sm btn-outline-info', t('_OTHER'), () => { listView.text = ''; skill = goal.skill; goal = null; draw(); }));
       const row = el('div', 'd-flex align-items-center justify-content-center flex-wrap wf-picker-qty-row mb-2');
       const qty = el('input', 'form-control wf-picker-qty');
       qty.type = 'text';
@@ -150,7 +153,8 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
       const say = el('div', 'wf-workshops-say');
       root.append(head, row, say, out);
 
-      const show = () => {
+      const show = () => keepFocus(out, fill);
+      const fill = () => {
         const q = keepModel.qtyOf(amount);
         out.querySelectorAll('*').forEach((e) => tips?.clear(e));
         out.replaceChildren();
@@ -171,9 +175,10 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
         const who = (skillId) => hiring.crew.bySkill(skillId)?.name ?? hiring.skillName(game.skills.getObjectByID(skillId));
         const most = Math.max(1, Math.floor(plan.most));
         say.className = `wf-workshops-say font-w600 ${over ? 'text-warning' : 'text-success'}`;
-        say.textContent = over ? t('_OVER', { name: who(busiest[0]), count: n(most) }) : t('_FITS', { name: who(busiest[0]), percent: pctText(busiest[1]) });
-        if (over) {
-          const set = button('btn-sm btn-outline-info wf-planner-most', t('_SET_MOST', { count: n(most) }), () => { amount = `${most}`; qty.value = amount; show(); });
+        const slow = plan.most < 1;
+        say.textContent = over && slow ? t('_OVER_SLOW', { name: who(busiest[0]) }) : over ? t('_OVER', { name: who(busiest[0]), count: n(most) }) : t('_FITS', { name: who(busiest[0]), percent: pctText(busiest[1]) });
+        if (over && !slow) {
+          const set = button('btn-sm btn-outline-info wf-planner-most', t('_SET_MOST', { count: n(most) }), () => { amount = `${most}`; qty.value = amount; wrote = 0; show(); });
           out.append(set);
         }
         const steps = el('div', 'wf-band wf-planner-steps');
@@ -192,8 +197,11 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
           const does = el('small', `d-block${folk === undefined ? ' font-w600 text-warning' : ' wf-subtle'}`);
           does.textContent = folk === undefined ? t('_NOBODY', { skill: hiring.skillName(sk) }) : t('_LOAD', { name: folk.name, percent: pctText(s.load) });
           text.append(top, does);
+          // It may not work this step: your level for its tier, the ground it stands on.
+          const why = folk === undefined ? '' : A().withAction(sk, A().find(sk, s.key), () => hiring.shortRefusal(folk, sk)).text;
+          if (why !== '') text.append(el('small', 'd-block font-w600 text-warning', why));
           r.append(icon, text);
-          if (s.id !== goalItem.id) r.append(button('btn-sm btn-outline-info', t('_FROM_BANK'), () => { fromBank = new Set([...fromBank, s.id]); wrote = ''; show(); }));
+          if (s.id !== goalItem.id) r.append(button('btn-sm btn-outline-info', t('_FROM_BANK'), () => { fromBank = new Set([...fromBank, s.id]); wrote = 0; show(); }));
           steps.append(r);
         });
         out.append(steps);
@@ -212,13 +220,19 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
             top.append(label, el('span', 'wf-keep-amount', t('_RATE', { count: rate(b.perHour) })));
             text.append(top, el('small', 'd-block wf-subtle', templateLangString('MOD_WF_PICKER_IN_BANK', { count: n(game.bank.getQty(itemOf(b.id))) })));
             r.append(icon, text);
-            if (fromBank.has(b.id)) r.append(button('btn-sm btn-outline-info', t('_MAKE'), () => { fromBank = new Set([...fromBank].filter((x) => x !== b.id)); wrote = ''; show(); }));
+            if (fromBank.has(b.id)) r.append(button('btn-sm btn-outline-info', t('_MAKE'), () => { fromBank = new Set([...fromBank].filter((x) => x !== b.id)); wrote = 0; show(); }));
             bank.append(r);
           });
           out.append(bank);
         }
 
-        const merged = model.merge(model.amounts(plan.steps), holderOf);
+        const mergeNow = () => model.merge(model.amounts(plan.steps, keepModel.QTY_MAX), holderOf);
+        /** Lists that are not like this yet: another amount or item, or switched off. */
+        const toWrite = (m) => m.writes.filter((w) => {
+          const keep = hiring.keep.of(hiring.crew.byId(w.folkId));
+          return keep?.on !== true || keep.lines.length !== w.lines.length || w.lines.some((l, i) => l.id !== keep.lines[i].id || l.qty !== keep.lines[i].qty);
+        });
+        const merged = mergeNow();
         const write = el('div', 'wf-band wf-planner-steps');
         write.append(el('div', 'wf-band-head', getLangString('MOD_WF_KEEP')));
         const label = (skillId, key) => { const s = game.skills.getObjectByID(skillId); return A().nameOf(s, A().find(s, key)); };
@@ -231,33 +245,37 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
         });
         const full = merged.left.filter((l) => l.why === 'full');
         full.forEach((l) => write.append(el('small', 'd-block font-w600 text-warning', t('_LEFT_FULL', { item: label(l.skillId, l.key), name: who(l.skillId) }))));
-        if (merged.writes.length === 0) write.append(el('div', 'wf-subtle', t('_WRITE_NONE')));
+        if (merged.writes.length === 0 && full.length === 0) write.append(el('small', 'd-block font-w600 text-warning', t('_WRITE_NONE')));
         write.append(el('small', 'd-block wf-subtle', t('_WRITE_HINT', { way: `${model.WAY_HOURS}`, goal: `${model.GOAL_HOURS}` })));
         out.append(write);
         const foot = el('div', 'wf-workshops-foot');
         const go = button('btn-success wf-picker-equip', t('_WRITE'), () => {
-          const fresh = model.merge(model.amounts(plan.steps), holderOf);
-          fresh.writes.forEach((w) => {
-            const folk = hiring.crew.byId(w.folkId);
-            if (folk !== undefined) hiring.keep.set(folk, { lines: w.lines });
-          });
-          game.notifications.createSuccessNotification(NOTICE, t('_WROTE', { count: `${fresh.writes.length}` }), hiring.media);
-          wrote = JSON.stringify(plan.steps.map((s) => [s.key, s.perHour]));
-          wroteTo = fresh.writes.length;
+          const lists = toWrite(mergeNow());
+          // A list you had paused goes on: its Folk is part of the plan.
+          lists.forEach((w) => hiring.keep.set(hiring.crew.byId(w.folkId), { lines: w.lines, on: true }));
+          game.notifications.createSuccessNotification(NOTICE, t('_WROTE', { count: `${lists.length}` }), hiring.media);
+          wrote = lists.length;
           show();
+          // The pressed button is off now: a second Enter must not land on the plan's own buttons.
+          Swal.getCloseButton()?.focus({ preventScroll: true });
         });
-        go.disabled = merged.writes.length === 0 || wrote === JSON.stringify(plan.steps.map((s) => [s.key, s.perHour]));
-        // A grey button says why: these are written.
-        if (go.disabled && merged.writes.length > 0) out.append(el('div', 'wf-workshops-say font-w600 text-success', t('_WROTE', { count: `${wroteTo}` })));
+        go.disabled = toWrite(merged).length === 0;
+        // A grey button says why: these are written. Nobody is started: who stands still is named.
+        if (go.disabled && merged.writes.length > 0) {
+          out.append(el('div', 'wf-workshops-say font-w600 text-success', wrote > 0 ? t('_WROTE', { count: `${wrote}` }) : t('_WRITTEN')));
+          const still = merged.writes.map((w) => hiring.crew.byId(w.folkId)).filter((f) => !hiring.isWorking(f) && hiring.keep.of(f)?.wait === null);
+          if (still.length > 0) out.append(el('div', 'wf-workshops-say font-w600 text-warning', t('_IDLE', { names: still.map((f) => f.name).join(getLangString('MOD_WF_LIST_SEP')) })));
+        }
         foot.append(go);
         out.append(foot);
         names();
       };
-      qty.addEventListener('input', () => { amount = qty.value; wrote = ''; show(); });
+      qty.addEventListener('input', () => { amount = qty.value; wrote = 0; show(); });
       show();
     };
 
-    const draw = () => {
+    const draw = () => keepFocus(root, build);
+    const build = () => {
       clearTips();
       root.replaceChildren();
       if (goal === null) drawPick();
@@ -271,7 +289,7 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
       showConfirmButton: false,
       showCloseButton: true,
       willClose: () => clearTips(),
-      customClass: swalClass({ popup: 'wf-ui wf-tool wf-queue-popup wf-planner-popup' }),
+      customClass: swalClass({ popup: 'wf-ui wf-tool wf-pic wf-queue-popup wf-planner-popup' }),
     });
   };
 
