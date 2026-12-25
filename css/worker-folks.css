@@ -723,7 +723,8 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-offline-toggle { min-height: 32px; padding: 2px 8px; border: 0; background: none; color: inherit; font-size: inherit; font-weight: 600; line-height: inherit; white-space: normal; text-wrap: balance; }
 .wf-offline-toggle:focus { box-shadow: none; color: inherit; }
 .wf-offline-toggle:focus-visible { outline: 2px solid currentColor; }
-@media (hover: hover) { .wf-offline-toggle:hover { color: inherit; text-decoration: underline; } }
+/* Under the mouse a soft ground, no underline: one would run under the icon's gap and change colour with each part. */
+@media (hover: hover) { .wf-offline-toggle:hover { color: inherit; background: var(--wf-band); text-decoration: none; } }
 @media (pointer: coarse) { .wf-offline-toggle { min-height: 40px; } }
 .wf-offline-sum { display: inline-block; }
 .wf-offline-call { display: inline-block; margin: 0 6px; }
