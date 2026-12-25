@@ -178,8 +178,8 @@ click on that page, clears the queue; a strike, a break or Stop keep it. It runs
 ## Crew plans
 
 Save who works what and switch the whole crew in one go. **Plans** under At work on the Hiring page (or **Save as
-plan** in the Worker box's popup) saves each Folk's skill, recipe and queue, or its job, under a name of up to 24
-characters; up to **5 plans**, and saving under a used name replaces that plan. **Apply** shows what will change
+plan** in the Worker box's popup) saves each Folk's skill, recipe and queue, or its job, with the rocks, trees, fish,
+thieving target or Alt. Magic picks it works on, under a name of up to 24 characters; up to **5 plans**, and saving under a used name replaces that plan. **Apply** shows what will change
 first: who moves where, who is already set, and who is left as it is and why (on the road, on strike or cooling
 down, the skill held by a Folk not in the plan, not qualified). Confirm moves everyone at once, swaps included. A Folk
 that was idle when the plan was saved gets its skill and queue but isn't started (and stops if it is working that
