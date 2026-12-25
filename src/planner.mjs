@@ -138,9 +138,15 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
     const drawPlan = () => {
       const goalItem = A().itemOf(goal.skill, goal.action);
       const head = el('div', 'wf-planner-goal');
-      const name = el('span', 'font-w700 wf-min0', A().nameOf(goal.skill, goal.action));
+      // The amount is of the item, so the head names the item; a log's own name goes under it ("Coal Ore", "Firemaking · Teak Logs").
+      const name = el('div', 'wf-min0');
+      name.append(el('div', 'font-w700', goalItem.name));
+      const by = A().byOf(goal.skill, goal.action);
+      if (by !== '') name.append(el('small', 'd-block wf-subtle', `${hiring.skillName(goal.skill)}${getLangString('MOD_WF_DOT_SEP')}${by}`));
       name.dataset.noSkillNames = '';
-      head.append(picture(A().mediaOf(goal.skill, goal.action), 'wf-queue-icon'), name, button('btn-sm btn-outline-info', t('_OTHER'), () => { listView.text = ''; skill = goal.skill; goal = null; draw(); }));
+      const icon = picture(goalItem.media, 'wf-queue-icon');
+      tip(icon, [{ item: goalItem }]);
+      head.append(icon, name, button('btn-sm btn-outline-info', t('_OTHER'), () => { listView.text = ''; skill = goal.skill; goal = null; draw(); }));
       const row = el('div', 'd-flex align-items-center justify-content-center flex-wrap wf-picker-qty-row mb-2');
       const qty = el('input', 'form-control wf-picker-qty');
       qty.type = 'text';
@@ -235,7 +241,7 @@ export function install(ctx, { getHiring, model, keepModel, swalClass, popupDidR
         const merged = mergeNow();
         const write = el('div', 'wf-band wf-planner-steps');
         write.append(el('div', 'wf-band-head', getLangString('MOD_WF_KEEP')));
-        const label = (skillId, key) => { const s = game.skills.getObjectByID(skillId); return A().nameOf(s, A().find(s, key)); };
+        const label = (skillId, key) => { const s = game.skills.getObjectByID(skillId); return A().goodsOf(s, A().find(s, key)); };
         merged.writes.forEach((w) => {
           const line = el('div', 'wf-planner-write');
           const goods = el('span', '', w.added.map((a) => templateLangString('MOD_WF_NAME_QTY', { name: label(w.skillId, a.id), qty: n(a.qty) })).join(getLangString('MOD_WF_LIST_SEP')));

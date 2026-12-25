@@ -48,6 +48,45 @@ test('Japanese lists with 、 and keeps a bare HP glued to its words', () => {
   assert.deepEqual(loose.map(([k]) => k), []);
 });
 
+// A line never ends on its separator: the dot is tied to what follows. (A popup title ties it to its label instead.)
+test('no text can break right after its " · "', () => {
+  for (const code of SUPPORTED) {
+    const tr = JSON.parse(read(`languages/${code}.json`));
+    assert.deepEqual(Object.keys(tr).filter((k) => / · /.test(tr[k])), [], code);
+  }
+});
+
+// A short German amount ends in its unit's full stop ("27,1 Mio."): never right before the sentence's own.
+test('German: the coins you have are named, so the sentence does not end "Mio.."', () => {
+  const de = JSON.parse(read('languages/de.json'));
+  assert.match(de.MOD_WF_FORGET_SHORT, /\$\{have\}[  ]GM\.$/);
+});
+
+// "工资15.2千 金币" had a space after the number and none before it: both sides or neither, as the game writes it.
+test('Chinese: a number has a space on both sides or on neither', () => {
+  const lopsided = /[一-鿿](?:\$\{\w+\}|\d[\d.,]*)%?[ \u00a0](?:[一-鿿→]|\$\{)/;
+  for (const code of ['zh-CN', 'zh-TW']) {
+    const tr = JSON.parse(read(`languages/${code}.json`));
+    assert.deepEqual(Object.keys(tr).filter((k) => lopsided.test(tr[k])), [], code);
+  }
+});
+
+// A span of time stands inside other lines ("剩餘 ${time}"), so its own numbers are spaced the way that language spaces them.
+test('Chinese: a span of time is spaced like the lines it stands in', () => {
+  const spans = (code) => {
+    const tr = JSON.parse(read(`languages/${code}.json`));
+    return Object.keys(tr).filter((k) => k.startsWith('MOD_WF_TIME_')).map((k) => tr[k]);
+  };
+  assert.deepEqual(spans('zh-TW').filter((v) => /\}[一-鿿]|[一-鿿]\$/.test(v)), []);
+  assert.deepEqual(spans('zh-CN').filter((v) => /\}[ \u00a0]|[ \u00a0]\$/.test(v)), []);
+});
+
+// French puts a space before : ; ! ? and inside « »; a plain one lets the line break there, leaving the mark alone.
+test('French keeps its punctuation glued to the word with a no-break space', () => {
+  const fr = JSON.parse(read('languages/fr.json'));
+  assert.deepEqual(Object.keys(fr).filter((k) => / [:;!?»]|« /.test(fr[k])), []);
+});
+
 // Every literal `templateLangString('MOD_WF_…', { … })` in the code passes each placeholder its English string has, so
 // none is printed raw ("progress toward ${trait} cleared" shipped that way in build .340).
 test('every templateLangString call passes the placeholders its English string uses', async () => {

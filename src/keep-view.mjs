@@ -67,7 +67,7 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
       const skill = K().skillFor(folk);
       const max = K().maxFor(folk);
       const paused = K().of(folk).on !== true;
-      const rows = K().lines(folk).map((l) => ({ ...l, name: A().nameOf(skill, l.action), media: A().mediaOf(skill, l.action), text: short(l.stock), pct: share(l), says: stateText(l, max) }));
+      const rows = K().lines(folk).map((l) => ({ ...l, name: A().goodsOf(skill, l.action), media: A().mediaOf(skill, l.action), text: short(l.stock), pct: share(l), says: stateText(l, max) }));
       return {
         key: JSON.stringify([paused, rows.map((r) => [r.id, r.name, r.text, r.pct, r.state, r.qty, r.says])]),
         fill(box) {
@@ -175,7 +175,7 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
       // Item names hold skill names: no skill icon inside them.
       list.dataset.noSkillNames = '';
       K().lines(folk).forEach((line, i) => {
-        const name = A().nameOf(skill, line.action);
+        const name = A().goodsOf(skill, line.action);
         const row = el('div', 'wf-queue-row wf-keep-row');
         const img = el('img', 'wf-queue-icon');
         img.alt = '';
@@ -308,7 +308,7 @@ export function install(ctx, { getHiring, model, numbers, time, swalClass, popup
         line.textContent = full ? t('_LIST_FULL', { max: `${max}` })
           : picked === undefined ? t('_PICK')
             : bad ? t('_AMOUNT_BAD', { max: n(model.QTY_MAX) })
-              : t(has ? '_PICKED_CHANGE' : '_PICKED', { item: A().nameOf(skill, picked), count: n(q.qty) });
+              : t(has ? '_PICKED_CHANGE' : '_PICKED', { item: A().goodsOf(skill, picked), count: n(q.qty) });
       };
       qty.addEventListener('input', () => { qtyText = qty.value; refresh(); });
       qty.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !add.disabled) { e.preventDefault(); add.click(); } });

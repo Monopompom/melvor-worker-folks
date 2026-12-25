@@ -342,3 +342,9 @@ export function reroll(board, opts) {
 export function canReroll(board) {
   return board.orders.some((o) => o.state === 'open' && o.delivered === 0);
 }
+
+/**
+ * Whether nobody on an open order's skill is a warning: only once goods went in, or on its last day. On a fresh board
+ * most orders have nobody, and amber on all of them flagged none (the user, 24 Dec 2026).
+ */
+export const missesFolk = (order) => order.delivered > 0 || order.aged > 0;

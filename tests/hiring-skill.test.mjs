@@ -263,6 +263,25 @@ test('a Folk on the road stands still when a save loads without Voyage, dormant 
   } finally { globalThis.game = before; }
 });
 
+test('a Folk away on its own is where its card says it is, or on the road; any other Folk is not away', () => {
+  globalThis.getLangString = (key) => key;
+  try {
+    const { hiring } = w;
+    const folk = hiring.crew.hire('Junior');
+    folk.travel = 'walking';
+    assert.equal(hiring.awayText(folk), 'MOD_WF_ATWORK_WALKING');
+    hiring.statusOf = () => 'idle';
+    hiring.locationText = () => 'Rowing home, 10m left';
+    assert.equal(hiring.awayText(folk), 'Rowing home, 10m left');
+    hiring.locationText = () => '';
+    assert.equal(hiring.awayText(folk), 'MOD_WF_ATWORK_WALKING');
+    folk.travel = 'with';
+    assert.equal(hiring.awayText(folk), '');
+    folk.travel = 'idle';
+    assert.equal(hiring.awayText(folk), '');
+  } finally { delete globalThis.getLangString; }
+});
+
 test('the safety copies know a stand-in crew by its sign, or by the mark while it is untouched', () => {
   const safetyOf = (hiring) => installBackup({ onCharacterLoaded() {} }, { getHiring: () => hiring, B, folkModel, log() {} }).safety;
   const empty = world().hiring;

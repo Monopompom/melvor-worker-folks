@@ -582,7 +582,7 @@ function fillCard(col, folk, view) {
     const sub = el.querySelector('[data-wf="overtime-sub"]');
     if (sub !== null) {
       setText(sub, ot.sub ?? '');
-      // Gold while on, like Own stock's note: the switch changes what the Folk costs.
+      // Gold while on: the switch changes what the Folk costs.
       sub.classList.toggle('text-warning', ot.on);
       sub.classList.toggle('wf-subtle', !ot.on);
     }
@@ -603,9 +603,10 @@ function fillCard(col, folk, view) {
     if (note !== null) {
       setText(note, stock.note);
       note.classList.toggle('d-none', stock.note === '');
+      // Grey: it says what switching off would do, not that something is wrong now (the user, 24 Dec 2026). Red only
+      // when that would lose goods this minute.
       note.classList.toggle('text-danger', stock.on && stock.noteLost);
-      note.classList.toggle('text-warning', stock.on && !stock.noteLost);
-      note.classList.toggle('wf-subtle', !stock.on);
+      note.classList.toggle('wf-subtle', !(stock.on && stock.noteLost));
     }
   });
   const auto = view.autoRestock?.(folk);

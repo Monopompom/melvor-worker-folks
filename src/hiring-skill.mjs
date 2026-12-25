@@ -273,6 +273,11 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
       }
     }
 
+    /** Where a Folk away on its own is, as its card says it ("Rowing home, 10m left"), or "On the road"; '' for any other. */
+    awayText(folk) {
+      return folk.travel !== 'walking' ? '' : this.whereText(folk) || getLangString('MOD_WF_ATWORK_WALKING');
+    }
+
     /**
      * Whether this skill works on an Abyssal-realm action now (its tree, rock, recipe or NPC). A skill with nothing
      * picked throws on some getters (a recipe skill's activeRecipe): not Abyssal then.
@@ -916,7 +921,11 @@ export function createHiringClass({ swalClass, popupDidRender, titleName = (s) =
             return this.jobs.workingText(folk) || getLangString('MOD_WF_CARD_JOB_WORKING');
           }
           const skill = this.skillOf(folk);
-          if (skill === undefined) return getLangString('MOD_WF_CARD_SKILL_NONE_HINT');
+          if (skill === undefined) {
+            // Away on its own it takes no work, so nothing asks for any; the line under this one says where it is.
+            if (folk.travel === 'walking') return this.whereText(folk) === '' ? this.awayText(folk) : '';
+            return getLangString('MOD_WF_CARD_SKILL_NONE_HINT');
+          }
           if (!this.delegated.has(skill)) {
             // Not "ready" while striking (build .81); the strike band says the rest. A cooling-down Folk never gets
             // here: the card prints the cooldown line (with its time left) in place of this text (build .136).

@@ -869,3 +869,6 @@ export function guildPackage(text = {}) {
     }],
   };
 }
+
+/** Whether nobody on an open commission's skill is a warning, as on the Work Orders: goods went in, or it is late. */
+export const missesFolk = (c) => c.delivered > 0 || deadlineLeft(c) <= 0;

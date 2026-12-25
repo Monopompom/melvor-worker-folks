@@ -646,3 +646,10 @@ test('a full stock sends nobody to town early: a load is a room of goods', () =>
   }
   assert.deepEqual(loads, [120, 120, 60]);
 });
+
+test('a commission nobody works on is a warning only once it is begun or late', async () => {
+  const { missesFolk } = await import('../src/commissions-model.mjs');
+  assert.equal(missesFolk({ delivered: 0, age: 0, deadline: 100 }), false);
+  assert.equal(missesFolk({ delivered: 3, age: 0, deadline: 100 }), true);
+  assert.equal(missesFolk({ delivered: 0, age: 100, deadline: 100 }), true);
+});

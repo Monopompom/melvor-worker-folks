@@ -199,7 +199,7 @@ html:lang(ja) :is(.wf-offline-line, .wf-offline-toggle) { word-break: auto-phras
 /* Restock as a split button: the word fills the free room, the caret opens the amount panel. */
 .wf-restock { display: inline-flex; flex: none; }
 .wf-restock .wf-restock-fill:has(+ .wf-restock-more:not(.d-none)) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.wf-restock .wf-restock-more { margin-left: -1px; padding-left: 0.5rem; padding-right: 0.5rem; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.wf-restock .wf-restock-more { min-width: 32px; margin-left: -1px; padding-left: 0.5rem; padding-right: 0.5rem; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .wf-restock .btn-info.wf-restock-more { border-left-color: rgba(255,255,255,0.35); }
 .wf-restock-panel { margin-top: 8px; padding: 10px 12px; border-radius: 6px; background: var(--wf-well); border: 1px solid var(--wf-line-soft); }
 .wf-restock-label { display: flex; justify-content: space-between; gap: 8px; font-size: 0.9rem; color: var(--wf-subtle); }
@@ -294,6 +294,9 @@ html:lang(ja) :is(.wf-offline-line, .wf-offline-toggle) { word-break: auto-phras
 .wf-help { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: 0 .35rem; margin-left: .2rem;
   color: var(--wf-help); background: none; border: 0; font-size: 1.1rem; line-height: 1; vertical-align: middle; } /* the shared "?" look */
 .wf-help:focus { color: var(--wf-hover); box-shadow: none; }
+/* A ring the keyboard can see: a change between two greys is easily missed. */
+.wf-help:focus-visible, .wf-fold:focus-visible, .wf-rename:focus-visible { outline: 2px solid var(--wf-help) !important; outline-offset: -2px; } /* inside: the title ends right beside it */
+.wf-rename:focus-visible { outline-offset: 0; }
 @media (hover: hover) { .wf-help:hover { color: var(--wf-hover); } }
 /* Help popups: a grey band per idea, a heading, one sentence a line. A band reads from the left, as the Traits and
    Retire popups do, its heading the shared band heading; the title and a one-line note above the bands stay centred
@@ -372,7 +375,8 @@ html:lang(ja) :is(.wf-offline-line, .wf-offline-toggle) { word-break: auto-phras
 /* The pencil comes before the name, so it holds one spot on every card however the name wraps. The side margin lines
    the icon up with the rank line below; the top and bottom ones keep the 26 px button from stretching the name's line. */
 .wf-card-name .wf-rename { flex: none; position: relative; width: 26px; height: 26px; padding: 0; margin: -2px 2px -2px -6px; vertical-align: top; color: var(--wf-help); font-size: 0.8rem; line-height: 1; }
-@media (pointer: coarse) { .wf-rename::after { content: ''; position: absolute; inset: -7px; } }
+.wf-rename::after { content: ''; position: absolute; inset: -3px; }
+@media (pointer: coarse) { .wf-rename::after { inset: -7px; } }
 .wf-rename:focus-visible { color: var(--wf-hover); }
 @media (hover: hover) { .wf-rename:hover { color: var(--wf-hover); } }
 .wf-rename-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
@@ -453,11 +457,13 @@ html.wf-popup-steady { scrollbar-gutter: stable; }
 .wf-path-pane-off { visibility: hidden; }
 .wf-path-hint, .wf-path-suits { font-size: 0.9rem; }
 .wf-path-suits { margin-top: 4px; }
-/* The card's path chip is as tall as the rate and wage tags beside it, so the three texts share one line; on touch an
-   invisible margin makes it a 40px target. */
+/* The card's path chip is as tall as the rate and wage tags beside it, so the three texts share one line; an invisible
+   margin makes it a 32px target, 40px on touch. */
 .wf-card-badges .wf-path-chip { display: inline-flex; align-items: center; gap: 4px; padding: calc(0.25em - 1px) 0.4em; font-size: 0.9rem; line-height: 1; }
 .wf-card-badges .wf-path-chip .wf-path-icon { width: 16px; height: 16px; margin: -1px 0; }
-@media (pointer: coarse) { .wf-card-badges .wf-path-chip { position: relative; } .wf-card-badges .wf-path-chip::after { content: ''; position: absolute; inset: -9px -3px; } }
+.wf-card-badges .wf-path-chip { position: relative; }
+.wf-card-badges .wf-path-chip::after { content: ''; position: absolute; inset: -5px -3px; }
+@media (pointer: coarse) { .wf-card-badges .wf-path-chip::after { inset: -9px -3px; } }
 .wf-trait-row.wf-trait-empty, .wf-trait-row.wf-trait-locked { display: block; background: transparent; border-style: dashed; color: var(--wf-subtle); }
 .wf-trait-waiting, .wf-trait-note { font-size: 0.9rem; }
 .wf-trait-price { text-align: center; text-wrap: balance; }
@@ -602,6 +608,9 @@ body:not(.darkMode) .wf-mastery .media-body h5, body:not(.darkMode) .wf-mastery 
 .wf-room-bar { height: 6px; }
 /* Dimmed: the portrait only; its words and the lost items' tiles stay at full strength. */
 .wf-frozen-portrait { filter: grayscale(1) brightness(0.6); }
+/* A small button is at least 32px high for a mouse too (the game's own is 29px). No weight of its own, so every taller
+   button keeps its height; the pencil and the path chip keep their size and get their 32px from an invisible margin. */
+:where(.wf-ui, .wf-card, .wf-skill-control, #worker-folks-overview) :where(.btn:not(.wf-rename, .wf-path-chip)) { min-height: 32px; }
 /* Phones and tablets: main buttons are at least 40px tall to tap. */
 @media (pointer: coarse) {
   .wf-ui .btn, .wf-card .btn, .wf-skill-control .btn { min-height: 40px; } /* .136: the card's buttons were 33px at 375 */
@@ -890,7 +899,10 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 /* Beside the title the pill stays one row: a long text wraps inside its span, the bar and percentage stay on its
    right. A wrapping flex box is sized short of its content in Chrome (415px for ~487px), which put "0%" on a line of
    its own (live check, .118); only the full-width row below wraps. */
-.wf-dash-next { white-space: normal; flex-wrap: nowrap; max-width: 32rem; }
+/* It takes one line when the head has the room. Only the measure that decides whether the head stacks holds it to 32rem:
+   short of room it wraps beside the title before it moves under it. */
+.wf-dash-next { white-space: normal; flex-wrap: nowrap; min-width: 0; }
+.wf-head-measure .wf-dash-next { max-width: 32rem; }
 .wf-dash-next .wf-dash-next-text { min-width: 0; }
 .wf-dash-next .wf-dash-bar, .wf-dash-next > .font-w600 { flex: none; }
 .wf-dash-pill .wf-dash-bar, .wf-dash-paymini .wf-dash-bar { width: 72px; height: 6px; margin: 0; background: var(--wf-track); }
@@ -1330,6 +1342,9 @@ body.darkMode.superDark .wf-title-slot img { background-color: #242424; border-r
 .wf-workshops-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .wf-workshops-foot .btn { min-width: 8rem; min-height: 40px; }
 .wf-planner-goal { display: grid; grid-template-columns: 32px minmax(0, auto) auto; justify-content: center; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.wf-planner-goal > .wf-min0 { word-break: normal; overflow-wrap: break-word; }
+/* On a phone the button goes under the name: beside it a long German action broke inside a word. */
+@media (max-width: 575.98px) { .wf-planner-goal { grid-template-columns: 32px minmax(0, auto); } .wf-planner-goal > .btn { grid-column: 1 / -1; justify-self: center; } }
 .wf-planner-steps > .wf-band-head { margin-bottom: 8px; }
 .wf-planner-row > .wf-min0:last-child { grid-column: 2 / -1; }
 .wf-planner-row .btn, .wf-planner-goal .btn { min-height: 32px; }

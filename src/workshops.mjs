@@ -181,7 +181,14 @@ export function install(ctx, { getHiring, model, data, swalClass, popupDidRender
         const row = el('div', 'wf-workshops-gives');
         row.append(el('span', 'wf-subtle', label));
         const says = el('span', 'font-w600');
-        effects(l).forEach((x, i, all) => says.append(el('span', 'text-nowrap', x), ...(i < all.length - 1 ? [document.createTextNode(getLangString('MOD_WF_DOT_SEP'))] : [])));
+        // A line never ends on the dot: it goes down with what follows. The Japanese one has no space and may not start a
+        // line, so it stays with what came before.
+        const sep = getLangString('MOD_WF_DOT_SEP');
+        const spaced = sep !== sep.trimStart();
+        effects(l).forEach((x, i, all) => {
+          if (i > 0) says.append(spaced ? ' ' : document.createElement('wbr'));
+          says.append(el('span', 'text-nowrap', `${spaced && i > 0 ? sep.trimStart() : ''}${x}${!spaced && i < all.length - 1 ? sep : ''}`));
+        });
         row.append(says);
         return row;
       };

@@ -75,6 +75,17 @@ export function install(ctx, { getHiring }) {
       return own ?? itemOf(skill, action)?.name ?? action.name ?? action.id;
     } catch { return action.id; }
   };
+  /** The action's name when its item's name doesn't say it (a log's: "Teak Logs" leaves "Coal Ore"), else ''. */
+  const byOf = (skill, action) => {
+    const by = nameOf(skill, action);
+    const item = itemOf(skill, action)?.name;
+    return item === undefined || item.includes(by) ? '' : by;
+  };
+  /** What an amount of the action counts: its item, a log's own name after it ("Coal Ore (Teak Logs)"). */
+  const goodsOf = (skill, action) => {
+    const by = byOf(skill, action);
+    return by === '' ? nameOf(skill, action) : templateLangString('MOD_WF_NAME_PAREN', { name: itemOf(skill, action).name, detail: by });
+  };
   const mediaOf = (skill, action) => (kindOf(skill) === 'firemaking' ? action?.log?.media : itemOf(skill, action)?.media) ?? action?.media ?? '';
   const realmOf = (action) => action?.realm?.id;
   const find = (skill, id) => {
@@ -238,7 +249,7 @@ export function install(ctx, { getHiring }) {
     try { return Math.max(1, hiring.asFolk(folk, skill, () => skill.treeCutLimit) || 1); } catch { return 1; }
   };
 
-  const api = { kindOf, levels, canRun, runsDry, itemsOf, itemOf, nameOf, mediaOf, realmOf, find, list, current, select, withAction, inOwnRealm, clear, inputsOf, limitOf };
+  const api = { kindOf, levels, canRun, runsDry, itemsOf, itemOf, nameOf, byOf, goodsOf, mediaOf, realmOf, find, list, current, select, withAction, inOwnRealm, clear, inputsOf, limitOf };
   ctx.onModsLoaded(() => {
     hiring = getHiring();
     hiring.skillActions = api;

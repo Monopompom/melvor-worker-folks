@@ -988,7 +988,7 @@ export function install(ctx, { swalClass, getHiring, model, pace, stories = [], 
           foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_COMM_FOLK_RECALLED', { name: walker.name, time: time.shortTime(state.runs[walker.id].ticks * TICK_INTERVAL) })));
         }
         if (holder === undefined) {
-          foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_COMM_NO_FOLK', { skill: hiring.skillName(c.skillId) })));
+          foot.append(el('small', `${model.missesFolk(c) ? 'text-warning' : 'wf-subtle'} wf-comm-who wf-comm-why`, templateLangString('MOD_WF_COMM_NO_FOLK', { skill: hiring.skillName(c.skillId) })));
         } else if (busy !== undefined) {
           foot.append(el('small', 'text-warning wf-comm-who wf-comm-why', templateLangString('MOD_WF_COMM_BUSY', { name: holder.name, figure: figureName(busy.figure) })));
         } else if (hiring.struck(holder)) {

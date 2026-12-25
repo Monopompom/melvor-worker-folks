@@ -227,3 +227,10 @@ test('Guild orders (Hiring 114): a day of work, 8 units of XP, two tokens and th
   assert.notEqual(o.extra, null);
   assert.equal(normalizeOrder(JSON.parse(JSON.stringify(o))).extra?.kind, o.extra.kind, 'a Guild order keeps its extra through a save');
 });
+
+test('an order nobody works on is a warning only once it is begun or on its last day', async () => {
+  const { missesFolk } = await import('../src/work-orders-model.mjs');
+  assert.equal(missesFolk({ delivered: 0, aged: 0 }), false);
+  assert.equal(missesFolk({ delivered: 1, aged: 0 }), true);
+  assert.equal(missesFolk({ delivered: 0, aged: 1 }), true);
+});

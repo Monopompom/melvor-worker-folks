@@ -62,15 +62,16 @@ export function install(ctx, { getHiring, model }) {
     progress: (demand) => model.progressOf(demand, read),
     /** Every demand of this Folk met (none is). */
     met: (folk) => model.allMet(folk.demand, read),
+    /** The items a settlement would take now, as { id, qty }: one the game no longer has is not asked for. */
+    itemsOf: (folk) => model.itemsToTake(folk.demand).filter(({ id }) => item(id) !== undefined),
     /** "10 Old Boot, 200 Ash": the items a settlement would take now (for the self-settle notice). */
     itemsText(folk) {
-      return model.itemsToTake(folk.demand).filter(({ id }) => item(id) !== undefined)
+      return api.itemsOf(folk)
         .map(({ id, qty }) => templateLangString('MOD_WF_QTY_ITEM', { qty: numberWithCommas(qty), item: item(id).name })).join(getLangString('MOD_WF_LIST_SEP'));
     },
     /** Takes the items the demands want from the bank; false (nothing taken) when one is short. */
     take(folk) {
-      // An item the game no longer has is not asked for (its line counts as met).
-      const list = model.itemsToTake(folk.demand).filter(({ id }) => item(id) !== undefined);
+      const list = api.itemsOf(folk);
       if (!list.every(({ id, qty }) => read.bankQty(id) >= qty && !read.locked(id))) return false;
       list.forEach(({ id, qty }) => game.bank.removeItemQuantity(item(id), qty, true));
       return true;

@@ -30,7 +30,8 @@ const MORE_KEY = 'worker_folks:overview-more';
 const MADE_SCROLL_HOLD_MS = 1500;
 
 /** Each bulk action looks like the same action on a card: Stop red, Restock blue, Restart and Settle green. */
-const BULK_LOOK = { stop: 'btn-outline-danger', restock: 'btn-outline-info', plans: 'btn-outline-info' };
+// One filled green button, the main one; Stop in red; the rest alike.
+const BULK_LOOK = { stop: 'btn-outline-danger', restart: 'btn-success' };
 
 export function install(ctx, { swalClass, getHiring, model, milestones, bulk, plans, layout, tips, marquee, popupDidRender, keepFocus = (root, draw) => draw(), log }) {
   let hiring;
@@ -293,9 +294,9 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
       // Its skill, or its job (named and drawn as a skill; a job has no action line).
       const skill = hiring.workOf(folk);
       const action = skill?.isJob === true ? null : hiring.currentAction(skill);
-      // A Folk walking alone (Voyage) is on the road, not "Unassigned" (round 2 finding): the card says so too.
+      // A Folk away on its own (Voyage) is not "Unassigned" (round 2 finding): the words of its card, on foot or in a boat.
       const skillText = skill !== undefined ? hiring.skillName(skill)
-        : getLangString(folk.travel === 'walking' ? 'MOD_WF_ATWORK_WALKING' : 'MOD_WF_UNASSIGNED');
+        : hiring.awayText(folk) || getLangString('MOD_WF_UNASSIGNED');
       return {
         id: folk.id,
         slot: folk.slot,
@@ -565,7 +566,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     }
     const button = (kind, key, count, shown = true) => {
       if (!shown) return;
-      const btn = el('button', `btn btn-sm ${BULK_LOOK[kind] ?? 'btn-outline-success'} wf-dash-bulk-btn`, getLangString(`MOD_WF_BULK_${key}`));
+      const btn = el('button', `btn btn-sm ${BULK_LOOK[kind] ?? 'btn-outline-info'} wf-dash-bulk-btn`, getLangString(`MOD_WF_BULK_${key}`));
       btn.type = 'button';
       const off = count === 0;
       btn.classList.toggle('disabled', off);
@@ -580,7 +581,7 @@ export function install(ctx, { swalClass, getHiring, model, milestones, bulk, pl
     button('restock', 'RESTOCK', b.restock, b.showRestock);
     button('settle', 'SETTLE', b.settle, b.showSettle);
     if (plans !== undefined) {
-      const btn = el('button', `btn btn-sm ${BULK_LOOK.plans} wf-dash-bulk-btn`, getLangString('MOD_WF_BULK_PLANS'));
+      const btn = el('button', 'btn btn-sm btn-outline-info wf-dash-bulk-btn', getLangString('MOD_WF_BULK_PLANS'));
       btn.type = 'button';
       btn.addEventListener('click', () => plans.open(mark));
       const n = plans.count();

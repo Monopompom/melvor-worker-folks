@@ -9,7 +9,7 @@ const NAMES_MAX = 3;
 export function install(ctx, { getHiring, time, numbers, log }) {
   let hiring;
   /** Per offline session: actions completed and skills released, by skill id; wages paid, by currency id. */
-  const blank = (active) => ({ actions: new Map(), names: new Map(), released: new Set(), died: [], debts: new Map(), struck: [], walkouts: [], walkedOut: new Set(), traits: [], lessons: new Map(), settled: new Map(), wages: new Map(), wageMs: new Map(), orders: [], told: [], refills: new Map(), refillOut: [], supplied: new Map(), active });
+  const blank = (active) => ({ actions: new Map(), names: new Map(), released: new Set(), died: [], debts: new Map(), struck: [], walkouts: [], walkedOut: new Set(), traits: [], lessons: new Map(), settled: new Map(), taken: new Map(), wages: new Map(), wageMs: new Map(), orders: [], told: [], refills: new Map(), refillOut: [], supplied: new Map(), active });
   let tracker = blank(false);
   const reset = () => { tracker = blank(true); };
 
@@ -21,12 +21,15 @@ export function install(ctx, { getHiring, time, numbers, log }) {
       tracker.told.push(told);
       needSummary();
     };
-    /** What a strike that settled itself took from your bank, by currency id. */
-    hiring.settledAway = (folk, parts) => {
+    /** What a strike that settled itself took from your bank while you were away: coins by currency id, goods as { id, qty }. */
+    hiring.settledAway = (folk, parts, items = []) => {
       if (!tracker.active) return;
       const sums = tracker.settled.get(folk.id) ?? new Map();
       Object.entries(parts).forEach(([id, amount]) => sums.set(id, (sums.get(id) ?? 0) + amount));
       tracker.settled.set(folk.id, sums);
+      const goods = tracker.taken.get(folk.id) ?? new Map();
+      items.forEach(({ id, qty }) => goods.set(id, (goods.get(id) ?? 0) + qty));
+      tracker.taken.set(folk.id, goods);
     };
   });
 
@@ -255,7 +258,7 @@ export function install(ctx, { getHiring, time, numbers, log }) {
         call('MOD_WF_STATUS_strike', 'text-danger', folk.name);
         lines.push(fill('MOD_WF_OFFLINE_STRUCK', { name: folk.name, skill, amount: templateLangString('MOD_WF_AMOUNT', { amount: numberWithCommas(folk.debt), currency: currency?.name ?? '' }).trim() }, { amount: 'text-danger' }, media));
       } else {
-        const taken = hiring.payroll?.autoTakenText?.(folk) ?? '';
+        const taken = [...(tracker.taken.get(folk.id) ?? [])].map(([id, qty]) => templateLangString('MOD_WF_QTY_ITEM', { qty: numberWithCommas(qty), item: this.items.getObjectByID(id)?.name ?? id })).join(getLangString('MOD_WF_LIST_SEP'));
         const paid = [...(tracker.settled.get(folk.id) ?? [])].map(([id, amount]) => templateLangString('MOD_WF_AMOUNT', { amount: numberWithCommas(amount), currency: currencyOf(id)?.name ?? '' })).join(getLangString('MOD_WF_LIST_SEP'));
         // Settled by you, or by an apology that cost nothing: no sum to name.
         const key = `MOD_WF_OFFLINE_STRUCK_SETTLED${taken === '' ? '' : '_ITEMS'}${paid === '' ? '' : '_PAID'}`;

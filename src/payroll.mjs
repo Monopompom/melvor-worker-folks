@@ -514,11 +514,10 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
     if (hiring.refusal('staff', { action: 'settle', folk }) !== '') return false;
     // With strike demands the bank's items go too: the notice (and Welcome Back) says which.
     const items = api.demandsOn ? hiring.demands.itemsText(folk) : '';
+    const taken = items === '' ? [] : hiring.demands.itemsOf(folk);
     const { parts } = api.settlementOf(folk);
     if (!api.settle(folk)) return false;
-    hiring.settledAway?.(folk, parts);
-    if (items !== '') autoTaken.set(folk.id, items);
-    else autoTaken.delete(folk.id);
+    hiring.settledAway?.(folk, parts, taken);
     if (game._isInOnlineLoop) {
       game.notifications.createSuccessNotification(
         'worker_folks:autosettle',
@@ -529,10 +528,6 @@ export function install(ctx, { getHiring, numbers, wages, pricing, milestones, r
     }
     return true;
   };
-  /** What the last self-settle took from the bank for its demands, by Folk id (not saved; for Welcome Back). */
-  const autoTaken = new Map();
-  api.autoTakenText = (folk) => autoTaken.get(folk.id) ?? '';
-
   /**
    * Wages off (No sweat) parks debts and strikes instead of forgiving them (the user's call, build .86: otherwise a
    * player on a hard difficulty switches to No sweat for a moment to walk out of a strike). While off, `charge` returns

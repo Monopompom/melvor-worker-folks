@@ -228,6 +228,22 @@ test('a strike that settled itself has one line a Folk, with all it took from th
   assert.ok(plain.some((l) => l.startsWith('MOD_WF_OFFLINE_STRUCK_SETTLED:')), plain.join('\n'));
 });
 
+test('a strike that settled itself names the goods this absence took, added up, never an earlier one\'s', () => {
+  const folk = { id: 'f1', name: 'Jel', onStrike: false, skillId: 's:Mining' };
+  const strikes = (...qtys) => {
+    const lines = w.away((events, skill) => qtys.forEach((qty) => {
+      events.emit('folkStruck', { folk, skill });
+      w.hiring.settledAway(folk, { 'melvorD:GP': 5 }, qty === 0 ? [] : [{ id: 'Ash', qty }]);
+    })).filter((l) => l.includes('OFFLINE_STRUCK'));
+    const last = lines.at(-1);
+    return last;
+  };
+  const both = strikes(250, 300);
+  assert.ok(both.startsWith('MOD_WF_OFFLINE_STRUCK_SETTLED_ITEMS_PAID:') && both.includes('550') && both.includes('Ash'), both);
+  const none = strikes(0);
+  assert.ok(none.startsWith('MOD_WF_OFFLINE_STRUCK_SETTLED_PAID:') && !none.includes('Ash'), none);
+});
+
 test('nobody at work when you left: a paid run to town or an order brought in opens the summary too', () => {
   const queued = [];
   globalThis.addModalToQueue = (m) => queued.push(m);

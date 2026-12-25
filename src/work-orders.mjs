@@ -536,13 +536,13 @@ export function install(ctx, { swalClass, getHiring, model, pace, costs = null, 
 
   /**
    * An open order's foot (the UI review, 7 Dec 2026): who fills it, or the first reason nothing counts, in amber: no
-   * Folk on the skill, on strike, idle, or what it makes now isn't the item or goes to a commission or supply line.
+   * Folk on the skill (grey until the order is begun or on its last day), on strike, idle, or what it makes now isn't the item or goes to a commission or supply line.
    * { text, warn } or null for a delivered order.
    */
   const footOf = (order) => {
     if (order.state === 'done') return null;
     const folk = hiring.crew.bySkill(order.skillId);
-    if (folk === undefined) return { text: templateLangString('MOD_WF_COMM_NO_FOLK', { skill: hiring.skillName(order.skillId) }), warn: true };
+    if (folk === undefined) return { text: templateLangString('MOD_WF_COMM_NO_FOLK', { skill: hiring.skillName(order.skillId) }), warn: model.missesFolk(order) };
     if (hiring.struck(folk)) return { text: templateLangString('MOD_WF_ORDER_FOOT_STRIKE', { name: folk.name }), warn: true };
     if (!hiring.isWorking(folk)) return { text: templateLangString('MOD_WF_ORDER_FOOT_IDLE', { name: folk.name }), warn: true };
     let makes = true;

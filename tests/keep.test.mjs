@@ -631,3 +631,22 @@ test('with a line it cannot make under its amount, only the rest is in stock', (
   w.bank.set('i:Steel', 5);
   assert.equal(w.api.waitText(w.folk), 'MOD_WF_KEEP_WAIT_FULL');
 });
+
+test('an amount names what it counts: a log its coal, a potion and a bar their item alone', () => {
+  world();
+  globalThis.templateLangString = (key, vars) => (key === 'MOD_WF_NAME_PAREN' ? `${vars.name} (${vars.detail})` : key);
+  globalThis.Firemaking = class {};
+  try {
+    const actions = installActions({ onModsLoaded() {} }, { getHiring: () => ({}) });
+    const coal = { id: 'melvorD:Coal_Ore', name: 'Coal Ore' };
+    const fire = Object.assign(new Firemaking(), { actions: { getObjectByID() {} } });
+    const log = { id: 'f:Teak', log: { name: 'Teak Logs' }, primaryProducts: [coal] };
+    assert.equal(actions.byOf(fire, log), 'Teak Logs');
+    assert.equal(actions.goodsOf(fire, log), 'Coal Ore (Teak Logs)');
+    const artisan = Object.assign(new ArtisanSkill(), { actions: { getObjectByID() {} } });
+    const potion = { id: 'h:Melee', name: 'Melee Potion', potions: [{ id: 'i:p1', name: 'Melee Potion I' }] };
+    assert.equal(actions.byOf(artisan, potion), '');
+    assert.equal(actions.goodsOf(artisan, potion), 'Melee Potion');
+    assert.equal(actions.goodsOf(artisan, { id: 'a:Bar', product: { id: 'i:Bar', name: 'Bar' } }), 'Bar');
+  } finally { delete globalThis.Firemaking; }
+});
